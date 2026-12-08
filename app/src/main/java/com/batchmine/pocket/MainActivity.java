@@ -360,7 +360,7 @@ public final class MainActivity extends Activity {
 
     private void pickLang() {
         String[] items = langList();
-        Ui.choose(this, "Language", items, -1, i -> { app.setLang(items[i]); show(); });
+        Ui.choose(this, "Language", items, -1, i -> { app.setLang(items[i]); langLook(); });
     }
 
     /** The ‹ › beside the language name: the next / previous language of the list, on any page. */
@@ -368,6 +368,14 @@ public final class MainActivity extends Activity {
         String[] items = langList();
         int at = Arrays.asList(items).indexOf(app.lang());
         app.setLang(items[((at < 0 ? 0 : at) + dir + items.length) % items.length]);
+        langLook();
+    }
+
+    /** A language with a look of its own on the PC (its theme / accent): the screens take it when you switch to it. */
+    private void langLook() {
+        String before = Ui.signature();
+        Ui.load(this);
+        if (!before.equals(Ui.signature())) { recreate(); return; }
         show();
     }
 
@@ -1341,6 +1349,9 @@ public final class MainActivity extends Activity {
         acts.addView(Kit.textButton(this, "From the PC", "From the PC", false, v -> pcVideos()));
         acts.addView(Kit.textButton(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
         acts.addView(Kit.textButton(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "Remote", "Remote for the PC: what plays on the PC", false, v -> Remote.open(this)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "🎧 Podcasts", "The PC's podcasts, streamed from it", false, v -> PcMedia.podcasts(this)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Ui.add(l, acts, 8);
         File[] fs = myVideos();
         if (fs == null || fs.length == 0) {
@@ -1621,7 +1632,10 @@ public final class MainActivity extends Activity {
     }
 
     /** "Season 1 · Episode 3" for an episode, else "". */
-    private String vepisode(File f) { return Player.epOf(f).longLabel(); }
+    private String vepisode(File f) {
+        String l = Player.epOf(f).longLabel(), n = app.prefs().getString("vtitle_" + f.getName(), "");     // the episode's name, as the PC knows it
+        return n.isEmpty() || n.equalsIgnoreCase(vtitle(f)) ? l : (l.isEmpty() ? n : l + " · " + n);
+    }
 
     /** Subtitle languages as tags: "DE · EN", or "no subtitles". */
     private String subTags(File f) {
@@ -1796,7 +1810,8 @@ public final class MainActivity extends Activity {
         int subs = Player.subsOf(f).size();
         double at = app.prefs().getFloat("vpos_" + f.getName(), 0);
         boolean linked = f.getName().endsWith(".vlink");
-        long fsize = linked ? linkSize(f) : f.length();
+        boolean streamed = linked && Stream.isStream(f);
+        long fsize = streamed ? 0 : linked ? linkSize(f) : f.length();
         boolean done = watched(f);
         Shows.Ep e = Player.epOf(f);
         String head = inShow ? (done ? "✓  " : "") + (e.episode >= 0 ? e.longLabel() : vtitle(f)) : vtitle(f);
@@ -1805,13 +1820,17 @@ public final class MainActivity extends Activity {
         if (inShow && e.episode >= 0 && !e.show.isEmpty() && Shows.pretty(Player.videoName(f)).length() > e.show.length() + 8) { /* a title after the numbers is not known: nothing to add */ }
         bits.add(subTags(f));
         if (fsize < 0) bits.add("video not found (add it again)");
+        else if (streamed) bits.add("on the PC (streamed)");
         else if (linked) bits.add("stays where it is");
         if (done) bits.add("watched"); else if (at > 5) bits.add("at " + Ui.time(at));
         String sub = android.text.TextUtils.join(" · ", bits);
         LinearLayout it = Ui.item(this, head, sub, v -> openVideo(f));
         it.setOnLongClickListener(v -> {
-            String[] acts = {done ? "Mark as not watched" : "Mark as watched", linked ? "Remove from the app (the video itself stays)" : "Delete this video and its subtitles", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles with Whisper (on the PC)"};
+            String[] acts = {done ? "Mark as not watched" : "Mark as watched", linked ? "Remove from the app (the video itself stays)" : "Delete this video and its subtitles", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles with Whisper (on the PC)",
+                    streamed ? "Copy to the phone (plays without the PC)" : null};
+            if (acts[6] == null) acts = java.util.Arrays.copyOf(acts, 6);
             Ui.choose(this, vtitle(f), acts, -1, w -> {
+                if (w == 6) { Stream.keepCopy(this, f, this::show); return; }
                 if (w == 2) { pickVideoLang(f); return; }
                 if (w == 3) { findSubs(f); return; }
                 if (w == 4) { addToPlaylist(f); return; }
@@ -1883,21 +1902,48 @@ public final class MainActivity extends Activity {
 
     private void pcEpisodes(PcLink pc, String series, List<Map<String, Object>> eps, List<Object> all) {
         eps.sort((a, b) -> Long.compare(Shows.of(Json.str(a.get("name"), "")).order(), Shows.of(Json.str(b.get("name"), "")).order()));
-        java.util.Set<String> have = new java.util.HashSet<>();
-        File[] mine = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
+        java.util.Set<String> have = new java.util.HashSet<>();                 // real copies (a streamed one is only a link)
+        File[] mine = app.videoDir().listFiles((d, n) -> Player.isVideo(n) && !n.toLowerCase(Locale.ROOT).endsWith(".vlink"));
         if (mine != null) for (File f : mine) have.add(Player.videoName(f).toLowerCase(Locale.ROOT));
         LinearLayout l = Ui.col(this);
         l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 14));
         android.app.Dialog[] d = new android.app.Dialog[1];
         l.addView(Ui.small(this, "‹ All series", v -> { Ui.dismiss(d[0]); pcLibrary(pc, all); }));
+        // offline: the next episodes you have not finished, or every one not on the phone yet (8 Dec 2026)
+        List<Map<String, Object>> missing = new ArrayList<>(), next = new ArrayList<>();
+        int lastDone = -1;
+        for (int k = 0; k < eps.size(); k++) if (Json.bool(eps.get(k).get("done"), false) || Json.num(eps.get(k).get("pos"), 0) > 5) lastDone = k;
+        for (int k = 0; k < eps.size(); k++) {
+            Map<String, Object> v = eps.get(k);
+            if (have.contains(Json.str(v.get("name"), "").toLowerCase(Locale.ROOT))) continue;
+            missing.add(v);
+            if (k >= Math.max(0, lastDone) && !Json.bool(v.get("done"), false) && next.size() < 3) next.add(v);
+        }
+        if (!missing.isEmpty()) {
+            Flow acts = new Flow(this, 8);
+            if (!next.isEmpty() && next.size() < missing.size()) acts.addView(Kit.textButton(this, "⬇ Next " + next.size() + " for offline", "Copy the next episodes to the phone", false, v -> { Ui.dismiss(d[0]); Stream.copyMany(this, next, this::show); }));
+            long sz = 0;
+            for (Map<String, Object> v : missing) sz += (long) Json.num(v.get("size"), 0);
+            acts.addView(Kit.textButton(this, "⬇ All " + missing.size() + " (" + Ui.size(sz) + ")", "Copy every episode not on the phone yet", false, v -> { Ui.dismiss(d[0]); Stream.copyMany(this, missing, this::show); }));
+            Ui.add(l, acts, 10);
+        }
         for (Map<String, Object> v : eps) {
             String name = Json.str(v.get("name"), "?");
             Shows.Ep e = Shows.of(name);
             boolean there = have.contains(name.toLowerCase(Locale.ROOT));
             int subs = Json.arr(v.get("subs")).size();
-            String head = e.episode >= 0 ? e.longLabel() : Shows.pretty(name);
-            String sub = Ui.size((long) Json.num(v.get("size"), 0)) + " · " + (subs == 0 ? "no subtitles" : subs + " subtitle file" + (subs > 1 ? "s" : "")) + (there ? " · already on the phone" : "");
-            LinearLayout it = Ui.item(this, (there ? "✓  " : "") + head, sub, x -> { Ui.dismiss(d[0]); copyVideo(pc, v); });
+            String own = Json.str(v.get("title"), "");
+            String head = (e.episode >= 0 ? e.longLabel() : Shows.pretty(name)) + (own.isEmpty() ? "" : " · " + own);
+            double pos = Json.num(v.get("pos"), 0);
+            String sub = Ui.size((long) Json.num(v.get("size"), 0)) + " · " + (subs == 0 ? "no subtitles" : subs + " subtitle file" + (subs > 1 ? "s" : ""))
+                    + (Json.bool(v.get("done"), false) ? " · watched" : pos > 5 ? " · at " + Ui.time(pos) : "") + (there ? " · on the phone" : "");
+            LinearLayout it = Ui.item(this, (there ? "✓  " : Json.bool(v.get("done"), false) ? "◉  " : "") + head, sub, x -> {
+                if (there) { Ui.dismiss(d[0]); Stream.play(this, v, -1, null, null); return; }
+                Ui.choose(this, head, new String[]{"▶  Watch now, from the PC", "⬇  Copy to the phone (plays without the PC)"}, -1, i -> {
+                    Ui.dismiss(d[0]);
+                    if (i == 0) Stream.play(this, v, -1, null, null); else copyVideo(pc, v);
+                });
+            });
             Ui.add(l, it, 6);
         }
         d[0] = Ui.sheet(this, series, Ui.scroll(this, l), true);
@@ -1952,6 +1998,9 @@ public final class MainActivity extends Activity {
         acts.addView(Kit.textButton(this, "Look up a sentence", "Look up a sentence", false, v -> Lookup.open(this, null)));
         acts.addView(Kit.textButton(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
         if (!pend.isEmpty()) acts.addView(Kit.textButton(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
+        acts.addView(Kit.textButton(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
+        acts.addView(Kit.textButton(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Kit.add(l, acts, 12);
         // the tabs: a tab with nothing in it is left out (Saved and Known always stay)
         String[] tabs = {"Saved " + saved.size(), tray > 0 || wordTab == 1 ? "Tray " + tray : null,
@@ -2029,6 +2078,31 @@ public final class MainActivity extends Activity {
     }
 
     /** Known: how many, and a box to check one word and switch it (known ↔ not known). */
+    /** Words → Word states: the words of each state (1 Seen, 2 Suggested, 3 Learning, 4 Known, x Ignored); tap one for its card. */
+    private void wordStates() {
+        WordStore ws = app.store();
+        String[] keys = {"3", "2", "1", "4", "x"}, names = {"Learning", "Suggested", "Seen", "Known (state 4)", "Ignored"};
+        LinearLayout l = Ui.col(this);
+        l.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 16));
+        l.addView(Ui.hint(this, "Set in the word card (1 Seen · 2 Suggested · 3 Learning · 4 Known · ✕ Ignore), the same states as the keys 1–4 and x on the PC. They colour the subtitles and books on both."));
+        boolean any = false;
+        for (int i = 0; i < keys.length; i++) {
+            List<String> ws1 = ws.wordsOfLevel(keys[i]);
+            if (ws1.isEmpty()) continue;
+            any = true;
+            Ui.add(l, Kit.sectionHead(this, names[i] + " · " + ws1.size(), null, null), 6);
+            Flow f = new Flow(this, 6);
+            for (String w : ws1.subList(0, Math.min(200, ws1.size()))) {
+                TextView c = Kit.fact(this, w, keys[i].equals("3") ? "new" : "level");
+                c.setOnClickListener(v -> WordSheet.show(this, app.lang(), w, null, this::show));
+                f.addView(c);
+            }
+            Ui.add(l, f, 12);
+        }
+        if (!any) l.addView(Ui.hint(this, "No word has a state yet."));
+        Ui.sheet(this, "Word states", Ui.scroll(this, l), true);
+    }
+
     private void knownTab(LinearLayout l, WordStore ws) {
         Kit.add(l, Kit.tiles(this, Kit.stat(this, String.format(Locale.getDefault(), "%,d", ws.knownCount()), "known words", false, null)), 12);
         android.widget.EditText q = Ui.input(this, "", "Is a word known? Type it");

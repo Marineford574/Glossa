@@ -149,6 +149,8 @@ public final class WordSheet {
         final LinearLayout senAi = Ui.row(a);
         senAi.setPadding(0, Ui.dp(a, 6), 0, 0);
         senBox.addView(senAi);
+        final LinearLayout senGram = Ui.col(a);                    // the grammar points of the line (from the PC's list, found here)
+        senBox.addView(senGram);
         final boolean hasSentence = base != null && !base.sentence.isEmpty();
         if (hasSentence) box.addView(senBox);
         Runnable[] lookup = {null};
@@ -173,6 +175,7 @@ public final class WordSheet {
             senT.setText(sp);
             ctxRow.removeAllViews();
             senAi.removeAllViews();
+            senGram.removeAllViews();
             if (edited[0] != null) {
                 Button undo = Ui.button(a, "↺ original", v -> { edited[0] = null; senE.setVisibility(android.view.View.GONE); senT.setVisibility(android.view.View.VISIBLE); drawSen[0].run(); });
                 ctxRow.addView(undo);
@@ -206,6 +209,8 @@ public final class WordSheet {
                     ab.setLayoutParams(al);
                     senAi.addView(ab);
                 }
+                android.view.View gv = Grammar.chips(a, lang, sen);
+                if (gv != null) senGram.addView(gv);
             }
             // the word was cut wrongly: take a letter more or less at either end (the PC's "pick the word yourself")
             if (k >= 0 && !wIn.getText().toString().trim().isEmpty()) {
@@ -328,6 +333,32 @@ public final class WordSheet {
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         kl.leftMargin = Ui.dp(a, 8);
         btns.addView(known, kl);
+        // the word states of the PC's My colours (keys 1-4 / x there): one tap, synced both ways (8 Dec 2026)
+        Flow lvRow = new Flow(a, 6);
+        lvRow.setPadding(0, Ui.dp(a, 8), 0, 0);
+        Runnable[] drawLv = new Runnable[1];
+        drawLv[0] = () -> {
+            lvRow.removeAllViews();
+            String key = res[0] == null ? word[0].toLowerCase() : res[0].lemma().toLowerCase();
+            String cur = ws.level(key);
+            if (cur.isEmpty()) cur = ws.level(word[0].toLowerCase());
+            String[][] lv = {{"1", "1 Seen"}, {"2", "2 Suggested"}, {"3", "3 Learning"}, {"4", "4 Known"}, {"x", "✕ Ignore"}, {"0", "New"}};
+            for (String[] x : lv) {
+                boolean on = x[0].equals(cur) || (x[0].equals("0") && cur.isEmpty() && !ws.isKnown(key));
+                if (x[0].equals("0") && cur.isEmpty()) continue;              // "New" only to take a state off
+                TextView c = Kit.chip(a, x[1], on, v -> {
+                    java.util.Set<String> both = new java.util.LinkedHashSet<>(java.util.Arrays.asList(word[0].toLowerCase(), key));
+                    ws.setLevel(both, x[0]);
+                    Ui.toast(a, x[0].equals("0") ? "“" + key + "” is new again" : "“" + key + "”: " + x[1].replaceFirst("^\\S+ ", "").toLowerCase());
+                    if (onChange != null) onChange.changed();
+                    d.dismiss();
+                });
+                c.setMinHeight(Ui.dp(a, 32)); c.setMinimumHeight(Ui.dp(a, 32)); c.setTextSize(13); c.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), 0);
+                lvRow.addView(c);
+            }
+        };
+        drawLv[0].run();
+        box.addView(lvRow);
         box.addView(btns);
         d.setContentView(box);
         Window w = d.getWindow();
@@ -344,6 +375,7 @@ public final class WordSheet {
             String key = res[0] == null ? word[0].toLowerCase() : res[0].lemma().toLowerCase();
             boolean k = ws.isKnown(key) || ws.isKnown(word[0].toLowerCase());
             known.setText(k ? "Not known" : "Known");
+            drawLv[0].run();
         };
         known.setOnClickListener(v -> {
             String lemma = res[0] == null ? word[0] : res[0].lemma();

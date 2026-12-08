@@ -34,6 +34,8 @@ public final class WordStore {
     private final List<Map<String, Object>> saved = new ArrayList<>();
     private final List<Map<String, Object>> pending = new ArrayList<>();  // cards for the PC to make
     private final Set<String> savedSent = new LinkedHashSet<>();           // saved words the PC already holds (keys), the last 3000
+    private final Map<String, String> levels = new HashMap<>();             // word states from the PC: 1 Seen, 2 Suggested, 3 Learning, 4 Known, x ignored
+    private final Map<String, String> levelAdd = new LinkedHashMap<>();     // set here, not sent yet ("0" = back to new)
     private long pulled = 0;
 
     public WordStore(File dir, String lang) {
@@ -56,6 +58,8 @@ public final class WordStore {
             for (Object x : Json.arr(m.get("saved"))) saved.add(Json.obj(x));
             for (Object x : Json.arr(m.get("pending"))) pending.add(Json.obj(x));
             for (Object x : Json.arr(m.get("saved_sent"))) savedSent.add(Json.str(x, ""));
+            for (Map.Entry<String, Object> e : Json.obj(m.get("levels")).entrySet()) levels.put(e.getKey(), Json.str(e.getValue(), ""));
+            for (Map.Entry<String, Object> e : Json.obj(m.get("level_add")).entrySet()) levelAdd.put(e.getKey(), Json.str(e.getValue(), ""));
             pulled = (long) Json.num(m.get("pulled"), 0);
         } catch (IOException | RuntimeException e) {
             // Damaged (cut off while being written?): keep it aside so it is not overwritten by an empty list, and go on.
@@ -86,6 +90,8 @@ public final class WordStore {
         m.put("saved", new ArrayList<>(saved));
         m.put("pending", new ArrayList<>(pending));
         m.put("saved_sent", new ArrayList<>(savedSent));
+        m.put("levels", new LinkedHashMap<>(levels));
+        m.put("level_add", new LinkedHashMap<>(levelAdd));
         try {
             File tmp = new File(file.getPath() + ".tmp");
             Files.write(tmp.toPath(), Json.write(m).getBytes(StandardCharsets.UTF_8));
@@ -121,6 +127,14 @@ public final class WordStore {
         }
         if (best != null) return best;
         for (String c : cands) if (isKnown(c)) return "k";
+        String lv = null;                                         // your word state (the PC's keys 1-4 / x): over unknown / looked-up / saved
+        for (String c : cands) { String v = level(c); if (!v.isEmpty()) { lv = v; break; } }
+        if (lv == null) lv = level(surface.toLowerCase());
+        if (lv.equals("x")) return "";
+        if (lv.equals("4")) return "k";
+        if (lv.equals("1")) return "e";
+        if (lv.equals("2")) return "s";
+        if (lv.equals("3")) return "y";
         for (Map<String, Object> x : saved) if (cands.contains(Json.str(x.get("word"), "").toLowerCase())) return "s";
         for (String c : cands) if (mined.contains(c)) return "m";
         if (!listed) {
@@ -130,6 +144,45 @@ public final class WordStore {
         }
         for (String c : cands) if (seen.containsKey(c)) return "e";
         return "u";
+    }
+
+    // ---------------------------------------------------------------- word states (My colours on the PC: 1 Seen, 2 Suggested, 3 Learning, 4 Known, x ignore)
+    /** The state of a word: "1".."4", "x" or "" (none). */
+    public synchronized String level(String w) {
+        if (w == null) return "";
+        String v = levelAdd.get(w);
+        if (v == null) v = levels.get(w);
+        return v == null || v.equals("0") ? "" : v;
+    }
+
+    /** Sets the state of WORDS ("1".."4", "x", or "0" / "" = back to new); sent to the PC at the next sync. 4 also makes them known. */
+    public synchronized void setLevel(Set<String> words, String v) {
+        String lv = v == null || v.isEmpty() ? "0" : v;
+        for (String w : words) {
+            String k = w.toLowerCase();
+            if (k.isEmpty()) continue;
+            levelAdd.put(k, lv);
+            if (lv.equals("4")) { knownAdd.add(k); knownDel.remove(k); }
+            else if (!lv.equals("x") && isKnown(k) && !cards.containsKey(k)) { knownAdd.remove(k); if (known.contains(k)) knownDel.add(k); }
+        }
+        save();
+    }
+
+    public synchronized int levelCount(String v) {
+        int n = 0;
+        Map<String, String> all = new HashMap<>(levels);
+        all.putAll(levelAdd);
+        for (String x : all.values()) if (x.equals(v)) n++;
+        return n;
+    }
+
+    /** Words of a state (the PC's and the phone's), for the Words page. */
+    public synchronized List<String> wordsOfLevel(String v) {
+        Map<String, String> all = new java.util.TreeMap<>(levels);
+        all.putAll(levelAdd);
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, String> e : all.entrySet()) if (e.getValue().equals(v)) out.add(e.getKey());
+        return out;
     }
 
     // ---------------------------------------------------------------- changes made on the phone
@@ -188,7 +241,7 @@ public final class WordStore {
 
     public synchronized long pulledAt() { return pulled; }
 
-    public synchronized int unsentCount() { return knownAdd.size() + knownDel.size() + seenAdd.size() + pending.size() + unsentSaved().size(); }
+    public synchronized int unsentCount() { return knownAdd.size() + knownDel.size() + seenAdd.size() + pending.size() + unsentSaved().size() + levelAdd.size(); }
 
     /** The key the PC knows a saved word by (the same text on both sides, so a word is never held twice). */
     static String savedKey(Map<String, Object> x) {
@@ -225,6 +278,7 @@ public final class WordStore {
             sv.add(o);
         }
         m.put("saved", sv);
+        m.put("levels", new LinkedHashMap<String, Object>(levelAdd));
         return m;
     }
 
@@ -253,6 +307,14 @@ public final class WordStore {
             if (!"error".equals(st)) savedSent.add(Json.str(cm.get("key"), ""));
         }
         while (savedSent.size() > 3000) savedSent.remove(savedSent.iterator().next());
+        if (Json.num(result.get("levels"), -1) >= 0)                       // the PC took the word states (an older Glossa: they wait)
+            for (Map.Entry<String, Object> e : Json.obj(out.get("levels")).entrySet()) {
+                String now = levelAdd.get(e.getKey());
+                if (now != null && now.equals(Json.str(e.getValue(), ""))) {          // the PC has it: it is the PC's now (unless changed again meanwhile)
+                    levelAdd.remove(e.getKey());
+                    if (now.equals("0")) levels.remove(e.getKey()); else levels.put(e.getKey(), now);
+                }
+            }
         save();
     }
 
@@ -275,6 +337,10 @@ public final class WordStore {
         seen.clear();
         seen.putAll(ns);
         for (Object w : Json.arr(pc.get("mined"))) mined.add(Json.str(w, "").toLowerCase());
+        if (pc.get("levels") instanceof Map) {
+            levels.clear();
+            for (Map.Entry<String, Object> e : Json.obj(pc.get("levels")).entrySet()) levels.put(e.getKey().toLowerCase(), Json.str(e.getValue(), ""));
+        }
         knownAdd.removeAll(known);                 // already known there
         pulled = System.currentTimeMillis();
         save();

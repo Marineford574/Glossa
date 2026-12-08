@@ -113,6 +113,12 @@ public final class Cards {
             return;
         }
         WordStore ws = app.store(r.lang);
+        if (r.kind.equals("video") && (r.video.startsWith("http://") || r.video.startsWith("https://")) && !r.videoName.isEmpty()) {
+            keepForPc(a, r, done, "Streamed from the PC", false);                 // the PC has the video: it makes the card whole, with its sound and picture
+            Ui.toast(a, "Card for “" + r.word + "”: the PC makes it with sound and picture (" + (app.pc() == null ? "at the next sync" : "sending now") + ")");
+            if (app.pc() != null && a instanceof Player) ((Player) a).syncSoon();
+            return;
+        }
         if (!useAnki()) { keepForPc(a, r, done, null); return; }
         if (!AnkiDroid.installed(a)) { keepForPc(a, r, done, "AnkiDroid is not installed"); return; }
         if (!AnkiDroid.allowed(a)) {

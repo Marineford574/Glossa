@@ -95,7 +95,11 @@ public final class Player extends Activity {
     /** Where the video is: a copy in the app's folder, or (".vlink") a small file that points to the video where it already is. */
     static Uri videoUri(File f) {
         if (f.getName().toLowerCase(Locale.ROOT).endsWith(".vlink")) {
-            try { return Uri.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")[0].trim()); }
+            try {
+                String first = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")[0].trim();
+                String r = Stream.resolve(first);                          // a video on the PC (streamed): the PC's address now
+                return Uri.parse(r == null ? "about:blank" : r);
+            }
             catch (IOException | RuntimeException e) { App.get().report("Could not read the link " + f.getName(), e); }
         }
         return Uri.fromFile(f);
@@ -366,15 +370,24 @@ public final class Player extends Activity {
             applySpeed();
             int at = (int) (app.prefs().getFloat("vpos_" + file.getName(), 0) * 1000);
             double go = getIntent().getDoubleExtra("at", -1);                // from Home → Review: this line
+            boolean fresh = go < 0 && at <= 5000 && !app.prefs().getBoolean("vdone_" + file.getName(), false);
             if (go >= 0) { video.seekTo((int) (Math.max(0, go - 1.5) * 1000)); getIntent().removeExtra("at"); }
             else if (at > 5000 && at < video.getDuration() - 8000) video.seekTo(at - 2000);
+            if (fresh && !warmAsked && !main.isEmpty() && !Study.mode("warmup").equals("off")) {      // a new episode: the warm-up first (8 Dec 2026)
+                warmAsked = true;
+                Study.warmup(this, lang, col, main, niceTitle(), this::hearLine, () -> { if (!Ui.gone(this) && video != null) { video.seekTo(0); video.start(); } });
+                h.removeCallbacksAndMessages(null);
+                tick();
+                return;
+            }
             video.start();
             h.removeCallbacksAndMessages(null);
             tick();
         });
         queue = getIntent().getStringArrayExtra("queue");
         video.setOnCompletionListener(mp -> finishVideo());
-        video.setOnErrorListener((mp, w, e) -> { Ui.alert(this, "Cannot play this video", "The phone could not play " + file.getName() + (file.getName().endsWith(".vlink") ? " (if you moved or deleted the video, add it again)" : "") + ". MP4 (H.264) works everywhere; other formats depend on the phone."); return true; });
+        video.setOnErrorListener((mp, w, e) -> { if (Stream.isStream(file)) { Ui.alert(this, "Cannot play this from the PC", "Is the PC on, with Glossa running and Phone access switched on, and can the phone reach it (same Wi-Fi or Tailscale)? If it plays on the PC but not here, the phone cannot read its format: copy it instead (it is played the same way), or use MP4 (H.264)."); return true; }
+            Ui.alert(this, "Cannot play this video", "The phone could not play " + file.getName() + (file.getName().endsWith(".vlink") ? " (if you moved or deleted the video, add it again)" : "") + ". MP4 (H.264) works everywhere; other formats depend on the phone."); return true; });
     }
 
     private int panelColor() { return Ui.mix(Ui.BG, Ui.CARD, 0.6f); }
@@ -1059,6 +1072,17 @@ public final class Player extends Activity {
         l.addView(menuRow("From the unknown words…", "", false, () -> cardTool("words"), d));
         l.addView(menuRow("Lines with exactly one unknown word…", "", false, () -> cardTool("one"), d));
         l.addView(menuRow("Card tray", Tray.count() + " waiting", false, () -> Tray.show(this, null), d));
+        l.addView(menuHead("Study"));
+        for (String[] st : new String[][]{{"warmup", "Warm-up before a new episode"}, {"wrapup", "Wrap-up at the end"}}) {
+            String cur = Study.mode(st[0]);
+            int k = java.util.Arrays.asList(Study.MODES).indexOf(cur);
+            l.addView(menuRow(st[1], Study.MODE_NAMES[Math.max(0, k)], false, () -> {
+                app.prefs().edit().putString(st[0], Study.MODES[(Math.max(0, k) + 1) % Study.MODES.length]).apply();
+                Ui.toast(this, st[1] + ": " + Study.MODE_NAMES[(Math.max(0, k) + 1) % Study.MODES.length]);
+            }, d));
+        }
+        l.addView(menuRow("Wrap-up now", "", false, () -> Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), () -> { }), d));
+        l.addView(menuRow("Grammar points…", "", false, () -> Grammar.page(this), d));
         l.addView(menuHead("Picture and text"));
         if (port) l.addView(menuRow("Video on top, the lines below", "", app.prefs().getBoolean("player_stack", true), () -> action("layout"), d));
         l.addView(menuRow("Subtitle timing…", delay == 0 ? "" : String.format(Locale.ROOT, "%+.1f s", delay), false, this::delayDialog, d));
@@ -1280,6 +1304,25 @@ public final class Player extends Activity {
 
     private String[] queue;                                  // the videos to play after this one (a series, a playlist)
 
+    private boolean syncWanted;
+
+    /** A card waits for the PC (a streamed video): it is sent a moment later, so the PC makes it while you watch on. */
+    void syncSoon() {
+        if (syncWanted) return;
+        syncWanted = true;
+        app.ui.postDelayed(() -> {                           // (not h: the player clears h's messages often)
+            syncWanted = false;
+            com.batchmine.pocket.core.PcLink pc = app.pc();
+            if (pc == null) return;
+            app.bg(() -> {
+                synchronized (Stream.class) {
+                    try { pc.sync(app.store(lang)); }
+                    catch (IOException e) { app.post(() -> Ui.toast(this, "The PC did not answer: the card is sent at the next sync")); }
+                }
+            });
+        }, 2500);
+    }
+
     /** At the end of a video: the next of its series or playlist starts. */
     private void playNextInQueue() {
         if (queue == null || queue.length == 0 || isFinishing()) return;
@@ -1306,7 +1349,31 @@ public final class Player extends Activity {
 
     private void finishVideo() {
         app.prefs().edit().putBoolean("vdone_" + file.getName(), true).putFloat("vpos_" + file.getName(), 0).putLong("vpost_" + file.getName(), System.currentTimeMillis()).apply();
+        Grammar.seen(lang, videoName(file), niceTitle(), main);              // the grammar points met: to the PC's Grammar page at the next sync
+        if (!main.isEmpty() && !Study.mode("wrapup").equals("off")) {      // the wrap-up: words to mine, grammar, a quiz (8 Dec 2026)
+            Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), this::playNextInQueue);
+            return;
+        }
         playNextInQueue();
+    }
+
+    private boolean warmAsked;
+
+    private String niceTitle() {
+        com.batchmine.pocket.core.Shows.Ep e = epOf(file);
+        String own = app.prefs().getString("vtitle_" + file.getName(), "");
+        String t = !e.show.isEmpty() ? e.show + (e.episode >= 0 ? " · " + e.longLabel() : "") : com.batchmine.pocket.core.Shows.pretty(videoName(file));
+        return own.isEmpty() ? t : t + " · " + own;
+    }
+
+    /** The warm-up's ▶ Hear: one line of the episode, then a pause. */
+    void hearLine(int i) {
+        if (video == null || i < 0 || i >= main.size()) return;
+        Subs.Cue c = main.get(i);
+        video.seekTo((int) (Math.max(0, c.start + delay - 0.25) * 1000));
+        video.start();
+        long ms = (long) ((c.end - c.start + 0.5) * 1000 / Math.max(0.5f, speed));
+        app.ui.postDelayed(() -> { if (video != null && video.isPlaying()) video.pause(); }, ms);
     }
 
     private void manyLines(int i, double t, int pos) {

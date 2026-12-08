@@ -45,6 +45,7 @@ final class Thumbs {
             Bitmap b = BitmapFactory.decodeFile(f.getPath());
             if (b != null) return b;
         }
+        if (Stream.isStream(video)) return null;                  // on the PC: not read over the network for a picture
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(App.get(), Player.videoUri(video));

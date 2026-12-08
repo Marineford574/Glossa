@@ -269,6 +269,30 @@ public class CoreTest {
       WordStore sv2 = new WordStore(sd3, "it");
       check("saved words: the sent mark survives a restart, the list stays", Json.arr(sv2.outgoing().get("saved")).isEmpty() && sv2.saved().size() == 2, sv2.outgoing());
     }
+    {   // 8 Dec 2026: word states (the PC's My colours keys 1-4 / x) on the phone
+      java.io.File ld = java.nio.file.Files.createTempDirectory("lv").toFile();
+      WordStore lw = new WordStore(ld, "it");
+      java.util.Map<String, Object> lpc = new java.util.LinkedHashMap<>();
+      lpc.put("known", new java.util.ArrayList<Object>(java.util.Arrays.asList("casa")));
+      java.util.Map<String, Object> lvl = new java.util.LinkedHashMap<>(); lvl.put("gatto", "3"); lvl.put("cane", "x"); lvl.put("topo", "1");
+      lpc.put("levels", lvl);
+      lw.pulled(lpc);
+      java.util.Set<String> g = new java.util.HashSet<>(java.util.Arrays.asList("gatto"));
+      check("levels: 3 Learning colours as learning (y), x has no colour, 1 Seen as looked-up (e)",
+            lw.state(g, "gatto", true).equals("y") && lw.state(new java.util.HashSet<>(java.util.Arrays.asList("cane")), "cane", true).equals("")
+            && lw.state(new java.util.HashSet<>(java.util.Arrays.asList("topo")), "topo", true).equals("e"), lw.level("gatto"));
+      lw.setLevel(new java.util.HashSet<>(java.util.Arrays.asList("casa")), "2");
+      lw.setLevel(new java.util.HashSet<>(java.util.Arrays.asList("lupo")), "4");
+      java.util.Map<String, Object> lout = lw.outgoing();
+      check("levels: set here go out; 2 on a known word un-knows it, 4 makes it known",
+            "2".equals(Json.obj(lout.get("levels")).get("casa")) && Json.arr(lout.get("known_remove")).contains("casa") && Json.arr(lout.get("known_add")).contains("lupo")
+            && lw.state(new java.util.HashSet<>(java.util.Arrays.asList("casa")), "casa", true).equals("s"), lout);
+      java.util.Map<String, Object> lres = new java.util.LinkedHashMap<>(); lres.put("levels", 2.0);
+      lw.sent(lout, lres);
+      check("levels: taken by the PC -> nothing left to send, the state stays", Json.obj(lw.outgoing().get("levels")).isEmpty() && lw.level("casa").equals("2"), lw.outgoing());
+      WordStore lw2 = new WordStore(ld, "it");
+      check("levels: kept over a restart", lw2.level("gatto").equals("3") && lw2.level("casa").equals("2"), lw2.level("gatto"));
+    }
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

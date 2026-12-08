@@ -223,4 +223,6 @@ public final class Json {
     public static String str(Object v, String def) { return v == null ? def : v instanceof String ? (String) v : v.toString(); }
 
     public static double num(Object v, double def) { return v instanceof Number ? ((Number) v).doubleValue() : def; }
+
+    public static boolean bool(Object v, boolean def) { return v instanceof Boolean ? (Boolean) v : v instanceof Number ? ((Number) v).doubleValue() != 0 : def; }
 }

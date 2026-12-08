@@ -64,12 +64,16 @@ public final class Ui {
     }
 
     /** Reads the chosen theme ("pc" = the one picked on the PC, kept from the last sync) and sets the colours. */
+    /** The colours now (to see whether a change of language changes the look). */
+    public static String signature() { return BG + "," + CARD + "," + TEXT + "," + ACCENT; }
+
     public static void load(Context c) {
         android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
         String want = sp.getString("theme", "pc");
         String[] t = null;
         if ("pc".equals(want)) {
-            java.util.Map<String, Object> l = com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(sp.getString("pc_look", "{}")));
+            String own = sp.getString("pc_look_" + sp.getString("lang", "it"), "");     // the language's own look on the PC (8 Dec 2026), else the PC's look
+            java.util.Map<String, Object> l = com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(own.isEmpty() ? sp.getString("pc_look", "{}") : own));
             java.util.Map<String, Object> k = com.batchmine.pocket.core.Json.obj(l.get("colors"));
             if (!k.isEmpty()) t = new String[]{"pc", "", s(k, "bg"), s(k, "surface"), s(k, "card"), s(k, "fg"), s(k, "dim"), s(k, "acc"), s(k, "on"), Boolean.TRUE.equals(l.get("light")) ? "1" : "0"};
             else want = "midnight";
@@ -104,8 +108,9 @@ public final class Ui {
         if (look == null || look.isEmpty()) return false;
         android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
         String js = com.batchmine.pocket.core.Json.write(look.get("colors") == null ? look : new java.util.LinkedHashMap<String, Object>() {{ put("colors", look.get("colors")); put("light", look.get("light")); put("theme", look.get("theme")); }});
-        if (js.equals(sp.getString("pc_look", ""))) return false;
-        sp.edit().putString("pc_look", js).apply();
+        String key = "pc_look_" + sp.getString("lang", "it");       // per language: the PC gives each language its own theme / accent when it has one
+        if (js.equals(sp.getString(key, ""))) return false;
+        sp.edit().putString("pc_look", js).putString(key, js).apply();
         if (!"pc".equals(sp.getString("theme", "pc"))) return false;
         load(c);
         return true;

@@ -22,6 +22,35 @@ The phone version of Glossa, for Android. It works on its own when the PC is off
 
 A new version installed over the old one keeps your words, books and dictionaries.
 
+## Updating (Glossa on the PC does it)
+
+Once: clone this repository to the PC (GitHub Desktop → Clone, or `git clone`), then in Glossa on the PC: **Settings → Backup and updates →
+Glossa Pocket into your GitHub folder** (it finds the clone by itself; "Look for the folder" if not). From then on, when a newer
+`glossa-pocket.zip` lands in Downloads, Glossa unpacks it into that folder, commits and pushes it (Ask / By itself / Off). GitHub builds the
+app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pushing uses git's own sign-in on the PC (GitHub Desktop or
+`gh auth login` sets it up); without it, Glossa commits and tells you to push.
+
+By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
+folder is right), then commit and push.
+
+## New in 1.6 (8 Dec 2026): closer to the PC
+
+- **Watch from the PC**: Watch → From the PC → an episode → ▶ Watch now streams it from the PC (same Wi-Fi or Tailscale), with the
+  subtitles copied next to it: coloured words, the word card, marks and positions work as with a copy. Hold a streamed video → Copy to
+  the phone. ⬇ Next 3 / ⬇ All copy several episodes for offline. Episode names come from the PC.
+- **Cards from a streamed video** go to the PC, which makes them whole (sound and picture), a few seconds later.
+- **Word states**: the word card has 1 Seen · 2 Suggested · 3 Learning · 4 Known · ✕ Ignore, the PC's keys 1–4 and x, synced both
+  ways; they colour subtitles and books. Words → Word states lists them.
+- **Continue from the PC** on Home: what you were watching or listening to on the PC, one tap to go on from there.
+- **Podcasts**: Watch → 🎧 Podcasts lists the PC's podcasts; episodes downloaded on the PC stream from it with their transcripts as
+  subtitles, the others play from their own address; where you stop goes back to the PC.
+- **Search lines**: the PC's sentence search over all your videos and books; a video line plays from that second.
+- **Grammar**: the PC's grammar points come with each sync and are found in lines on the phone (word card, Words → Grammar, Wrap-up);
+  Learning / Known and the points met go back to the PC's Grammar page.
+- **Warm-up and Wrap-up** around an episode (Player menu → Study: Ask / Always / Off): the new words of the episode before it starts,
+  words to mine + grammar + a quiz at its end.
+- **Same look per language**: a language with its own theme or accent on the PC looks that way on the phone too.
+
 ## First start
 
 1. **Settings → Dictionaries → Import a dictionary**: choose `wty-it-it.zip` (and `wty-it-it-ipa.zip` for pronunciation). It takes a minute or two.
