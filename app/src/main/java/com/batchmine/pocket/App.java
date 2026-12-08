@@ -35,6 +35,7 @@ public final class App extends Application {
         });
         dicts = new Dictionaries(new File(getFilesDir(), "dicts"));
         Ui.ulOnly = prefs().getBoolean("ulonly", false);
+        Ui.fonts(this);                                 // the PC's fonts (Inter), unless turned off
         Ui.load(this);                                  // the colours of the theme (the PC's, or one picked here)
     }
 

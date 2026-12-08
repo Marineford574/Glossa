@@ -68,7 +68,7 @@ final class Pickers {
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(2);
         t.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 2));
-        if (on) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        if (on) t.setTypeface(Ui.bold());
         v.addView(t, new LinearLayout.LayoutParams(Ui.dp(c, widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
         v.setOnClickListener(l);
         v.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
@@ -93,6 +93,12 @@ final class Pickers {
             n.setGravity(Gravity.CENTER);
             n.setBackground(Ui.round(Ui.CARD, Ui.dp(a, 10)));
             f.addView(cell(a, n, "Same as the PC", 104, "pc".equals(cur), v -> { sp.edit().putString("theme", "pc").apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); }));
+        }
+        {                                                            // follows the phone: dark when the phone is dark, light when it is light
+            TextView n = Ui.text(a, "◐\nFollow the phone", 12, Ui.TEXT);
+            n.setGravity(Gravity.CENTER);
+            n.setBackground(Ui.round(Ui.CARD, Ui.dp(a, 10)));
+            f.addView(cell(a, n, "Follow the phone", 104, "phone".equals(cur), v -> { sp.edit().putString("theme", "phone").apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); }));
         }
         for (String[] t : Ui.THEMES) {
             boolean on = t[0].equals(cur);
@@ -170,7 +176,7 @@ final class Pickers {
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         android.graphics.drawable.Drawable dr = null;
         try {
-            int res = "original".equals(id) ? c.getResources().getIdentifier("ic_launcher", "mipmap", c.getPackageName()) : c.getResources().getIdentifier("ic_g_" + id, "drawable", c.getPackageName());
+            int res = c.getResources().getIdentifier("ic_g_" + ("original".equals(id) ? "illuminated" : id), "drawable", c.getPackageName());
             if (res != 0) dr = c.getResources().getDrawable(res, c.getTheme());
         } catch (RuntimeException ignored) { /* no picture: the tile stays plain */ }
         if (dr != null) iv.setImageDrawable(dr);

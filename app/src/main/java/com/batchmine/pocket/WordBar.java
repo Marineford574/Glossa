@@ -43,7 +43,7 @@ final class WordBar {
         LinearLayout top = Ui.row(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
         head = Ui.text(a, "", 17, Ui.TEXT);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Ui.bold());
         head.setSingleLine(true);
         top.addView(head);
         facts = Ui.row(a);

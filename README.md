@@ -33,6 +33,29 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## New in 1.9 (8 Dec 2026): player settings like the PC's
+
+- Classic is the default layout. While the video plays, the controls (top bar, time bar, buttons, switches) go after 3 seconds without a touch, in every layout; a touch brings them back (Player settings → Controls go while it plays: 2 / 3 / 5 / 8 s or never).
+- Player settings (the ⚙ in the player): Subtitles show (always / only while paused / i+1 lines / i+1 while paused / never), Translation shows (always / only while paused / never), Blur the line until I tap it, glosses, karaoke, black box behind the subtitles; Auto-pause (off / one unknown word / unknown words / every line) and Then (stay paused / play on after 1–5 s); Skip the gaps between lines (2–4×); Auto-mine; Layout. Each language keeps its own.
+
+## New in 1.8 (8 Dec 2026): the rest of the PC's features and look
+
+- Read: press and hold a paragraph to highlight a sentence (a book from the PC gets it in its quotes there too); Highlights of all books; Articles from the PC's RSS feeds open as books; Listen marks the word being said (read-along).
+- Watch: MyAnimeList (Watching / Plan to watch, episodes, score, how much you understand); Saved clips (the phone's and the PC's, with their sound).
+- Subtitles from the PC with Whisper, Groq or Azure, with a translation if you like.
+- Player: Layout (Classic / Cinema / Line study, Menu → Layout); Glosses, Karaoke and Auto-mine (Menu → Study); Save this line as a clip; character names of the show (from the PC) say so instead of a lookup.
+- Look: the PC's font (Inter), the banner's Glow / Glass / Pill buttons and its lettering (Settings → Look).
+
+## New in 1.7 (8 Dec 2026): the PC's lists and look
+
+- The app icon (launcher, installer, updates) is the Illuminated initial, as on the PC. The old blue icon is gone.
+- Words → Statistics: your words by state, this week against last week (cards by day, minutes, known words gained), Next words and Missing words from the PC; a word opens its card.
+- Watch → To watch: the PC's To watch list (add a link or a title, tick one off, download a link) and Up next, streamed from the PC. A shared link can go to To watch too.
+- Home: Continue watching turns between up to four videos, with dots.
+- Episode rows show the length and a progress bar.
+- Theme "Follow the phone": dark when the phone is dark, light when it is light.
+- Swipe sideways between Home, Watch, Read and Words (Settings → Look can turn it off).
+
 ## New in 1.6 (8 Dec 2026): closer to the PC
 
 - **Watch from the PC**: Watch → From the PC → an episode → ▶ Watch now streams it from the PC (same Wi-Fi or Tailscale), with the

@@ -60,6 +60,7 @@ public final class Reader extends Activity {
     private TextToSpeech tts;
     private boolean speaking;
     private int speakAt = -1;
+    private int sayFrom = -1, sayTo = -1;           // read-along (8 Dec 2026): the word being said in paragraph speakAt
     private android.widget.ImageView listenIcon;
     private final Map<String, Integer> unknown = new LinkedHashMap<>();   // this chapter's unknown words, most frequent first
 
@@ -80,7 +81,7 @@ public final class Reader extends Activity {
             case "light": return android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
             case "condensed": return android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL);
             case "mono": return android.graphics.Typeface.MONOSPACE;
-            case "medium": return android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+            case "medium": return Ui.medium();
             case "black": return android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL);
             case "casual": return android.graphics.Typeface.create("casual", android.graphics.Typeface.NORMAL);
             case "cursive": return android.graphics.Typeface.create("cursive", android.graphics.Typeface.NORMAL);
@@ -220,7 +221,7 @@ public final class Reader extends Activity {
         back.setOnClickListener(v -> finish());
         bar.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 44)));
         TextView t = Ui.text(this, book.title, 17, Ui.TEXT);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setTypeface(Ui.medium());
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setOnClickListener(v -> rename(t));
@@ -406,6 +407,8 @@ public final class Reader extends Activity {
         l.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 12));
         android.app.Dialog[] d = new android.app.Dialog[1];
         View cur = null;
+        int nh = highlights().length();
+        Ui.add(l, Ui.small(this, "✎ Highlights (" + nh + ")", v -> { Ui.dismiss(d[0]); highlightsSheet(); }), 4);
         for (int i = 0; i < book.chapters.size(); i++) {
             final int k = i;
             LinearLayout r = Ui.row(this);
@@ -414,7 +417,7 @@ public final class Reader extends Activity {
             boolean here = i == chapter;
             r.setBackground(Ui.press(here ? Ui.mix(Ui.BG, Ui.ACCENT, 0.16f) : 0x00000000, 0, Ui.dp(this, Ui.RS)));
             TextView t = Ui.text(this, book.chapters.get(i).title, 15, here ? Ui.ACCENT : Ui.TEXT);
-            if (here) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (here) t.setTypeface(Ui.bold());
             r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             r.addView(Ui.text(this, String.valueOf(i + 1), 12, Ui.DIM));
             r.setOnClickListener(v -> { Ui.dismiss(d[0]); go(k, false); });
@@ -569,6 +572,9 @@ public final class Reader extends Activity {
                     app.post(() -> Ui.toast(this, "No " + lang().toUpperCase(Locale.ROOT) + " voice on this phone: install one in the text-to-speech settings"));
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) { }
+                    @Override public void onRangeStart(String id, int start, int end, int frame) {          // read-along: the word said now is marked
+                        app.post(() -> { if (speaking && ("p" + speakAt).equals(id)) { sayFrom = start; sayTo = end; redrawPara(speakAt); } });
+                    }
                     @Override public void onDone(String id) { app.post(() -> { if (speaking) speak(speakAt + 1); }); }
                     @Override public void onError(String id) { app.post(Reader.this::stopListening); }
                 });
@@ -590,6 +596,7 @@ public final class Reader extends Activity {
         speaking = true;
         listenOn(true);
         speakAt = para;
+        sayFrom = sayTo = -1;
         int rel = para - base;
         if (rel < list.getFirstVisiblePosition() || rel > list.getLastVisiblePosition() - 1) list.smoothScrollToPositionFromTop(rel, Ui.dp(this, 24));
         tts.speak(ps.get(para), TextToSpeech.QUEUE_FLUSH, null, "p" + para);
@@ -667,7 +674,7 @@ public final class Reader extends Activity {
                             if (list.getAdapter() != me) return;
                             for (int c = 0; c < list.getChildCount(); c++) {
                                 View child = list.getChildAt(c);
-                                if (child instanceof TextView && Integer.valueOf(kk).equals(child.getTag())) ((TextView) child).setText(cache.get(kk));
+                                if (child instanceof TextView && Integer.valueOf(kk).equals(child.getTag())) ((TextView) child).setText(deco(kk, cache.get(kk)));
                             }
                         });
                     }
@@ -691,15 +698,17 @@ public final class Reader extends Activity {
                 t.setBackgroundColor(k == speakAt ? Ui.mix(Ui.BG, Ui.ACCENT, 0.12f) : 0x00000000);
                 t.setTag(k);
                 CharSequence s = cache.get(k);
-                if (s != null) t.setText(s);
+                if (s != null) t.setText(deco(k, s));
                 else {
-                    t.setText(ch.paras.get(k));                              // at once, plain; the colours follow a moment later
+                    t.setText(deco(k, ch.paras.get(k)));                              // at once, plain; the colours follow a moment later
                     if (!asked.contains(k)) colour(k, k + 12);                // and the next paragraphs are got ready as you read on
                 }
                 return t;
             }
         };
         list.setAdapter(ad);
+        textOf = k -> { CharSequence c = cache.get(k); return c != null ? c : ch.paras.get(k); };
+        list.setOnItemLongClickListener((par, v, i, id) -> { highlightAsk(base + i); return true; });
         // after a card or "known": the page keeps its colours; the paragraphs are coloured again off screen and only then swapped in, so
         // only the words that changed change
         recolour = () -> app.bg(() -> {
@@ -716,7 +725,7 @@ public final class Reader extends Activity {
                 for (int c = 0; c < list.getChildCount(); c++) {
                     View child = list.getChildAt(c);
                     Object tag = child.getTag();
-                    if (child instanceof TextView && tag instanceof Integer && fresh.containsKey(tag)) ((TextView) child).setText(fresh.get(tag));
+                    if (child instanceof TextView && tag instanceof Integer && fresh.containsKey(tag)) ((TextView) child).setText(deco((Integer) tag, fresh.get(tag)));
                 }
                 countUnknown();
             });
@@ -758,6 +767,115 @@ public final class Reader extends Activity {
         if (recolour == null || list == null) { draw(true); return; }
         list.removeCallbacks(recolour);
         list.postDelayed(recolour, 700);
+    }
+
+    // ---------------------------------------------------------------- highlights + read-along (8 Dec 2026)
+    private java.util.function.IntFunction<CharSequence> textOf;
+
+    /** The paragraph's text with its highlights (a soft yellow) and, while it is read aloud, the word being said (the accent). */
+    private CharSequence deco(int k, CharSequence cs) {
+        if (cs == null) return "";
+        List<String> hs = highlightsIn(chapter, k);
+        boolean say = speaking && k == speakAt && sayFrom >= 0 && sayTo <= cs.length() && sayFrom < sayTo;
+        if (hs.isEmpty() && !say) return cs;
+        android.text.SpannableString sp2 = new android.text.SpannableString(cs);
+        String plain = cs.toString();
+        for (String h : hs) {
+            int at = plain.indexOf(h);
+            if (at >= 0) sp2.setSpan(new android.text.style.BackgroundColorSpan(Ui.LIGHT ? 0x66F5C211 : 0x55C9A227), at, at + h.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (say) {
+            sp2.setSpan(new android.text.style.BackgroundColorSpan(Ui.mix(Ui.BG, Ui.ACCENT, 0.45f)), sayFrom, sayTo, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp2.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), sayFrom, sayTo, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sp2;
+    }
+
+    private void redrawPara(int k) {
+        if (list == null || textOf == null) return;
+        for (int c = 0; c < list.getChildCount(); c++) {
+            View child = list.getChildAt(c);
+            if (child instanceof TextView && Integer.valueOf(k).equals(child.getTag())) ((TextView) child).setText(deco(k, textOf.apply(k)));
+        }
+    }
+
+    private org.json.JSONArray highlights() {
+        try { return new org.json.JSONArray(sp.getString("hl_" + book.id, "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); }
+    }
+
+    private List<String> highlightsIn(int c, int p) {
+        List<String> out = new ArrayList<>();
+        org.json.JSONArray a = highlights();
+        for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); if (o != null && o.optInt("c") == c && o.optInt("p") == p) out.add(o.optString("text")); }
+        return out;
+    }
+
+    /** Long press on a paragraph: highlight one of its sentences (or all of it), or take a highlight off. Kept on the phone; a book from the PC
+     *  also gets it in its quotes there (Read → Highlights on the PC). */
+    private void highlightAsk(int k) {
+        String text = book.chapters.get(chapter).paras.get(k);
+        List<String> have = highlightsIn(chapter, k);
+        List<String> items = new ArrayList<>(), vals = new ArrayList<>();
+        for (String h : have) { items.add("✕ Take off: " + cut(h)); vals.add("-" + h); }
+        String[] sents = text.split("(?<=[.!?…])\\s+");
+        if (sents.length > 1) for (String x : sents) if (!x.trim().isEmpty() && !have.contains(x.trim())) { items.add("Highlight: " + cut(x.trim())); vals.add("+" + x.trim()); }
+        if (!have.contains(text.trim())) { items.add("Highlight the whole paragraph"); vals.add("+" + text.trim()); }
+        items.add("Copy the paragraph"); vals.add("copy");
+        Ui.choose(this, "Highlight", items.toArray(new String[0]), -1, w -> {
+            String v = vals.get(w);
+            if (v.equals("copy")) {
+                ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Glossa", text));
+                Ui.toast(this, "Copied");
+                return;
+            }
+            org.json.JSONArray a = highlights(), out = new org.json.JSONArray();
+            String h = v.substring(1);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                if (o != null && !(v.startsWith("-") && o.optInt("c") == chapter && o.optInt("p") == k && o.optString("text").equals(h))) out.put(o);
+            }
+            if (v.startsWith("+")) {
+                try { out.put(new org.json.JSONObject().put("c", chapter).put("p", k).put("text", h).put("t", System.currentTimeMillis()).put("title", book.title)); }
+                catch (org.json.JSONException ignored) { }
+                toPc(h);
+            }
+            sp.edit().putString("hl_" + book.id, out.toString()).apply();
+            redrawPara(k);
+        });
+    }
+
+    private static String cut(String s) { return s.length() > 90 ? s.substring(0, 88) + "…" : s; }
+
+    /** A highlight of a book from the PC goes into that book's quotes on the PC too. */
+    private void toPc(String text) {
+        com.batchmine.pocket.core.PcLink pc = app.pc();
+        if (pc == null || !book.id.startsWith("pc")) return;
+        String key = book.id.substring(2);
+        app.bg(() -> {
+            try {
+                Map<String, Object> notes = pc.get("/api/reader/notes?key=" + key, 15000);
+                List<Object> qs = new ArrayList<>(com.batchmine.pocket.core.Json.arr(notes.get("quotes")));
+                Map<String, Object> q = new LinkedHashMap<>();
+                q.put("id", "ph" + Long.toString(System.currentTimeMillis(), 36)); q.put("text", text); q.put("note", "from the phone"); q.put("t", (double) System.currentTimeMillis());
+                qs.add(q);
+                notes.put("quotes", qs);
+                Map<String, Object> b = new LinkedHashMap<>();
+                b.put("key", key); b.put("notes", notes);
+                pc.post("/api/reader/notes", b, 15000);
+            } catch (java.io.IOException ignored) { }          // the PC is off: the highlight stays on the phone
+        });
+    }
+
+    /** This book's highlights: tap one to go to it. */
+    void highlightsSheet() {
+        org.json.JSONArray a = highlights();
+        if (a.length() == 0) { Ui.alert(this, "Highlights", "None yet. Press and hold a paragraph to highlight a sentence of it."); return; }
+        String[] items = new String[a.length()];
+        for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); items[i] = "Ch. " + (o.optInt("c") + 1) + " · " + cut(o.optString("text")); }
+        Ui.choose(this, "Highlights", items, -1, w -> {
+            org.json.JSONObject o = a.optJSONObject(w);
+            if (o.optInt("c") < book.chapters.size()) { chapter = o.optInt("c"); firstPara = o.optInt("p"); draw(false); }
+        });
     }
 
     private void tapped(String word, int at, String text) {

@@ -153,7 +153,7 @@ final class Study {
             for (int i = 0; i < words.size(); i++) dots.append(i < k[0] ? "●" : i == k[0] ? "◉" : "○");
             Ui.add(box, Ui.text(p, dots + "   " + (k[0] + 1) + " / " + words.size(), 13, Ui.DIM), 10);
             TextView head = Ui.text(p, w.res != null && w.res.found() ? w.res.lemma() : w.surface, 26, Ui.TEXT);
-            head.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            head.setTypeface(Ui.bold());
             box.addView(head);
             Ui.add(box, Ui.text(p, w.n + "× in this episode", 13, Ui.DIM), 10);
             Ui.add(box, Ui.text(p, marked(cues.get(li).text.replace('\n', ' '), w.surface), 18, Ui.TEXT), 10);

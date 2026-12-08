@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
         kicker = Ui.text(this, "", 13, Ui.DIM);
         heads.addView(kicker);
         pageTitle = Ui.text(this, "Home", 24, Ui.TEXT);
-        pageTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        pageTitle.setTypeface(Ui.bold());
         heads.addView(pageTitle);
         top.addView(heads, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         langBtn = Kit.textButton(this, app.lang().toUpperCase(Locale.ROOT), "Language", false, v -> pickLang());
@@ -126,6 +126,40 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Swipe between the tabs (8 Dec 2026): a long, flat, quick sideways swipe on a tab's own list goes to the tab beside it.
+     *  Not inside a show or a book page (Back is there), and not when the swipe starts on a sideways-scrolling row. */
+    private float swX, swY; private long swT; private boolean swOk;
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            swX = e.getRawX(); swY = e.getRawY(); swT = e.getEventTime();
+            swOk = app.prefs().getBoolean("swipe_tabs", true) && openShow == null && openBookId == null && !"settings".equals(tab) && !inSideScroll(body, swX, swY);
+        } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && swOk) {
+            float dx = e.getRawX() - swX, dy = e.getRawY() - swY;
+            long dt = e.getEventTime() - swT;
+            if (Math.abs(dx) > Ui.dp(this, 110) && Math.abs(dy) < Math.abs(dx) * 0.4f && dt < 600) {
+                String[] order = {"home", "videos", "books", "words"};
+                int at = java.util.Arrays.asList(order).indexOf(tab);
+                int to = at + (dx < 0 ? 1 : -1);
+                if (at >= 0 && to >= 0 && to < order.length) {
+                    tab = order[to]; show();
+                    android.view.MotionEvent c = android.view.MotionEvent.obtain(e); c.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(c); c.recycle();
+                    return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private static boolean inSideScroll(View v, float x, float y) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return false;
+        int[] at = new int[2]; v.getLocationOnScreen(at);
+        if (x < at[0] || y < at[1] || x > at[0] + v.getWidth() || y > at[1] + v.getHeight()) return false;
+        if (v instanceof android.widget.HorizontalScrollView || v instanceof android.widget.SeekBar || (v.canScrollHorizontally(1) || v.canScrollHorizontally(-1))) return true;
+        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) if (inSideScroll(g.getChildAt(i), x, y)) return true; }
+        return false;
+    }
+
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); sharedText(i); }
 
     /** Text sent here from another app (selected text → Glossa, or Share): its first word is looked up, the text is the sentence. */
@@ -150,12 +184,113 @@ public final class MainActivity extends Activity {
         body.post(() -> WordSheet.show(this, app.lang(), w, r, this::show));
     }
 
+    /** The rotating Continue watching banner of Home (as the PC's, 8 Dec 2026): up to four videos you are in the middle of, one at a time,
+     *  turning every 7 seconds (a tap on a dot turns to it; a tap on the picture plays it). One video: the plain big card. */
+    private final java.util.Set<File> bannered = new java.util.HashSet<>();
+    private Runnable bannerTurn;
+
+    private View continueBanner(List<Object[]> recent) {
+        android.content.SharedPreferences sp = app.prefs();
+        bannered.clear();
+        List<View> pages = new ArrayList<>();
+        for (Object[] r : recent) {
+            if (!"v".equals(r[1]) || pages.size() >= 4) continue;
+            File f = (File) r[2];
+            float at = sp.getFloat("vpos_" + f.getName(), 0), dur = sp.getFloat("vdur_" + f.getName(), 0);
+            String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
+            String sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
+            pages.add(Kit.heroWide(this, Thumbs.tile(this, f, vtitle(f), 0f), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
+            bannered.add(f);
+        }
+        if (pages.size() < 2 || !sp.getBoolean("home_banner_turns", true)) { View one = pages.get(0); File f0 = bannered.iterator().next(); bannered.clear(); bannered.add(f0); return one; }
+        LinearLayout box = Ui.col(this);
+        FrameLayout stack = new FrameLayout(this);
+        for (int k = 0; k < pages.size(); k++) { pages.get(k).setVisibility(k == 0 ? View.VISIBLE : View.INVISIBLE); stack.addView(pages.get(k)); }
+        box.addView(stack);
+        LinearLayout dots = Ui.row(this);
+        dots.setGravity(Gravity.CENTER);
+        int[] at = {0};
+        Runnable[] paint = new Runnable[1];
+        java.util.function.IntConsumer go = k -> {
+            View from = pages.get(at[0]), to = pages.get(k);
+            if (from != to) {
+                from.animate().alpha(0f).setDuration(350).withEndAction(() -> { from.setVisibility(View.INVISIBLE); from.setAlpha(1f); }).start();
+                to.setAlpha(0f); to.setVisibility(View.VISIBLE); to.animate().alpha(1f).setDuration(350).start();
+            }
+            at[0] = k; paint[0].run();
+        };
+        for (int k = 0; k < pages.size(); k++) {
+            View d = new View(this);
+            int kk = k;
+            d.setOnClickListener(v -> go.accept(kk));
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(this, 8), Ui.dp(this, 8));
+            dl.setMargins(Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5), 0);
+            dots.addView(d, dl);
+        }
+        paint[0] = () -> {
+            for (int k = 0; k < dots.getChildCount(); k++) {
+                View d = dots.getChildAt(k);
+                d.setBackground(Ui.round(k == at[0] ? Ui.ACCENT : Ui.mix(Ui.CARD2, Ui.TEXT, 0.25f), Ui.dp(this, 4)));
+                d.getLayoutParams().width = Ui.dp(this, k == at[0] ? 20 : 8);
+            }
+            dots.requestLayout();
+        };
+        paint[0].run();
+        box.addView(dots);
+        if (bannerTurn != null) body.removeCallbacks(bannerTurn);
+        bannerTurn = new Runnable() {
+            @Override public void run() {
+                if (!stack.isAttachedToWindow()) return;
+                go.accept((at[0] + 1) % pages.size());
+                body.postDelayed(this, 7000);
+            }
+        };
+        body.postDelayed(bannerTurn, 7000);
+        return box;
+    }
+
+    /** A Reader document of the PC (an article it just made, a book) copied here and opened (8 Dec 2026). The PC may still be building it:
+     *  asked again every 2 seconds for up to 90 seconds. */
+    void fetchPcBook(String key, String lang) {
+        PcLink pc = app.pc();
+        if (pc == null || key.isEmpty()) return;
+        Ui.toast(this, "Getting it from the PC…");
+        app.bg(() -> {
+            try {
+                Book bk = null;
+                for (int tries = 0; tries < 45 && bk == null; tries++) {
+                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key, 60000)); }
+                    catch (IOException e) { if (tries == 44) throw e; try { Thread.sleep(2000); } catch (InterruptedException ie) { return; } }
+                }
+                bk.id = "pc" + key;
+                if (bk.lang.isEmpty()) bk.lang = lang;
+                bk.write(new File(app.dir("books"), bk.id + ".json"));
+                String id = bk.id;
+                app.post(() -> { Intent i = new Intent(this, Reader.class); i.putExtra("id", id); startActivity(i); });
+            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not get it", e instanceof IOException ? explain((IOException) e) : String.valueOf(e))); }
+        });
+    }
+
+    /** To watch on the phone: a link on the list goes to the same download as a shared link. */
+    void downloadLink(String url) { askDownload(url); }
+
+    /** Something changed in a sheet (a word's state): the page is drawn again. */
+    void changed() { show(); }
+
     /** A web address shared to the app: the PC downloads the video with yt-dlp, then the phone fetches it (and its subtitles, when there are some). */
     private void askDownload(String url) {
         if (app.pc() == null) { Ui.toast(this, "Paste the PC link in Settings first: the PC downloads videos for the phone"); return; }
         Ui.dialog(this).setTitle("Get this video?")
                 .setMessage(url + "\n\nThe PC downloads it (yt-dlp, up to 720p) and the phone copies it into the app, with subtitles in " + app.lang().toUpperCase(Locale.ROOT) + " when the site has them.")
                 .setPositiveButton("Download", (d, w) -> downloadFromLink(url, app.lang()))
+                .setNeutralButton("To watch", (d, w) -> {                       // later: onto the PC's To watch list (8 Dec 2026)
+                    Map<String, Object> b = new java.util.LinkedHashMap<>();
+                    b.put("lang", app.lang()); b.put("op", "add"); b.put("link", url);
+                    app.bg(() -> {
+                        try { app.pc().post("/api/pocket/towatch", b, 30000); app.post(() -> Ui.toast(this, "Added to To watch on the PC")); }
+                        catch (java.io.IOException e) { app.post(() -> Ui.toast(this, explain(e))); }
+                    });
+                })
                 .setNegativeButton("Cancel", null).show();
     }
 
@@ -280,7 +415,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onResume() {
-        super.onResume(); show();
+        super.onResume();
+        if ("phone".equals(app.prefs().getString("theme", "pc"))) {          // the phone went dark / light while the app was away: draw it again in the new colours
+            String was = Ui.signature();
+            Ui.load(this);
+            if (!was.equals(Ui.signature())) { recreate(); return; }
+        }
+        show();
         Reminder.touch(this);
         Reminder.schedule(this);
         Stopwatch.tidy();
@@ -301,7 +442,7 @@ public final class MainActivity extends Activity {
             ic.setColorFilter(on ? Ui.ACCENT : Ui.DIM);
             ic.setBackground(on ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.18f), Ui.dp(this, 14)) : null);
             lb.setTextColor(on ? Ui.ACCENT : Ui.DIM);
-            lb.setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
+            lb.setTypeface(on ? Ui.bold() : Ui.regular());
         }
         boolean set = "settings".equals(tab);
         gear.setColorFilter(set ? Ui.ACCENT : Ui.DIM);
@@ -566,6 +707,7 @@ public final class MainActivity extends Activity {
         if (recent.isEmpty()) {
             Kit.add(l, Kit.actionCard(this, "Nothing open yet", "Open a video or a book: it waits here, at the place you stopped.", null, null));
         }
+        bannered.clear();
         for (int i = 0; i < Math.min(3, recent.size()); i++) {
             Object[] r = recent.get(i);
             if ("v".equals(r[1])) {
@@ -573,8 +715,9 @@ public final class MainActivity extends Activity {
                 float at = sp.getFloat("vpos_" + f.getName(), 0), dur = sp.getFloat("vdur_" + f.getName(), 0);
                 String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
                 String sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
-                if (i == 0) Kit.add(l, Kit.heroWide(this, Thumbs.tile(this, f, vtitle(f), 0f), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
-                else Kit.add(l, Kit.pictureRow(this, videoTile(f, 96, 54), vtitle(f), sub, null, v -> openVideo(f), null), 8);
+                if (i == 0) { Kit.add(l, continueBanner(recent)); continue; }
+                if (bannered.contains(f)) continue;                                   // already a page of the banner above
+                Kit.add(l, Kit.pictureRow(this, videoTile(f, 96, 54), vtitle(f), sub, null, v -> openVideo(f), null), 8);
             } else {
                 BookInfo bk = (BookInfo) r[2];
                 float frac = sp.getFloat("rf_" + bk.id, 0);
@@ -649,9 +792,9 @@ public final class MainActivity extends Activity {
                 p.setColor(Ui.mix(Ui.CARD, Ui.TEXT, 0.14f)); c.drawArc(r, 0, 360, false, p);
                 if (f > 0) { p.setColor(done ? 0xFF3FB950 : Ui.ACCENT); c.drawArc(r, -90, 360 * f, false, p); }
                 p.setStyle(android.graphics.Paint.Style.FILL); p.setStrokeWidth(0); p.setColor(Ui.TEXT); p.setTextAlign(android.graphics.Paint.Align.CENTER);
-                p.setTextSize(Ui.dp(MainActivity.this, 20)); p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                p.setTextSize(Ui.dp(MainActivity.this, 20)); p.setTypeface(Ui.bold());
                 c.drawText(String.valueOf(val), getWidth() / 2f, getHeight() / 2f + Ui.dp(MainActivity.this, 2), p);
-                p.setTextSize(Ui.dp(MainActivity.this, 11)); p.setColor(Ui.DIM); p.setTypeface(android.graphics.Typeface.DEFAULT);
+                p.setTextSize(Ui.dp(MainActivity.this, 11)); p.setColor(Ui.DIM); p.setTypeface(Ui.regular());
                 c.drawText(goal > 0 ? "of " + goal : "", getWidth() / 2f, getHeight() / 2f + Ui.dp(MainActivity.this, 17), p);
             }
         };
@@ -988,6 +1131,8 @@ public final class MainActivity extends Activity {
         Flow acts = new Flow(this, 8);
         acts.addView(Kit.textButton(this, "+ Add a book", "Add a book", true, v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)));
         acts.addView(Kit.textButton(this, "From the PC", "From the PC", false, v -> pcBooks()));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "Articles", "New articles from your RSS feeds on the PC", false, v -> PcLists.articles(this)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "Highlights", "Highlights of all your books (phone and PC)", false, v -> PcLists.highlights(this)));
         acts.addView(Kit.textButton(this, "Folder", "Add a folder of books", false, v -> foldersMenu("book")));
         acts.addView(Kit.textButton(this, "Photo of a page", "Photo of a page, the PC reads it", false, v -> {
             if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings)"); return; }
@@ -1231,7 +1376,7 @@ public final class MainActivity extends Activity {
         LinearLayout tx = Ui.col(this);
         tx.setPadding(Ui.dp(this, 14), 0, 0, 0);
         TextView tt = Ui.text(this, bk.title, 19, Ui.TEXT);
-        tt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tt.setTypeface(Ui.bold());
         tx.addView(tt);
         float frac = app.prefs().getFloat("rf_" + bk.id, 0);
         int[] pos = Reader.position(bk.id);
@@ -1350,6 +1495,9 @@ public final class MainActivity extends Activity {
         acts.addView(Kit.textButton(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
         acts.addView(Kit.textButton(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
         if (app.pc() != null) acts.addView(Kit.textButton(this, "Remote", "Remote for the PC: what plays on the PC", false, v -> Remote.open(this)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "MyAnimeList", "Watching and Plan to watch on MyAnimeList, with how much you understand", false, v -> PcLists.mal(this)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "Saved clips", "The clips you saved on the PC and on the phone", false, v -> PcLists.clips(this)));
+        if (app.pc() != null) acts.addView(Kit.textButton(this, "To watch", "Your To watch list and Up next from the PC", false, v -> PcLists.toWatch(this)));
         if (app.pc() != null) acts.addView(Kit.textButton(this, "🎧 Podcasts", "The PC's podcasts, streamed from it", false, v -> PcMedia.podcasts(this)));
         if (app.pc() != null) acts.addView(Kit.textButton(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Ui.add(l, acts, 8);
@@ -1516,9 +1664,36 @@ public final class MainActivity extends Activity {
     /** Transcripts: the phone cannot run Whisper, but the PC can. It is asked to make the subtitles of this video (when it has the video), else the
      *  phone sends only the SOUND, made small (mono, 16 kHz, about 24 kbit/s: Whisper needs no more), and the phone asks every 20 seconds
      *  until the subtitles are there, then keeps the file next to the video. */
+    /** How the PC makes the subtitles (8 Dec 2026): Whisper on the PC, or Groq / Azure in the cloud with the PC's keys; and a translation too. */
+    private String trAsr = "", trTo = "";
+
     private void whisperOnPc(File f) {
         PcLink pc = app.pc();
-        if (pc == null) { Ui.toast(this, "Paste the PC link in Settings first: Whisper runs on the PC"); return; }
+        if (pc == null) { Ui.toast(this, "Paste the PC link in Settings first: the PC makes the subtitles"); return; }
+        app.bg(() -> {
+            Map<String, Object> c;
+            try { c = pc.get("/api/pocket/cloud", 10000); } catch (IOException e) { c = new java.util.HashMap<>(); }
+            Map<String, Object> cl = c;
+            app.post(() -> {
+                List<String> ways = new ArrayList<>(), ids = new ArrayList<>();
+                ways.add("Whisper on the PC (free, slower)"); ids.add("whisper");
+                if (Boolean.TRUE.equals(cl.get("groq"))) { ways.add("Groq in the cloud (fast)"); ids.add("groq"); }
+                if (Boolean.TRUE.equals(cl.get("azure"))) { ways.add("Azure Speech in the cloud"); ids.add("azure"); }
+                String to = app.prefs().getString("tr_to", "en");
+                int n = ways.size();
+                for (int k = 0; k < n; k++) { ways.add(ways.get(k).replaceFirst(" \\(.*", "") + " + translation (" + to.toUpperCase(Locale.ROOT) + ")"); ids.add(ids.get(k) + "+"); }
+                if (n == 1) ways.set(0, ways.get(0) + "\n(Groq / Azure: add a key on the PC's Transcribe page)");
+                Ui.choose(this, "Make subtitles with", ways.toArray(new String[0]), -1, w -> {
+                    String id = ids.get(w);
+                    trAsr = id.replace("+", "");
+                    trTo = id.endsWith("+") ? to : "";
+                    whisperGo(f, pc);
+                });
+            });
+        });
+    }
+
+    private void whisperGo(File f, PcLink pc) {
         String lang = vlang(f).isEmpty() ? app.lang() : vlang(f);
         if (lang.equals("en") && !app.lang().equals("en")) lang = app.lang();
         final String lg = lang, name = Player.videoName(f);
@@ -1527,6 +1702,8 @@ public final class MainActivity extends Activity {
             try {
                 Map<String, Object> body = new java.util.LinkedHashMap<>();
                 body.put("lang", lg); body.put("video", name);
+                if (!trAsr.isEmpty()) body.put("asr", trAsr);
+                if (!trTo.isEmpty()) body.put("translate", trTo);
                 Map<String, Object> r = pc.post("/api/pocket/transcribe", body, 60000);
                 if (Json.str(r.get("state"), "").equals("missing")) {
                     app.post(() -> Ui.dialog(this).setTitle("The PC does not have this video")
@@ -1548,7 +1725,7 @@ public final class MainActivity extends Activity {
                 small = MediaCut.smallAudio(this, Player.videoUri(f), getCacheDir(), "send_" + System.currentTimeMillis(), p -> app.post(() -> status.setText("preparing the sound… " + Math.round(p * 100) + " %")));
                 final File sf = small;
                 app.post(() -> Ui.toast(this, "Sending " + (sf.length() / 1024 / 1024 + 1) + " MB to the PC…"));
-                Map<String, Object> r = pc.upload("/api/pocket/audio?lang=" + PcLink.enc(lg) + "&video=" + PcLink.enc(name), small, new PcLink.Bytes() {
+                Map<String, Object> r = pc.upload("/api/pocket/audio?lang=" + PcLink.enc(lg) + "&video=" + PcLink.enc(name) + "&asr=" + PcLink.enc(trAsr) + "&translate=" + PcLink.enc(trTo), small, new PcLink.Bytes() {
                     @Override public void progress(long done, long total) { app.post(() -> status.setText("sending the sound… " + (total > 0 ? Math.round(100.0 * done / total) : 0) + " %")); }
                     @Override public boolean cancelled() { return false; }
                 });
@@ -1679,7 +1856,7 @@ public final class MainActivity extends Activity {
         for (File f : eps) if (watched(f)) done++;
         LinearLayout hero = Ui.card(this);
         TextView tt = Ui.text(this, showName(eps), 20, Ui.TEXT);
-        tt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tt.setTypeface(Ui.bold());
         hero.addView(tt);
         TextView st = Ui.text(this, eps.size() + " episodes · " + done + " watched · " + Math.round(done * 100f / eps.size()) + "%", 13, Ui.DIM);
         st.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
@@ -1734,7 +1911,7 @@ public final class MainActivity extends Activity {
         final int done = done0;
         LinearLayout hero = Ui.card(this);
         TextView tt = Ui.text(this, pl.name, 20, Ui.TEXT);
-        tt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tt.setTypeface(Ui.bold());
         hero.addView(tt);
         TextView st = Ui.text(this, fs.size() + " videos · " + done + " watched" + (fs.size() < pl.items.size() ? " · " + (pl.items.size() - fs.size()) + " not on the phone any more" : ""), 13, Ui.DIM);
         st.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
@@ -1822,9 +1999,16 @@ public final class MainActivity extends Activity {
         if (fsize < 0) bits.add("video not found (add it again)");
         else if (streamed) bits.add("on the PC (streamed)");
         else if (linked) bits.add("stays where it is");
-        if (done) bits.add("watched"); else if (at > 5) bits.add("at " + Ui.time(at));
+        double dur = app.prefs().getFloat("vdur_" + f.getName(), 0);                  // the length, once it was played (8 Dec 2026, as the PC's episode cards)
+        if (done) bits.add("watched"); else if (at > 5) bits.add("at " + Ui.time(at) + (dur > 0 ? " of " + Ui.time(dur) : ""));
+        else if (dur > 0) bits.add(Ui.time(dur));
         String sub = android.text.TextUtils.join(" · ", bits);
         LinearLayout it = Ui.item(this, head, sub, v -> openVideo(f));
+        if (!done && at > 5 && dur > 0) {                                              // how far you are, as a thin bar under the episode
+            View pr = Ui.progress(this, (float) Math.min(1, at / dur));
+            ((LinearLayout.LayoutParams) pr.getLayoutParams()).topMargin = Ui.dp(this, 6);
+            it.addView(pr);
+        }
         it.setOnLongClickListener(v -> {
             String[] acts = {done ? "Mark as not watched" : "Mark as watched", linked ? "Remove from the app (the video itself stays)" : "Delete this video and its subtitles", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles with Whisper (on the PC)",
                     streamed ? "Copy to the phone (plays without the PC)" : null};
@@ -1999,6 +2183,7 @@ public final class MainActivity extends Activity {
         acts.addView(Kit.textButton(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
         if (!pend.isEmpty()) acts.addView(Kit.textButton(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
         acts.addView(Kit.textButton(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
+        acts.addView(Kit.textButton(this, "Statistics", "This week, Next words and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
         acts.addView(Kit.textButton(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
         if (app.pc() != null) acts.addView(Kit.textButton(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Kit.add(l, acts, 12);
@@ -2054,7 +2239,7 @@ public final class MainActivity extends Activity {
         LinearLayout top = Ui.row(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView wt = Ui.text(this, w, 16, Ui.TEXT);
-        wt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        wt.setTypeface(Ui.bold());
         top.addView(wt);
         for (Extras.Fact f : Extras.facts(app.lang(), w)) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2172,7 +2357,7 @@ public final class MainActivity extends Activity {
         LinearLayout lk = Ui.col(this);
         lk.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
         TextView lt = Ui.text(this, pc == null ? "Not linked" : "Linked to " + pc.base.replaceFirst("^https?://", ""), 15, Ui.TEXT);
-        lt.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        lt.setTypeface(Ui.medium());
         lk.addView(lt);
         TextView lh = Ui.hint(this, "On the PC: Glossa → Phone (gear menu) → switch Phone access on, copy the link and paste it here. Same Wi-Fi, or both on Tailscale.");
         lk.addView(lh);
@@ -2200,6 +2385,16 @@ public final class MainActivity extends Activity {
         g = Ui.group(this);
         String cur = app.prefs().getString("theme", "pc");
         Ui.pickRow(g, "Theme", "pc".equals(cur) ? "Same as the PC" : Ui.themeName(cur), v -> Pickers.theme(this, this::recreate));
+        String[] bsK = {"glow", "glass", "pill", "plain"}, bsN = {"Glow", "Glass", "Pill", "Plain ▶"};
+        int bsI = Math.max(0, java.util.Arrays.asList(bsK).indexOf(app.prefs().getString("banner_btn", "glow")));
+        Ui.pickRow(g, "Banner buttons", bsN[bsI], v -> Ui.choose(this, "Banner buttons (as the PC's)", bsN, bsI, i -> { app.prefs().edit().putString("banner_btn", bsK[i]).apply(); show(); }));
+        String[] bfK = {"app", "wide", "narrow"}, bfN = {"The app's font, bold", "WIDE CAPITALS", "NARROW CAPITALS"};
+        int bfI = Math.max(0, java.util.Arrays.asList(bfK).indexOf(app.prefs().getString("banner_font", "app")));
+        Ui.pickRow(g, "Banner lettering", bfN[bfI], v -> Ui.choose(this, "Banner lettering", bfN, bfI, i -> { app.prefs().edit().putString("banner_font", bfK[i]).apply(); show(); }));
+        Ui.switchRow(g, "The PC's font (Inter)", "Off: the phone's own font.", app.prefs().getBoolean("pc_font", true),
+                (b, on) -> { app.prefs().edit().putBoolean("pc_font", on).apply(); Ui.fonts(this); recreate(); });
+        Ui.switchRow(g, "Swipe between tabs", "A quick sideways swipe on Home, Watch, Read or Words goes to the tab beside it.", app.prefs().getBoolean("swipe_tabs", true),
+                (b, on) -> app.prefs().edit().putBoolean("swipe_tabs", on).apply());
         String acc = app.prefs().getString("accent", "");
         Ui.pickRow(g, "Accent colour", acc.isEmpty() ? "The theme's own" : Ui.accentName(acc), v -> Pickers.accent(this, this::recreate));
         String ic = app.prefs().getString("icon", "original");
@@ -2375,7 +2570,7 @@ public final class MainActivity extends Activity {
             top.addView(Kit.textButton(this, "‹ Settings", "Back to the list of settings", false, v -> { settingsSec = ""; show(); }));
             Kit.add(l, top, 8);
             TextView t = Ui.text(this, settingsSec.charAt(0) + settingsSec.substring(1).toLowerCase(Locale.ROOT), 22, Ui.TEXT);
-            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setTypeface(Ui.bold());
             Kit.add(l, t, 8);
             for (View v : secs.get(settingsSec)) l.addView(v);
             return Ui.scroll(this, l);

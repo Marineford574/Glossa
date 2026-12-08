@@ -237,7 +237,14 @@ public final class Player extends Activity {
         subs.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 96));
         subText = Ui.text(this, "", 22, Ui.TEXT);
         subText.setGravity(Gravity.CENTER);
-        subText.setBackground(Ui.round(0xAA000000, Ui.dp(this, 8)));
+        subText.setBackground(app.prefs().getBoolean("fs_bg", true) ? Ui.round(0xAA000000, Ui.dp(this, 8)) : null);   // the black box (Player settings)
+        if (!app.prefs().getBoolean("fs_bg", true)) subText.setShadowLayer(6, 0, 0, 0xFF000000);
+        subText.setOnTouchListener((v, e) -> {                      // a blurred line: the first tap shows it
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && app.prefs().getBoolean(lk("sub_blur"), false) && shown >= 0 && unblurred != shown) {
+                unblurred = shown; blurNow(shown); return true;
+            }
+            return false;
+        });
         subText.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
         subText.setMovementMethod(LinkMovementMethod.getInstance());
         subText.setHighlightColor(0x553584E4);
@@ -262,7 +269,7 @@ public final class Player extends Activity {
         LinearLayout tcol = Ui.col(this);
         com.batchmine.pocket.core.Shows.Ep ep = epOf(file);
         TextView ttl = Ui.text(this, !ep.show.isEmpty() ? ep.show : com.batchmine.pocket.core.Shows.pretty(videoName(file)), 16, 0xFFFFFFFF);
-        ttl.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        ttl.setTypeface(Ui.medium());
         ttl.setSingleLine(true); ttl.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ttl.setShadowLayer(3, 0, 1, 0xFF000000);
         tcol.addView(ttl);
@@ -299,7 +306,7 @@ public final class Player extends Activity {
             if (ics[k] == 0) {
                 speedLbl = Ui.text(this, "1×", 14, 0xFFFFFFFF);
                 speedLbl.setGravity(Gravity.CENTER);
-                speedLbl.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                speedLbl.setTypeface(Ui.bold());
                 speedLbl.setShadowLayer(2, 0, 0, 0xFF000000);
                 bb = speedLbl;
             } else {
@@ -319,7 +326,7 @@ public final class Player extends Activity {
                 if (n > 0) {
                     TextView bd = Ui.text(this, String.valueOf(n), 9, 0xFF000000);
                     bd.setGravity(Gravity.CENTER);
-                    bd.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    bd.setTypeface(Ui.bold());
                     bd.setBackground(Ui.round(0xFFFFFFFF, Ui.dp(this, 99)));
                     fl.addView(bd, new FrameLayout.LayoutParams(Ui.dp(this, 15), Ui.dp(this, 15), Gravity.END | Gravity.BOTTOM));
                     ((FrameLayout.LayoutParams) bd.getLayoutParams()).setMargins(0, 0, Ui.dp(this, 6), Ui.dp(this, 5));
@@ -364,6 +371,8 @@ public final class Player extends Activity {
         applySubView();
         speedLbl.setText(speedLabel(speed)); if (speedChip2 != null) speedChip2.setText(speedLabel(speed));
         loadSubs();
+        nameOf("");
+        if ("cinema".equals(layout())) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);                                                    // the series' character names, asked of the PC once
         video.setVideoURI(videoUri(file));
         video.setOnPreparedListener(mp -> {
             mpl = mp;
@@ -414,7 +423,7 @@ public final class Player extends Activity {
     private TextView quickPill(String label, Runnable tap, Runnable hold) {
         TextView t = Ui.text(this, label, 13, Ui.TEXT);
         t.setGravity(Gravity.CENTER);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setTypeface(Ui.medium());
         t.setOnClickListener(v -> tap.run());
         if (hold != null) t.setOnLongClickListener(v -> { hold.run(); return true; });
         return t;
@@ -474,7 +483,7 @@ public final class Player extends Activity {
             r.addView(ck);
             LinearLayout c = Ui.col(this);
             TextView tt = Ui.text(this, THIRD_NAMES[i], 16, Ui.TEXT);
-            if (k.equals(thirdFn)) tt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (k.equals(thirdFn)) tt.setTypeface(Ui.bold());
             c.addView(tt);
             c.addView(Ui.text(this, THIRD_HINTS[i], 12, Ui.DIM));
             r.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -537,12 +546,27 @@ public final class Player extends Activity {
         br.addView(roundBtn(R.drawable.ic_pl_next, "Next line", 48, soft, Ui.TEXT, () -> action("next")), sm);
         speedChip2 = Ui.text(this, "1×", 13, Ui.TEXT);
         speedChip2.setGravity(Gravity.CENTER);
-        speedChip2.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        speedChip2.setTypeface(Ui.bold());
         speedChip2.setBackground(Ui.press(soft, 0, Ui.dp(this, 99)));
         speedChip2.setContentDescription("Speed");
         speedChip2.setOnClickListener(v -> action("speed"));
         br.addView(speedChip2, sm);
         pck.addView(br);
+        studyBar = Ui.row(this);                                     // Line study (8 Dec 2026): Again / Slower / Card / Next under the controls
+        studyBar.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 8));
+        String[][] sb = {{"Again", "repeat"}, {"Slower", "slower"}, {"Card", "card"}, {"Next", "play"}};
+        for (String[] x : sb) {
+            TextView b = Ui.text(this, x[0], 14, "Next".equals(x[0]) ? Ui.ON_ACC : Ui.TEXT);
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(Ui.press("Next".equals(x[0]) ? Ui.ACCENT : soft, 0, Ui.dp(this, 12)));
+            b.setOnClickListener(v -> studyAct(x[1]));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f);
+            lp.leftMargin = lp.rightMargin = Ui.dp(this, 4);
+            studyBar.addView(b, lp);
+        }
+        studyBar.setVisibility("line".equals(layout()) ? View.VISIBLE : View.GONE);
+        pck.addView(studyBar);
+        hideable.add(tl2); hideable.add(times); hideable.add(br);
         LinearLayout pills = Ui.row(this);
         pills.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
         pillTr = quickPill("Text + translation", this::cycleSubView, () -> subViewMenu());
@@ -555,6 +579,13 @@ public final class Player extends Activity {
             pills.addView(ps[i], lp);
         }
         pck.addView(pills);
+        hideable.add(pills);
+        pck.addOnLayoutChangeListener((v, l0, t0, r0, b0, ol, ot, or, ob) -> {     // the lines move up when the controls go (and down when they come)
+            if (!stacked || b0 - t0 == ob - ot) return;
+            FrameLayout.LayoutParams ll = (FrameLayout.LayoutParams) listView.getLayoutParams();
+            int want = ((FrameLayout.LayoutParams) pck.getLayoutParams()).topMargin + (b0 - t0);
+            if (ll.topMargin != want) { ll.topMargin = want; listView.setLayoutParams(ll); }
+        });
         linesHead = Ui.row(this);
         linesHead.setGravity(Gravity.CENTER_VERTICAL);
         android.graphics.drawable.GradientDrawable topRound = Ui.round(panelColor(), 0);
@@ -563,7 +594,7 @@ public final class Player extends Activity {
         linesHead.setBackground(topRound);
         linesHead.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 6));
         TextView lh = Ui.text(this, "Lines", 15, Ui.TEXT);
-        lh.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        lh.setTypeface(Ui.medium());
         lh.setOnClickListener(v -> action("lines"));
         linesHead.addView(lh, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         newInView = Ui.text(this, "", 12, Ui.DIM);
@@ -651,7 +682,8 @@ public final class Player extends Activity {
             listView.setBackgroundColor(panelColor());
             listView.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 8));
             listView.setClipToPadding(false);
-            uiOn = true; topBar.setVisibility(View.VISIBLE);
+            uiOn = true; topBar.setVisibility(View.VISIBLE); topBar.setAlpha(1f);
+            for (View hv : hideable) if (hv != studyBar) hv.setVisibility(View.VISIBLE);
             listView.setLayoutParams(ll);
             listView.setVisibility(View.VISIBLE);
             subsBox.setVisibility(View.GONE);
@@ -706,10 +738,10 @@ public final class Player extends Activity {
             time.setVisibility(cur || marked ? View.VISIBLE : View.GONE);
             time.setText((marked ? "★ " : "") + Ui.time(c.start));
             time.setTextColor(cur ? Ui.ACCENT : Ui.DIM);
-            tx.setTextSize(listSp);
+            tx.setTextSize(cur && "line".equals(layout()) ? listSp + 7 : listSp);
             tx.setTextColor(cur ? Ui.TEXT : Ui.mix(Ui.BG, Ui.TEXT, 0.75f));
             tr.setTextSize(Math.max(12, listSp - 3));
-            String t = trFor(c);
+            String t = cur ? withGloss(trFor(c), pos) : trFor(c);
             if (masked && !primed) {
                 tx.setText("· · ·");
                 tr.setText(trFor(c));
@@ -731,11 +763,15 @@ public final class Player extends Activity {
                     });
                 } else tx.setText(sp);
                 tr.setText(t);
-                tr.setVisibility(t.isEmpty() || hideTr ? View.GONE : View.VISIBLE);
+                tr.setVisibility(t.isEmpty() || hideTr || (cur && !trShows()) ? View.GONE : View.VISIBLE);
                 boolean noTr = t.isEmpty();
                 tx.setVisibility("tr".equals(subView) ? (noTr ? View.VISIBLE : View.GONE) : hideSub && !cur ? View.GONE : View.VISIBLE);
             }
-            View.OnClickListener go = x -> jump(pos);
+            boolean blur = cur && app.prefs().getBoolean(lk("sub_blur"), false) && pos != unblurred && !masked;
+            if (blur) { tx.setLayerType(View.LAYER_TYPE_SOFTWARE, null); tx.getPaint().setMaskFilter(new android.graphics.BlurMaskFilter(tx.getTextSize() / 5f, android.graphics.BlurMaskFilter.Blur.NORMAL)); }
+            else if (tx.getPaint().getMaskFilter() != null) tx.getPaint().setMaskFilter(null);
+            tx.invalidate();
+            View.OnClickListener go = blur ? x -> { unblurred = pos; adapter.notifyDataSetChanged(); } : x -> jump(pos);
             row.setOnClickListener(go); time.setOnClickListener(go); tr.setOnClickListener(go); tx.setOnClickListener(go);
             return row;
         }
@@ -817,7 +853,30 @@ public final class Player extends Activity {
     }
 
     /** May the text of this line be seen now, in the mode that is on? */
+    // ---------------------------------------------------------------- what shows when, as the PC's Settings → Subtitles (8 Dec 2026)
+    private String subVis() { return app.prefs().getString(lk("sub_vis"), "always"); }   // always / paused / i1 / paused_i1 / off
+    private String trVis() { return app.prefs().getString(lk("tr_vis"), "always"); }     // always / paused / off
+
+    private boolean visShows(int i) {
+        String v = subVis();
+        boolean paused = video != null && !video.isPlaying();
+        Integer n = unkN.get(i);
+        switch (v) {
+            case "off": return false;
+            case "paused": return paused;
+            case "i1": return n != null && n == 1;
+            case "paused_i1": return paused && n != null && n == 1;
+            default: return true;
+        }
+    }
+
+    private boolean trShows() {
+        String v = trVis();
+        return !"off".equals(v) && !("paused".equals(v) && video != null && video.isPlaying());
+    }
+
     private boolean modeShows(int i) {
+        if (!visShows(i)) return false;
         switch (pmode) {
             case "hidden": return false;
             case "paused": return video != null && !video.isPlaying();
@@ -826,10 +885,63 @@ public final class Player extends Activity {
         }
     }
 
-    private static final String[] MODE_KEYS = {"normal", "primed", "hidden", "paused", "i1", "pi1", "punk"};
-    private static final String[] MODE_NAMES = {"Normal", "Primed listening", "Hidden subtitles", "Subtitles only while paused", "Subtitles only on i+1 lines", "Stop at i+1 lines", "Stop at lines with new words"};
+    // ---------------------------------------------------------------- layouts (8 Dec 2026): Classic / Cinema / Line study, as the PC's player designs
+    private static final String[] LAYOUTS = {"classic", "cinema", "line"};
+    private static final String[] LAYOUT_NAMES = {"Classic", "Cinema", "Line study"};
+    private static final String[] LAYOUT_HINTS = {"Video on top, the line and the list of lines below, round controls",
+            "The phone turned: the picture fills the screen, subtitles over it, controls that hide", "Stops after each line: the line big, Again / Slower / Card / Next"};
+    private LinearLayout studyBar;
+
+    private String layout() { String l = app.prefs().getString("player_layout", "classic"); return java.util.Arrays.asList(LAYOUTS).contains(l) ? l : "classic"; }
+
+    private void layoutMenu() {
+        Ui.choose(this, "Layout", new String[]{LAYOUT_NAMES[0] + "\n" + LAYOUT_HINTS[0], LAYOUT_NAMES[1] + "\n" + LAYOUT_HINTS[1], LAYOUT_NAMES[2] + "\n" + LAYOUT_HINTS[2]},
+                java.util.Arrays.asList(LAYOUTS).indexOf(layout()), w -> setLayout(LAYOUTS[w]));
+    }
+
+    private void setLayout(String l) {
+        String was = layout();
+        app.prefs().edit().putString("player_layout", l).putBoolean("player_stack", !"cinema".equals(l)).apply();
+        if ("line".equals(l)) setMode("line");
+        else if ("line".equals(was) && "line".equals(pmode)) setMode("normal");
+        setRequestedOrientation("cinema".equals(l) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        if (studyBar != null) studyBar.setVisibility("line".equals(l) ? View.VISIBLE : View.GONE);
+        arrange();
+        if (adapter != null) adapter.notifyDataSetChanged();
+        Ui.toast(this, "Layout: " + LAYOUT_NAMES[java.util.Arrays.asList(LAYOUTS).indexOf(l)]);
+    }
+
+    private void studyAct(String a) {
+        switch (a) {
+            case "slower": {                                 // the line again at 0.75×, then back to the speed you had
+                int i = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
+                if (i < 0) return;
+                float was = speed;
+                setSpeedNow(0.75f);
+                video.seekTo((int) ((main.get(i).start + delay) * 1000));
+                pausedAt = -2;
+                video.start();
+                h.postDelayed(() -> setSpeedNow(was), (long) ((main.get(i).end - main.get(i).start) / 0.75 * 1000) + 400);
+                break;
+            }
+            case "card": {
+                int i = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
+                if (i < 0) return;
+                Subs.Cue c = main.get(i);
+                String w = null;
+                for (int[] x : Subs.words(c.text)) { String y = c.text.substring(x[0], x[1]); if (col.state(y.toLowerCase(Locale.ROOT)).equals("u")) { w = y; break; } }
+                if (w == null && !Subs.words(c.text).isEmpty()) { int[] x = Subs.words(c.text).get(0); w = c.text.substring(x[0], x[1]); }
+                if (w != null) tapped(w, c.text.indexOf(w), c.text, c);
+                break;
+            }
+            default: action(a);
+        }
+    }
+
+    private static final String[] MODE_KEYS = {"normal", "primed", "hidden", "paused", "i1", "pi1", "punk", "line"};
+    private static final String[] MODE_NAMES = {"Normal", "Primed listening", "Hidden subtitles", "Subtitles only while paused", "Subtitles only on i+1 lines", "Stop at i+1 lines", "Stop at lines with new words", "Stop after every line"};
     private static final String[] MODE_HINTS = {"The subtitles as the video goes", "The translation first, then the sound alone, then the text", "No subtitle text; tap a line in the list or pause to look",
-            "The text shows when the video is paused", "Only lines with exactly one word you don't know show their text", "Stops at the end of a line with exactly one new word", "Stops at the end of every line with a word you don't know"};
+            "The text shows when the video is paused", "Only lines with exactly one word you don't know show their text", "Stops at the end of a line with exactly one new word", "Stops at the end of every line with a word you don't know", "Line study: stops at the end of each line; Next goes on"};
 
     private String modeName() { for (int i = 0; i < MODE_KEYS.length; i++) if (MODE_KEYS[i].equals(pmode)) return MODE_NAMES[i]; return MODE_NAMES[0]; }
 
@@ -859,7 +971,7 @@ public final class Player extends Activity {
             r.addView(ck);
             LinearLayout c = Ui.col(this);
             TextView t = Ui.text(this, MODE_NAMES[i], 16, Ui.TEXT);
-            if (k.equals(pmode)) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (k.equals(pmode)) t.setTypeface(Ui.bold());
             c.addView(t);
             c.addView(Ui.text(this, MODE_HINTS[i], 12, Ui.DIM));
             r.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -961,8 +1073,22 @@ public final class Player extends Activity {
     }
 
     /** Controls and title in or out (landscape, while the video plays). */
+    /** The controls of Classic that go while the video plays (the time bar, the round buttons, the switches) and the top bar. */
+    private final List<View> hideable = new ArrayList<>();
+
+    /** Seconds without a touch before the controls go while the video plays (0 = they stay). Player settings → Controls. */
+    private int hideAfterMs() { return app.prefs().getInt("ui_hide_s", 3) * 1000; }
+
     private void setUi(boolean on) {
-        if (uiOn == on || stacked) return;
+        if (uiOn == on) return;
+        if (stacked) {
+            uiOn = on;
+            topBar.animate().alpha(on ? 1f : 0f).setDuration(200).withStartAction(() -> { if (on) topBar.setVisibility(View.VISIBLE); })
+                    .withEndAction(() -> { if (!uiOn) topBar.setVisibility(View.INVISIBLE); }).start();
+            for (View v : hideable) if (v != studyBar || "line".equals(layout())) v.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (on) lastTouch = System.currentTimeMillis();
+            return;
+        }
         uiOn = on;
         topBar.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
         ctl.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
@@ -1008,9 +1134,16 @@ public final class Player extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(Ui.dp(this, big ? 16 : 12), Ui.dp(this, big ? 11 : 8), Ui.dp(this, big ? 16 : 12), Ui.dp(this, big ? 11 : 8));
         t.setBackground(Ui.round(on ? Ui.ACCENT : Ui.mix(Ui.BG, Ui.TEXT, big ? 0.10f : 0.05f), Ui.dp(this, 99)));
-        if (on) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        if (on) t.setTypeface(Ui.bold());
         t.setOnClickListener(x -> { setSpeed(v); Ui.dismiss(d[0]); });
         return t;
+    }
+
+    /** A speed for a moment (Line study's Slower): not kept as the language's speed. */
+    private void setSpeedNow(float v) {
+        speed = Math.max(0.25f, Math.min(4f, v));
+        speedLbl.setText(speedLabel(speed)); if (speedChip2 != null) speedChip2.setText(speedLabel(speed));
+        applySpeed();
     }
 
     private void setSpeed(float v) {
@@ -1030,7 +1163,7 @@ public final class Player extends Activity {
         ck.setMinWidth(Ui.dp(this, 24));
         r.addView(ck);
         TextView t = Ui.text(this, name, 16, Ui.TEXT);
-        if (on) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        if (on) t.setTypeface(Ui.bold());
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (hint != null && !hint.isEmpty()) r.addView(Ui.text(this, hint, 13, Ui.DIM));
         r.setOnClickListener(v -> { Ui.dismiss(dlg[0]); then.run(); });
@@ -1039,7 +1172,7 @@ public final class Player extends Activity {
 
     private TextView menuHead(String s) {
         TextView t = Ui.text(this, s.toUpperCase(Locale.ROOT), 11, Ui.DIM);
-        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setLetterSpacing(0.08f);
         t.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), 0, Ui.dp(this, 4));
         return t;
@@ -1064,6 +1197,12 @@ public final class Player extends Activity {
         l.addView(menuRow("Mark the line for a card", "★", false, () -> action("mark"), d));
         l.addView(menuRow("Edit this line…", "", false, () -> editLine(Subs.around(main, video.getCurrentPosition() / 1000.0 - delay)), d));
         l.addView(menuRow("Copy the line", "", false, () -> copyLine(Subs.around(main, video.getCurrentPosition() / 1000.0 - delay)), d));
+        l.addView(menuRow("Save this line as a clip", "", false, () -> {
+            int ci = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
+            if (ci < 0 || ci >= main.size()) { Ui.toast(this, "No line here"); return; }
+            Subs.Cue c = main.get(ci);
+            PcLists.keepClip(this, file, c.start + delay, c.end + delay, c.text.replace('\n', ' '), niceTitle());
+        }, d));
         l.addView(menuHead("Lists"));
         l.addView(menuRow("All lines", main.size() + "", false, this::linesDialog, d));
         l.addView(menuRow("Intro, credits, gaps, fast lines…", "", false, this::linesTools, d));
@@ -1083,7 +1222,15 @@ public final class Player extends Activity {
         }
         l.addView(menuRow("Wrap-up now", "", false, () -> Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), () -> { }), d));
         l.addView(menuRow("Grammar points…", "", false, () -> Grammar.page(this), d));
+        // the PC player's study tools (8 Dec 2026): glosses, karaoke, Auto-mine
+        l.addView(menuRow("Glosses: meanings of the new words under the line", "", glosses, () -> { glosses = !glosses; app.prefs().edit().putBoolean(lk("glosses"), glosses).apply(); shown = -2; if (stacked) adapter.notifyDataSetChanged(); }, d));
+        l.addView(menuRow("Karaoke: the line fills in as it is said", "", karaoke, () -> { karaoke = !karaoke; app.prefs().edit().putBoolean(lk("karaoke"), karaoke).apply(); kLast = -1; shown = -2; }, d));
+        l.addView(menuRow("Auto-mine: a card for each line with one new word", automined > 0 ? automined + " so far" : "", automine, () -> {
+            automine = !automine; app.prefs().edit().putBoolean(lk("automine"), automine).apply();
+            Ui.toast(this, automine ? "Auto-mine on: lines with exactly one new word go to the Card tray" : "Auto-mine off");
+        }, d));
         l.addView(menuHead("Picture and text"));
+        l.addView(menuRow("Layout", LAYOUT_NAMES[java.util.Arrays.asList(LAYOUTS).indexOf(layout())], false, this::layoutMenu, d));
         if (port) l.addView(menuRow("Video on top, the lines below", "", app.prefs().getBoolean("player_stack", true), () -> action("layout"), d));
         l.addView(menuRow("Subtitle timing…", delay == 0 ? "" : String.format(Locale.ROOT, "%+.1f s", delay), false, this::delayDialog, d));
         l.addView(menuRow("Text bigger / smaller", "", false, () -> action("size"), d));
@@ -1123,8 +1270,20 @@ public final class Player extends Activity {
         l.addView(speedBox);
         l.addView(Ui.section(this, "Subtitles"));
         LinearLayout g = Ui.group(this);
-        Ui.switchRow(g, "Subtitles", null, !hideSub, (b, on) -> { hideSub = !on; shown = -2; adapter.notifyDataSetChanged(); });
-        Ui.switchRow(g, "Translation (2nd track)", null, !hideTr, (b, on) -> { hideTr = !on; shown = -2; adapter.notifyDataSetChanged(); });
+        Runnable again = () -> { shown = -2; spanCache.clear(); if (adapter != null) adapter.notifyDataSetChanged(); };
+        pickPref(g, "Subtitles show", "sub_vis", new String[]{"always", "paused", "i1", "paused_i1", "off"},
+                new String[]{"Always", "Only while paused", "Only on lines with one unknown word (i+1)", "Only i+1 lines, and only while paused", "Never"}, again);
+        pickPref(g, "Translation shows", "tr_vis", new String[]{"always", "paused", "off"}, new String[]{"Always", "Only while paused", "Never"}, again);
+        Ui.switchRow(g, "Blur the line until I tap it", "Try to hear it first; one tap shows it.", app.prefs().getBoolean(lk("sub_blur"), false),
+                (b, on) -> { app.prefs().edit().putBoolean(lk("sub_blur"), on).apply(); unblurred = -1; again.run(); blurNow(shown); });
+        Ui.switchRow(g, "Short meanings under the line (glosses)", "The new words' first meaning from your dictionaries.", glosses,
+                (b, on) -> { glosses = on; app.prefs().edit().putBoolean(lk("glosses"), on).apply(); again.run(); });
+        Ui.switchRow(g, "Karaoke: the words light up as they are said", null, karaoke, (b, on) -> { karaoke = on; app.prefs().edit().putBoolean(lk("karaoke"), on).apply(); kLast = -1; again.run(); });
+        Ui.switchRow(g, "Black box behind the subtitles (full picture)", "Off: white letters with a shadow.", app.prefs().getBoolean("fs_bg", true), (b, on) -> {
+            app.prefs().edit().putBoolean("fs_bg", on).apply();
+            subText.setBackground(on ? Ui.round(0xAA000000, Ui.dp(this, 8)) : null);
+            subText.setShadowLayer(on ? 0 : 6, 0, 0, 0xFF000000);
+        });
         Ui.switchRow(g, "Word colours", "Unknown words coloured, tap a word for its card.", col.colours, (b, on) -> {
             col.colours = on; app.prefs().edit().putBoolean(app.lk("colours"), on).apply(); col.forget(); spanCache.clear(); shown = -2; adapter.notifyDataSetChanged(); });
         LinearLayout sz = Ui.row(this);
@@ -1132,6 +1291,24 @@ public final class Player extends Activity {
         sz.addView(Ui.small(this, "A+", v -> sizeStep(1)));
         Ui.srow(g, "Size", null, sz, null);
         l.addView(g);
+        l.addView(Ui.section(this, "Pausing and speed"));
+        LinearLayout gps = Ui.group(this);
+        pickPref(gps, "Auto-pause", "pause_mode", new String[]{"off", "i1", "unknown", "all"},
+                new String[]{"Off", "After lines with one unknown word", "After lines with unknown words", "After every line"}, () -> { pausedAt = -2; });
+        pickIntPref(gps, "Then", "pause_resume", new int[]{0, 1, 2, 3, 5}, new String[]{"Stay paused", "Play on after 1 s", "After 2 s", "After 3 s", "After 5 s"}, 0);
+        pickIntPref(gps, "Skip the gaps between lines", "gap_speed", new int[]{0, 2, 3, 4}, new String[]{"Off", "2× speed in the gaps", "3× in the gaps", "4× in the gaps"}, 0);
+        Ui.switchRow(gps, "Auto-mine: a card for each line with one new word", "They wait in the Card tray.", automine, (b, on) -> { automine = on; app.prefs().edit().putBoolean(lk("automine"), on).apply(); });
+        l.addView(gps);
+        l.addView(Ui.section(this, "Controls and look"));
+        LinearLayout g4 = Ui.group(this);
+        int[] hs = {2, 3, 5, 8, 0};
+        String[] hn = {"After 2 s", "After 3 s", "After 5 s", "After 8 s", "Never (they stay)"};
+        int hk = 1;
+        for (int k = 0; k < hs.length; k++) if (hs[k] == app.prefs().getInt("ui_hide_s", 3)) hk = k;
+        int hk0 = hk;
+        Ui.pickRow(g4, "Controls go while it plays", hn[hk0], v -> Ui.choose(this, "Controls go while it plays", hn, hk0, w -> { app.prefs().edit().putInt("ui_hide_s", hs[w]).apply(); Ui.dismiss(d[0]); quick(); }));
+        Ui.pickRow(g4, "Layout", LAYOUT_NAMES[java.util.Arrays.asList(LAYOUTS).indexOf(layout())], v -> { Ui.dismiss(d[0]); layoutMenu(); });
+        l.addView(g4);
         l.addView(Ui.section(this, "Playback"));
         LinearLayout g2 = Ui.group(this);
         Ui.pickRow(g2, "Mode", modeName(), v -> { Ui.dismiss(d[0]); modeMenu(); });
@@ -1173,7 +1350,7 @@ public final class Player extends Activity {
         if (mpl == null || android.os.Build.VERSION.SDK_INT < 23) return;
         try {
             boolean playing = video.isPlaying();
-            mpl.setPlaybackParams(mpl.getPlaybackParams().setSpeed(effSpeed > 0 ? effSpeed : speed));
+            mpl.setPlaybackParams(mpl.getPlaybackParams().setSpeed(gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed));
             if (!playing) video.pause();           // setting the speed can start the playback
         } catch (RuntimeException e) { Ui.toast(this, "This phone cannot change the speed of this video"); }
     }
@@ -1438,7 +1615,7 @@ public final class Player extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(Ui.dp(this, 14), Ui.dp(this, 9), Ui.dp(this, 14), Ui.dp(this, 9));
         t.setBackground(Ui.round(on ? Ui.ACCENT : Ui.mix(Ui.BG, Ui.TEXT, 0.10f), Ui.dp(this, 99)));
-        if (on) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        if (on) t.setTypeface(Ui.bold());
         t.setOnClickListener(x -> then.run());
         return t;
     }
@@ -1570,9 +1747,10 @@ public final class Player extends Activity {
             tl2.set(pos, video.getDuration());
             if (!tl2.dragging()) timesText(pos);
             statusUpdate();
-            if (!stacked) {                                          // the controls go when the video plays and nobody touches the screen (the PC hides them too)
-                if (!video.isPlaying() || "read".equals(primePhase)) { if (!uiOn) setUi(true); }
-                else if (uiOn && System.currentTimeMillis() - lastTouch > 3500) setUi(false);
+            {                                                        // the controls go when the video plays and nobody touches the screen (the PC hides them too), in every layout
+                int hideMs = hideAfterMs();
+                if (!video.isPlaying() || "read".equals(primePhase) || hideMs <= 0 || System.currentTimeMillis() - lastTouch < hideMs) { if (!uiOn) setUi(true); }
+                else if (uiOn) setUi(false);
             }
             if (playIcon != null) playIcon.setImageResource(video.isPlaying() ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play);
             if (playIcon2 != null) playIcon2.setImageResource(video.isPlaying() ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play);
@@ -1583,14 +1761,26 @@ public final class Player extends Activity {
             int i = Subs.at(main, t - delay);
             manyLines(i, t, pos);
             if (prime && loopUntil < 0) primeStep(i, t);
-            if (i != shown) { shown = i; showLine(i); }
+            if (i != shown) { autoMine(shown); shown = i; showLine(i); }
+            if (karaoke && i >= 0) karaokeStep(i, t - delay);
             if (needsCounts()) qualify(Math.max(0, i));
-            if (("pi1".equals(pmode) || "punk".equals(pmode)) && i >= 0 && i != pausedAt && t - delay >= main.get(i).end - 0.08 && video.isPlaying()) {
+            String apm = app.prefs().getString(lk("pause_mode"), "off");      // Auto-pause of the settings (off / i1 / unknown / all), besides the modes
+            if (("pi1".equals(pmode) || "punk".equals(pmode) || "line".equals(pmode) || !"off".equals(apm)) && i >= 0 && i != pausedAt && t - delay >= main.get(i).end - 0.08 && video.isPlaying()) {
                 Integer n = unkN.get(i);
-                if (n != null && ("punk".equals(pmode) ? n > 0 : n == 1)) { pausedAt = i; video.pause(); }
+                boolean all = "line".equals(pmode) || "all".equals(apm);
+                boolean unk = "punk".equals(pmode) || "unknown".equals(apm), one = "pi1".equals(pmode) || "i1".equals(apm);
+                if (all || (n != null && ((unk && n > 0) || (one && n == 1)))) {
+                    pausedAt = i; video.pause();
+                    int back = app.prefs().getInt(lk("pause_resume"), 0);       // then: stay paused, or play on after a few seconds
+                    if (back > 0 && !"line".equals(pmode)) { int at = i; h.postDelayed(() -> { if (!isFinishing() && !sheetUp && video != null && !video.isPlaying() && pausedAt == at) video.start(); }, back * 1000L); }
+                }
             }
             boolean pl = video.isPlaying();
-            if (pl != wasPlaying) { wasPlaying = pl; if ("paused".equals(pmode)) { shown = -2; if (stacked) adapter.notifyDataSetChanged(); } }
+            if (pl != wasPlaying) {
+                wasPlaying = pl;
+                if ("paused".equals(pmode) || subVis().startsWith("paused") || "paused".equals(trVis())) { shown = -2; if (stacked) adapter.notifyDataSetChanged(); }
+            }
+            gapSkip(i, t - delay);
             if (i >= 0 && i != pausedAt && t - delay < main.get(i).end - 0.3) pausedAt = -2;
         } catch (RuntimeException e) {
             if (!tickFailed) { tickFailed = true; app.report("Player: showing a line", e); Ui.toast(this, "Something went wrong: " + e); }
@@ -1623,9 +1813,10 @@ public final class Player extends Activity {
             CharSequence s = col.spans(text, (word, start, end, tx) -> tapped(word, start, tx, c));
             app.post(() -> { if (shown == i && !hs && modeShows(i)) { subText.setText(s); subText.setVisibility(View.VISIBLE); } });
         });
-        String tr = trFor(c);
+        String tr = withGloss(trFor(c), i);
         trText.setText(tr);
-        trText.setVisibility(tr.length() > 0 && !hideTr ? View.VISIBLE : View.GONE);
+        trText.setVisibility(tr.length() > 0 && !hideTr && trShows() ? View.VISIBLE : View.GONE);
+        blurNow(i);
     }
 
     /** The key of a player setting for the language being learnt: each language remembers its own speed, mode, repeat count ... (the general value is the start). */
@@ -1640,6 +1831,8 @@ public final class Player extends Activity {
         primePhase = "";                                     // primed listening must not play on after its reading time
         h.removeCallbacksAndMessages(null);
         h.postDelayed(this::tick, 120);
+        String nm = nameOf(word);
+        if (nm != null) { Ui.alert(this, word, nm); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
         Cards.Request r = requestFor(c, text);
         WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; }, () -> { sheetUp = false; immersive(); });
@@ -1848,7 +2041,7 @@ public final class Player extends Activity {
             r.addView(ck);
             LinearLayout col2 = Ui.col(this);
             TextView w = Ui.text(this, c.word + (c.count > 1 ? "   ×" + c.count : ""), 17, Ui.TEXT);
-            w.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            w.setTypeface(Ui.bold());
             col2.addView(w);
             String ctx = main.get(c.line).text.replace('\n', ' ');
             TextView sub = Ui.text(this, Ui.time(main.get(c.line).start) + "  " + (ctx.length() > 90 ? ctx.substring(0, 90) + "…" : ctx), 12, Ui.DIM);
@@ -1955,6 +2148,180 @@ public final class Player extends Activity {
     }
 
     /** What a card of this line needs: the line, its translation, where it is in the video, the lines around it. */
+    // ---------------------------------------------------------------- study tools of the PC player (8 Dec 2026)
+    private boolean glosses = App.get().prefs().getBoolean(lk("glosses"), false), karaoke = App.get().prefs().getBoolean(lk("karaoke"), false),
+            automine = App.get().prefs().getBoolean(lk("automine"), false);
+    private int automined, kLast = -1, kLine = -1;
+    private final java.util.Map<Integer, String> glossCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<Integer> glossAsked = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private java.util.Map<String, String> names;                     // character names / show terms of this series (from the PC), lower case -> what it is
+
+    /** The translation with the new words' first meanings under it ("dimenticare: to forget · ritrovare: to find again"), when Glosses is on. */
+    private String withGloss(String tr, int i) {
+        if (!glosses || i < 0 || i >= main.size()) return tr;
+        String g = glossCache.get(i);
+        if (g == null) {
+            if (glossAsked.add(i)) {
+                String text = main.get(i).text;
+                app.bg(() -> {
+                    StringBuilder b = new StringBuilder();
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    for (int[] w : Subs.words(text)) {
+                        String word = text.substring(w[0], w[1]).toLowerCase(Locale.ROOT);
+                        if (word.length() < 2 || !seen.add(word) || nameOf(word) != null || !col.state(word).equals("u")) continue;
+                        com.batchmine.pocket.core.Dictionaries.Result r = app.dicts.lookup(word, lang);
+                        if (!r.found()) continue;
+                        String gl = "";
+                        for (com.batchmine.pocket.core.Dictionaries.Hit hh : r.hits) { for (String x : hh.glosses) if (!x.trim().isEmpty()) { gl = x.trim(); break; } if (!gl.isEmpty()) break; }
+                        if (gl.isEmpty()) continue;
+                        if (gl.length() > 40) gl = gl.substring(0, 38) + "…";
+                        if (b.length() > 0) b.append("  ·  ");
+                        b.append(r.lemma()).append(": ").append(gl);
+                    }
+                    glossCache.put(i, b.toString());
+                    app.post(() -> { if (isFinishing()) return; shown = -2; if (stacked) adapter.notifyDataSetChanged(); });
+                });
+            }
+            return tr;
+        }
+        if (g.isEmpty()) return tr;
+        return tr.isEmpty() ? g : tr + "\n" + g;
+    }
+
+    /** Karaoke: the words said so far in the line in the accent colour (by the time inside the line, word by word). */
+    private static final class KSpan extends android.text.style.ForegroundColorSpan { KSpan(int c) { super(c); } }
+
+    private void karaokeStep(int i, double t) {
+        Subs.Cue c = main.get(i);
+        double len = Math.max(0.3, c.end - c.start);
+        int n = c.text.length();
+        int upto = (int) Math.round(n * Math.max(0, Math.min(1, (t - c.start) / len)));
+        for (int[] w : Subs.words(c.text)) if (w[0] < upto && w[1] > upto) { upto = w[1]; break; }    // whole words
+        if (upto == kLast && i == kLine) return;
+        kLast = upto; kLine = i;
+        TextView tv = stacked ? lineView(i, c.text) : subText;
+        if (tv == null || !tv.getText().toString().equals(c.text)) return;
+        android.text.SpannableString sp = new android.text.SpannableString(tv.getText());
+        for (KSpan k : sp.getSpans(0, sp.length(), KSpan.class)) sp.removeSpan(k);
+        if (upto > 0) sp.setSpan(new KSpan(Ui.ACCENT), 0, Math.min(upto, sp.length()), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        tv.setText(sp);
+    }
+
+    /** The TextView of line i in the list (the one showing exactly its text). */
+    private TextView lineView(int i, String text) {
+        if (listView == null) return null;
+        View row = listView.getChildAt(i - listView.getFirstVisiblePosition());
+        return row == null ? null : findText(row, text);
+    }
+
+    private static TextView findText(View v, String text) {
+        if (v instanceof TextView) return ((TextView) v).getText().toString().equals(text) ? (TextView) v : null;
+        if (v instanceof android.view.ViewGroup) { android.view.ViewGroup g = (android.view.ViewGroup) v; for (int k = 0; k < g.getChildCount(); k++) { TextView t = findText(g.getChildAt(k), text); if (t != null) return t; } }
+        return null;
+    }
+
+    /** Auto-mine: when a line has just been said and it holds exactly one new word, a card for it goes to the Card tray (made at the next sync). */
+    private void autoMine(int i) {
+        if (!automine || i < 0 || i >= main.size()) return;
+        Integer n = unkN.get(i);
+        if (n == null || n != 1) return;
+        Subs.Cue c = main.get(i);
+        String word = null;
+        for (int[] w : Subs.words(c.text)) {
+            String x = c.text.substring(w[0], w[1]).toLowerCase(Locale.ROOT);
+            if (x.length() >= 2 && nameOf(x) == null && col.state(x).equals("u")) { word = x; break; }
+        }
+        if (word == null || Marks.isMarked(file.getName(), c.start)) return;
+        Cards.Request r = requestFor(c, c.text);
+        r.word = word; r.surface = word;
+        Tray.add(r);
+        Marks.add(file.getName(), c.start, c.text, true);
+        automined++;
+        Ui.toast(this, "Auto-mine: " + word + " → Card tray");
+    }
+
+    /** "a name in this show" for character names / terms the PC keeps for the series (null for any other word). */
+    private String nameOf(String word) {
+        if (names == null) {
+            names = new java.util.HashMap<>();
+            com.batchmine.pocket.core.PcLink pc = app.pc();
+            if (pc != null && file != null) {
+                String vn = videoName(file);
+                app.bg(() -> {
+                    try {
+                        java.util.Map<String, Object> r = pc.get("/api/pocket/names?lang=" + com.batchmine.pocket.core.PcLink.enc(lang) + "&video=" + com.batchmine.pocket.core.PcLink.enc(vn), 15000);
+                        java.util.Map<String, String> m = new java.util.HashMap<>();
+                        for (Object o : com.batchmine.pocket.core.Json.arr(r.get("names"))) for (String part : String.valueOf(o).split("\\s+")) if (part.length() > 1) m.put(part.toLowerCase(Locale.ROOT), "A character's name in this show (" + o + ").");
+                        for (Object o : com.batchmine.pocket.core.Json.arr(r.get("terms"))) m.put(String.valueOf(o).toLowerCase(Locale.ROOT), "A word of this show (its own term).");
+                        if (!m.isEmpty()) app.post(() -> { names = m; spanCache.clear(); shown = -2; });
+                    } catch (java.io.IOException ignored) { }
+                });
+            }
+        }
+        return names.get(word.toLowerCase(Locale.ROOT));
+    }
+
+    /** A row that picks one of a few values of a per-language setting (the PC's Settings pickers). */
+    private void pickPref(LinearLayout g, String name, String key, String[] vals, String[] names, Runnable then) {
+        String cur = app.prefs().getString(lk(key), vals[0]);
+        int k = Math.max(0, java.util.Arrays.asList(vals).indexOf(cur));
+        TextView[] row = new TextView[1];
+        Ui.pickRow(g, name, names[k], v -> Ui.choose(this, name, names, Math.max(0, java.util.Arrays.asList(vals).indexOf(app.prefs().getString(lk(key), vals[0]))), w -> {
+            app.prefs().edit().putString(lk(key), vals[w]).apply();
+            if (v instanceof android.view.ViewGroup) { TextView t = lastText((android.view.ViewGroup) v); if (t != null) t.setText(names[w] + "  ›"); }
+            if (then != null) then.run();
+        }));
+    }
+
+    private void pickIntPref(LinearLayout g, String name, String key, int[] vals, String[] names, int def) {
+        int cur = app.prefs().getInt(lk(key), def), k = 0;
+        for (int i = 0; i < vals.length; i++) if (vals[i] == cur) k = i;
+        int k0 = k;
+        Ui.pickRow(g, name, names[k0], v -> Ui.choose(this, name, names, k0, w -> {
+            app.prefs().edit().putInt(lk(key), vals[w]).apply();
+            if (v instanceof android.view.ViewGroup) { TextView t = lastText((android.view.ViewGroup) v); if (t != null) t.setText(names[w] + "  ›"); }
+        }));
+    }
+
+    private static TextView lastText(android.view.ViewGroup g) {
+        for (int i = g.getChildCount() - 1; i >= 0; i--) {
+            View c = g.getChildAt(i);
+            if (c instanceof TextView) return (TextView) c;
+            if (c instanceof android.view.ViewGroup) { TextView t = lastText((android.view.ViewGroup) c); if (t != null) return t; }
+        }
+        return null;
+    }
+
+    /** Skip the gaps between lines (the PC's "2× speed in the gaps"): faster while no line is said and the next is more than a second away. */
+    private float gapRate = 0;
+
+    private void gapSkip(int i, double t) {
+        int g = app.prefs().getInt(lk("gap_speed"), 0);
+        boolean gap = false;
+        if (g > 0 && i < 0 && video.isPlaying()) {
+            int nx = Subs.around(main, t);
+            double next = Double.MAX_VALUE;
+            for (int k = Math.max(0, nx); k < main.size(); k++) if (main.get(k).start > t) { next = main.get(k).start; break; }
+            gap = next - t > 1.0;
+        }
+        float want = gap ? g : 0;
+        if (want != gapRate) { gapRate = want; applySpeed(); }
+    }
+
+    /** "Blur the line until I tap it": the line is blurred (its letters smudged) until you tap it once. */
+    private int unblurred = -1;
+
+    private void blurNow(int i) {
+        boolean on = app.prefs().getBoolean(lk("sub_blur"), false) && i != unblurred;
+        TextView v = subText;
+        if (v == null) return;
+        if (on) {
+            v.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            v.getPaint().setMaskFilter(new android.graphics.BlurMaskFilter(v.getTextSize() / 5f, android.graphics.BlurMaskFilter.Blur.NORMAL));
+        } else v.getPaint().setMaskFilter(null);
+        v.invalidate();
+    }
+
     private Cards.Request requestFor(Subs.Cue c, String text) {
         Cards.Request r = new Cards.Request();
         r.lang = lang;

@@ -59,6 +59,7 @@ public final class Ui {
     }
 
     public static String themeName(String id) {
+        if ("phone".equals(id)) return "Follow the phone";
         for (String[] t : THEMES) if (t[0].equals(id)) return t[1];
         return id;
     }
@@ -71,6 +72,13 @@ public final class Ui {
         android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
         String want = sp.getString("theme", "pc");
         String[] t = null;
+        boolean phoneDark = (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if ("phone".equals(want)) {                                  // dark mode that follows the phone (8 Dec 2026): the PC's look when it is the same kind (dark/light), else Midnight / Daylight
+            String own = sp.getString("pc_look_" + sp.getString("lang", "it"), "");
+            java.util.Map<String, Object> l = com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(own.isEmpty() ? sp.getString("pc_look", "{}") : own));
+            boolean pcLight = Boolean.TRUE.equals(l.get("light"));
+            want = !com.batchmine.pocket.core.Json.obj(l.get("colors")).isEmpty() && pcLight != phoneDark ? "pc" : phoneDark ? "midnight" : "daylight";
+        }
         if ("pc".equals(want)) {
             String own = sp.getString("pc_look_" + sp.getString("lang", "it"), "");     // the language's own look on the PC (8 Dec 2026), else the PC's look
             java.util.Map<String, Object> l = com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(own.isEmpty() ? sp.getString("pc_look", "{}") : own));
@@ -168,8 +176,39 @@ public final class Ui {
         return l;
     }
 
+    // ---------------------------------------------------------------- the PC's fonts (8 Dec 2026): Inter for the app, Oswald for narrow capitals
+    private static android.graphics.Typeface inter, interBold, interMedium, interBlack, oswald;
+    private static boolean pcFont = true;
+
+    /** Loads the fonts once (res/font, found by name so the code does not depend on R.font). Off in Settings → Look: the phone's own font. */
+    static void fonts(Context c) {
+        pcFont = c.getSharedPreferences("pocket", Context.MODE_PRIVATE).getBoolean("pc_font", true);
+        if (inter != null) return;
+        try {
+            int id = c.getResources().getIdentifier("inter", "font", c.getPackageName());
+            if (id != 0) {
+                inter = c.getResources().getFont(id);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    interMedium = android.graphics.Typeface.create(inter, 500, false);
+                    interBold = android.graphics.Typeface.create(inter, 700, false);
+                    interBlack = android.graphics.Typeface.create(inter, 900, false);
+                } else { interMedium = inter; interBold = android.graphics.Typeface.create(inter, android.graphics.Typeface.BOLD); interBlack = interBold; }
+            }
+            int os = c.getResources().getIdentifier("oswald", "font", c.getPackageName());
+            if (os != 0) oswald = c.getResources().getFont(os);
+        } catch (RuntimeException ignored) { }               // no font: the phone's own
+    }
+
+    static android.graphics.Typeface regular() { return pcFont && inter != null ? inter : android.graphics.Typeface.DEFAULT; }
+    static android.graphics.Typeface medium() { return pcFont && interMedium != null ? interMedium : android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL); }
+    static android.graphics.Typeface bold() { return pcFont && interBold != null ? interBold : android.graphics.Typeface.DEFAULT_BOLD; }
+    static android.graphics.Typeface black() { return interBlack != null ? interBlack : android.graphics.Typeface.DEFAULT_BOLD; }
+    static android.graphics.Typeface narrow() { return oswald != null ? android.graphics.Typeface.create(oswald, android.graphics.Typeface.BOLD) : android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD); }
+
     public static TextView text(Context c, CharSequence s, float sp, int color) {
         TextView t = new TextView(c);
+        if (inter == null) fonts(c);
+        t.setTypeface(regular());
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
@@ -189,7 +228,7 @@ public final class Ui {
 
     public static TextView title(Context c, CharSequence s) {
         TextView t = text(c, s, 19, TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setPadding(0, dp(c, 14), 0, dp(c, 8));
         return t;
     }
@@ -227,7 +266,7 @@ public final class Ui {
         b.setAllCaps(false);
         b.setTextColor(TEXT);
         b.setTextSize(15);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTypeface(Ui.medium());
         b.setBackground(press(mix(BG, TEXT, 0.12f), 0, dp(c, RS)));
         b.setStateListAnimator(null);
         b.setPadding(dp(c, 16), dp(c, 4), dp(c, 16), dp(c, 4));
@@ -242,7 +281,7 @@ public final class Ui {
         Button b = button(c, s, l);
         b.setBackground(press(ACCENT, 0, dp(c, RS)));
         b.setTextColor(ON_ACC);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTypeface(Ui.bold());
         return b;
     }
 
@@ -282,7 +321,7 @@ public final class Ui {
         if (l != null) { android.graphics.drawable.StateListDrawable st = press(CARD, 0, dp(c, R)); v.setBackground(st); }
         else v.setBackground(cardBg(c));
         TextView h = text(c, head, 16, TEXT);
-        h.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        h.setTypeface(Ui.medium());
         v.addView(h);
         if (sub != null && sub.length() > 0) { TextView t = text(c, sub, 13, DIM); t.setPadding(0, dp(c, 2), 0, 0); v.addView(t); }
         if (l != null) { v.setOnClickListener(l); v.setClickable(true); }
@@ -300,7 +339,7 @@ public final class Ui {
     /** A section heading above a group of settings rows: small, bold, dim (the PC's settings group names). */
     public static TextView section(Context c, CharSequence s) {
         TextView t = text(c, s.toString().toUpperCase(java.util.Locale.ROOT), 12, DIM);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setLetterSpacing(0.08f);
         t.setPadding(dp(c, 4), dp(c, 18), 0, dp(c, 6));
         t.setTag("section");                                    // MainActivity.settings() groups the page by these
@@ -328,7 +367,7 @@ public final class Ui {
         r.setMinimumHeight(dp(c, 56));
         LinearLayout tx = col(c);
         TextView n = text(c, name, 15, TEXT);
-        n.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        n.setTypeface(Ui.medium());
         tx.addView(n);
         if (hint != null && hint.length() > 0) { TextView h = text(c, hint, 12.5f, DIM); h.setPadding(0, dp(c, 2), 0, 0); tx.addView(h); }
         r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -471,7 +510,7 @@ public final class Ui {
         }
         int tid = c.getResources().getIdentifier("alertTitle", "id", "android");
         View t = tid == 0 ? null : d.findViewById(tid);
-        if (t instanceof TextView) { ((TextView) t).setTextColor(TEXT); ((TextView) t).setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); }
+        if (t instanceof TextView) { ((TextView) t).setTextColor(TEXT); ((TextView) t).setTypeface(Ui.medium()); }
         View m = d.findViewById(android.R.id.message);
         if (m instanceof TextView) ((TextView) m).setTextColor(mix(TEXT, BG, 0.15f));
         int[] ids = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
@@ -500,7 +539,7 @@ public final class Ui {
         LinearLayout head = row(c);
         head.setPadding(dp(c, 18), dp(c, 14), dp(c, 6), dp(c, 6));
         TextView t = text(c, title, 18, TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView x = text(c, "✕", 18, DIM);
         x.setPadding(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 6));
@@ -534,7 +573,7 @@ public final class Ui {
             LinearLayout r = row(c);
             r.setPadding(dp(c, 12), dp(c, 13), dp(c, 12), dp(c, 13));
             TextView t = text(c, items[i], 16, i == current ? ACCENT : TEXT);
-            if (i == current) t.setTypeface(Typeface.DEFAULT_BOLD);
+            if (i == current) t.setTypeface(Ui.bold());
             r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (i == current) r.addView(text(c, "✓", 16, ACCENT));
             r.setBackground(press(0x00000000, 0, dp(c, RS)));

@@ -32,7 +32,7 @@ final class Kit {
         LinearLayout t = Ui.col(c);
         if (kicker != null && kicker.length() > 0) t.addView(Ui.text(c, kicker, 13, Ui.DIM));
         TextView h = Ui.text(c, title, 24, Ui.TEXT);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setTypeface(Ui.bold());
         t.addView(h);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         for (View a : actions) {
@@ -59,7 +59,7 @@ final class Kit {
     /** A 44 dp button with a short text ("+", "Aa") where there is no drawing for it. */
     static TextView textButton(Context c, String s, String label, boolean primary, View.OnClickListener l) {
         TextView t = Ui.text(c, s, s.length() <= 2 ? 20 : 14, primary ? Ui.ON_ACC : Ui.TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setGravity(Gravity.CENTER);
         t.setMinWidth(dp(c, 44));
         t.setMinHeight(dp(c, 44));
@@ -74,7 +74,7 @@ final class Kit {
     static LinearLayout sectionHead(Context c, CharSequence title, CharSequence action, View.OnClickListener l) {
         LinearLayout r = Ui.row(c);
         TextView t = Ui.text(c, title, 17, Ui.TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && l != null) {
             TextView a = Ui.text(c, action, 14, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
@@ -105,7 +105,7 @@ final class Kit {
     /** One choice of a row of chips: the chosen one is filled with the text colour (as on the canvas), the others soft. */
     static TextView chip(Context c, CharSequence s, boolean on, View.OnClickListener l) {
         TextView t = Ui.text(c, s, 14, on ? Ui.BG : Ui.TEXT);
-        if (on) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        if (on) t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(c, 40));
         t.setPadding(dp(c, 16), 0, dp(c, 16), 0);
@@ -130,7 +130,7 @@ final class Kit {
     static TextView fact(Context c, CharSequence s, String kind) {
         boolean hot = "new".equals(kind);
         TextView t = Ui.text(c, s, 12, hot ? Ui.mix(0xFFF5C211, Ui.TEXT, Ui.LIGHT ? 0.55f : 0.1f) : Ui.TEXT);
-        if (hot) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (hot) t.setTypeface(Ui.bold());
         t.setBackground(Ui.round(hot ? Ui.mix(Ui.CARD, 0xFFF5C211, 0.22f) : Ui.mix(Ui.CARD, Ui.TEXT, 0.08f), dp(c, 10)));
         t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
         return t;
@@ -145,6 +145,34 @@ final class Kit {
 
     // ---------------------------------------------------------------- the big Continue card, number tiles, action cards
     /** The big card at the top of Home and Watch: a wide picture with a label on it and a round play button, then title, detail and progress. */
+    /** The banner's button as the PC draws it (8 Dec 2026): Glow (accent, glowing), Glass (frosted, a light ring) or Pill (round),
+     *  in the banner lettering: the app's font, WIDE CAPITALS or NARROW CAPITALS (Settings → Look). */
+    static TextView bannerButton(Context c, String label) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
+        String bs = sp.getString("banner_btn", "glow"), bf = sp.getString("banner_font", "app");
+        boolean glass = "glass".equals(bs);
+        TextView b = Ui.text(c, "▶  " + ("app".equals(bf) ? label : label.toUpperCase(java.util.Locale.ROOT)), "narrow".equals(bf) ? 16 : 14, glass ? 0xFFFFFFFF : Ui.ON_ACC);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(c, 18), 0, dp(c, 20), 0);
+        if ("wide".equals(bf)) { b.setTypeface(Ui.black()); b.setLetterSpacing(0.16f); }
+        else if ("narrow".equals(bf)) { b.setTypeface(Ui.narrow()); b.setLetterSpacing(0.07f); }
+        else b.setTypeface(Ui.bold());
+        if (glass) {
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(0x40FFFFFF);
+            g.setStroke(dp(c, 1), 0x8CFFFFFF);
+            g.setCornerRadius(dp(c, 14));
+            b.setBackground(g);
+        } else {
+            b.setBackground(Ui.press(Ui.ACCENT, 0, dp(c, "pill".equals(bs) ? 99 : 12)));
+            if ("glow".equals(bs)) {
+                b.setElevation(dp(c, 10));
+                if (android.os.Build.VERSION.SDK_INT >= 28) { b.setOutlineAmbientShadowColor(Ui.ACCENT); b.setOutlineSpotShadowColor(Ui.ACCENT); }
+            }
+        }
+        return b;
+    }
+
     static LinearLayout heroWide(Context c, View picture, String label, String title, String sub, float progress, View.OnClickListener l) {
         LinearLayout card = Ui.col(c);
         card.setBackground(Ui.press(Ui.CARD, 0, dp(c, RADIUS)));
@@ -153,23 +181,32 @@ final class Kit {
         top.addView(picture, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (label != null) {
             TextView lb = Ui.text(c, label, 12, 0xFFF2F3F5);
-            lb.setTypeface(Typeface.DEFAULT_BOLD);
+            lb.setTypeface(Ui.bold());
             lb.setBackground(Ui.round(0xD00F1014, dp(c, 8)));
             lb.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
             p.leftMargin = dp(c, 12); p.topMargin = dp(c, 12);
             top.addView(lb, p);
         }
-        TextView play = Ui.text(c, "▶", 20, Ui.ON_ACC);
-        play.setGravity(Gravity.CENTER);
-        play.setBackground(Ui.round(Ui.ACCENT, dp(c, 28)));
-        play.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        top.addView(play, new FrameLayout.LayoutParams(dp(c, 56), dp(c, 56), Gravity.CENTER));
+        String bs = c.getSharedPreferences("pocket", Context.MODE_PRIVATE).getString("banner_btn", "glow");
+        if ("plain".equals(bs)) {
+            TextView play = Ui.text(c, "▶", 20, Ui.ON_ACC);
+            play.setGravity(Gravity.CENTER);
+            play.setBackground(Ui.round(Ui.ACCENT, dp(c, 28)));
+            play.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            top.addView(play, new FrameLayout.LayoutParams(dp(c, 56), dp(c, 56), Gravity.CENTER));
+        } else {
+            TextView go = bannerButton(c, "Resume");
+            go.setOnClickListener(l);
+            FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44), Gravity.BOTTOM | Gravity.START);
+            gp.leftMargin = dp(c, 12); gp.bottomMargin = dp(c, 12);
+            top.addView(go, gp);
+        }
         card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 160)));
         LinearLayout txt = Ui.col(c);
         txt.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 14));
         TextView t = Ui.text(c, title, 16, Ui.TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(Ui.medium());
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(t);
@@ -191,10 +228,10 @@ final class Kit {
         LinearLayout txt = Ui.col(c);
         txt.setPadding(dp(c, 14), 0, 0, 0);
         TextView lb = Ui.text(c, label, 12, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
-        lb.setTypeface(Typeface.DEFAULT_BOLD);
+        lb.setTypeface(Ui.bold());
         txt.addView(lb);
         TextView t = Ui.text(c, title, 17, Ui.TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.bold());
         t.setMaxLines(3);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(0, dp(c, 4), 0, 0);
@@ -215,7 +252,7 @@ final class Kit {
         t.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
         t.setBackground(l != null ? Ui.press(Ui.CARD, 0, dp(c, 14)) : Ui.round(Ui.CARD, dp(c, 14)));
         TextView n = Ui.text(c, number, 22, hot ? Ui.ACCENT : Ui.TEXT);
-        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTypeface(Ui.bold());
         t.addView(n);
         TextView s = Ui.text(c, label, 12, Ui.DIM);
         s.setPadding(0, dp(c, 2), 0, 0);
@@ -244,7 +281,7 @@ final class Kit {
         card.setPadding(dp(c, 14), dp(c, 12), dp(c, 12), dp(c, 12));
         LinearLayout txt = Ui.col(c);
         TextView t = Ui.text(c, title, 15, Ui.TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(Ui.medium());
         txt.addView(t);
         if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, Ui.DIM); s.setPadding(0, dp(c, 2), 0, 0); txt.addView(s); }
         card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -272,7 +309,7 @@ final class Kit {
         LinearLayout txt = Ui.col(c);
         txt.setPadding(dp(c, picture == null ? 4 : 12), 0, 0, 0);
         TextView t = Ui.text(c, title, 15, Ui.TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(Ui.medium());
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(t);
@@ -317,7 +354,7 @@ final class Kit {
         LinearLayout txt = Ui.col(c);
         txt.setPadding(boxed ? dp(c, 12) : 0, dp(c, boxed ? 10 : 6), boxed ? dp(c, 12) : 0, boxed ? dp(c, 12) : 0);
         TextView tt = Ui.text(c, title, boxed ? 14 : 13, Ui.TEXT);
-        tt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tt.setTypeface(Ui.medium());
         tt.setMaxLines(2);
         tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(tt);

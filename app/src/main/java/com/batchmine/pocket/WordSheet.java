@@ -102,7 +102,7 @@ public final class WordSheet {
         android.widget.EditText wIn = Ui.input(a, word0, "word");
         wIn.setSingleLine(true);
         wIn.setTextSize(26);
-        wIn.setTypeface(Typeface.DEFAULT_BOLD);
+        wIn.setTypeface(Ui.bold());
         wIn.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 10)));
         wIn.setPadding(Ui.dp(a, 4), Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 2));
         wIn.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
