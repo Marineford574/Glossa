@@ -1,9 +1,20 @@
+// Where Gradle fetches the Android plugin and its parts. Maven Central sometimes answers GitHub's machines with
+// "429 Too Many Requests": Google's copy of Maven Central is asked first, Maven Central itself only last.
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        google()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+    }
 }
 rootProject.name = "BatchMinePocket"
 include ":app"

@@ -21,8 +21,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false            # keep the downloaded parts between builds (fewer requests to Maven)
       - name: Build
+        id: build1
+        continue-on-error: true
         run: gradle --no-daemon assembleRelease
+      - name: Build again (a server said "too many requests")
+        if: steps.build1.outcome == 'failure'
+        run: |
+          sleep 90
+          gradle --no-daemon assembleRelease
       - name: Name the file
         run: cp app/build/outputs/apk/release/app-release.apk GlossaPocket.apk
       - uses: actions/upload-artifact@v4
