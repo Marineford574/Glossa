@@ -10,6 +10,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      POCKET_STORE_PASSWORD: ${{ secrets.POCKET_STORE_PASSWORD }}
+      POCKET_KEY_PASSWORD: ${{ secrets.POCKET_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Number of this build
@@ -22,6 +25,16 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: false            # keep the downloaded parts between builds (fewer requests to Maven)
+      - name: Signing key from the repository's secrets
+        env:
+          POCKET_KEYSTORE_B64: ${{ secrets.POCKET_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$POCKET_KEYSTORE_B64" ] || [ -z "$POCKET_STORE_PASSWORD" ] || [ -z "$POCKET_KEY_PASSWORD" ]; then
+            echo "::error::Add POCKET_KEYSTORE_B64, POCKET_STORE_PASSWORD and POCKET_KEY_PASSWORD under Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          echo "$POCKET_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pocket.keystore"
+          echo "POCKET_KEYSTORE_FILE=$RUNNER_TEMP/pocket.keystore" >> "$GITHUB_ENV"
       - name: Build
         id: build1
         continue-on-error: true

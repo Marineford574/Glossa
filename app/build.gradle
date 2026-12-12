@@ -17,14 +17,16 @@ android {
         resValue 'string', 'update_repo', System.getenv('GITHUB_REPOSITORY') ?: ''
     }
 
-    // A fixed key for the "debug" build, kept in the project, so every build is signed the same way and a new version
-    // installs over the old one (your words, books and dictionaries stay).
+    // One fixed key for every build, so a new version installs over the old one (your words, books and dictionaries stay).
+    // The key is not kept in the repository: GitHub's build gets it from the repository's Actions secrets
+    // (see .github/workflows/build.yml). For a build on your own computer, set POCKET_KEYSTORE_FILE,
+    // POCKET_STORE_PASSWORD and POCKET_KEY_PASSWORD, or keep pocket.keystore in this folder (it is never committed).
     signingConfigs {
         pocket {
-            storeFile file('pocket.keystore')
-            storePassword 'pocketpocket'
-            keyAlias 'pocket'
-            keyPassword 'pocketpocket'
+            storeFile file(System.getenv('POCKET_KEYSTORE_FILE') ?: 'pocket.keystore')
+            storePassword System.getenv('POCKET_STORE_PASSWORD') ?: ''
+            keyAlias System.getenv('POCKET_KEY_ALIAS') ?: 'pocket'
+            keyPassword System.getenv('POCKET_KEY_PASSWORD') ?: ''
         }
     }
 
