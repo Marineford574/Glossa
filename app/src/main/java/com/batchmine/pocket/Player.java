@@ -231,6 +231,7 @@ public final class Player extends Activity {
         listView.setAdapter(adapter);
         root.addView(listView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         video.setOnClickListener(v -> { if (!stacked && !uiOn) setUi(true); else toggle(); });
+        gestures();
         LinearLayout subs = Ui.col(this);
         subsBox = subs;
         subs.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -243,7 +244,9 @@ public final class Player extends Activity {
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && app.prefs().getBoolean(lk("sub_blur"), false) && shown >= 0 && unblurred != shown) {
                 unblurred = shown; blurNow(shown); return true;
             }
-            return false;
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) held = false;
+            if (holdDetector != null) holdDetector.onTouchEvent(e);    // hold a word: a card for it (gestures, 13 Dec 2026)
+            return held && e.getActionMasked() == android.view.MotionEvent.ACTION_UP;   // after a hold, the lift does not open the word card too
         });
         subText.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
         subText.setMovementMethod(LinkMovementMethod.getInstance());
@@ -1298,6 +1301,10 @@ public final class Player extends Activity {
         pickIntPref(gps, "Then", "pause_resume", new int[]{0, 1, 2, 3, 5}, new String[]{"Stay paused", "Play on after 1 s", "After 2 s", "After 3 s", "After 5 s"}, 0);
         pickIntPref(gps, "Skip the gaps between lines", "gap_speed", new int[]{0, 2, 3, 4}, new String[]{"Off", "2× speed in the gaps", "3× in the gaps", "4× in the gaps"}, 0);
         Ui.switchRow(gps, "Auto-mine: a card for each line with one new word", "They wait in the Card tray.", automine, (b, on) -> { automine = on; app.prefs().edit().putBoolean(lk("automine"), on).apply(); });
+        Ui.switchRow(gps, "Gestures on the picture", "Swipe sideways: previous / next line. Double tap: the line again. Hold a word: a card for it.",
+                app.prefs().getBoolean("player_gestures", true), (b, on) -> app.prefs().edit().putBoolean("player_gestures", on).apply());
+        Ui.switchRow(gps, "Headphone mode: go on playing with the screen off", "The sound goes on from the lock screen; headphone buttons step the lines.",
+                app.prefs().getBoolean("headphone_mode", true), (b, on) -> app.prefs().edit().putBoolean("headphone_mode", on).apply());
         l.addView(gps);
         l.addView(Ui.section(this, "Controls and look"));
         LinearLayout g4 = Ui.group(this);
@@ -1825,6 +1832,76 @@ public final class Player extends Activity {
     private File mainFile;                                   // the subtitle file the lines came from (edits are written back to it)
     private boolean sheetUp;                                 // the word sheet is open: the video stays paused (nothing restarts it)
 
+    // ---------------------------------------------------------------- gestures (13 Dec 2026): swipe sideways = previous / next line,
+    // double tap = say the line again, hold a word of the subtitle = a card for it in the Card tray. Player settings can switch them off.
+    private boolean gesturesOn() { return app.prefs().getBoolean("player_gestures", true); }
+
+    private void gestures() {
+        int edge = Ui.dp(this, 28);                               // the phone's own back gesture lives at the screen edges: leave them alone
+        android.view.GestureDetector gd = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(android.view.MotionEvent e) { return true; }
+            @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) { video.performClick(); return true; }
+            @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                if (!gesturesOn()) { video.performClick(); return true; }
+                buzz(); action("repeat"); hint("↺ again"); return true;
+            }
+            @Override public boolean onFling(android.view.MotionEvent a, android.view.MotionEvent b, float vx, float vy) {
+                if (!gesturesOn() || a == null) return false;
+                float dx = b.getX() - a.getX(), dy = b.getY() - a.getY();
+                int w = video.getWidth();
+                if (a.getX() < edge || a.getX() > w - edge) return false;
+                if (Math.abs(dx) < Ui.dp(App.get(), 60) || Math.abs(dy) > Math.abs(dx) * 0.6f || Math.abs(vx) < 400) return false;
+                buzz();
+                action(dx < 0 ? "next" : "prev");
+                hint(dx < 0 ? "next line ›" : "‹ previous line");
+                return true;
+            }
+        });
+        video.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
+        // hold a word of the subtitle: a card for it waits in the Card tray (the tap still opens the word card)
+        android.view.GestureDetector hold = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public void onLongPress(android.view.MotionEvent e) { if (gesturesOn()) { held = true; holdWord(e.getX(), e.getY()); } }
+        });
+        hold.setIsLongpressEnabled(true);
+        holdDetector = hold;
+    }
+
+    private android.view.GestureDetector holdDetector;
+    private boolean held;
+
+    private void holdWord(float x, float y) {
+        android.text.Layout lay = subText.getLayout();
+        if (lay == null || shown < 0 || shown >= main.size()) return;
+        int line = lay.getLineForVertical((int) y - subText.getTotalPaddingTop() + subText.getScrollY());
+        int off = lay.getOffsetForHorizontal(line, x - subText.getTotalPaddingLeft() + subText.getScrollX());
+        Subs.Cue c = main.get(shown);
+        String text = subText.getText().toString();
+        if (off < 0 || off > text.length()) return;
+        int a = off, z = off;
+        while (a > 0 && Character.isLetter(text.charAt(a - 1))) a--;
+        while (z < text.length() && (Character.isLetter(text.charAt(z)) || text.charAt(z) == '\'' || text.charAt(z) == '’') && z - a < 40) z++;
+        if (z <= a) return;
+        String word = text.substring(a, z).toLowerCase(Locale.ROOT);
+        Cards.Request r = requestFor(c, c.text);
+        r.word = word; r.surface = text.substring(a, z);
+        Tray.add(r);
+        Marks.add(file.getName(), c.start, c.text, true);
+        buzz();
+        Ui.toast(this, "“" + word + "” → Card tray");
+    }
+
+    private void buzz() {
+        try { root.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); } catch (RuntimeException ignored) { }
+    }
+
+    /** A short sign in the middle of the picture for a gesture (fades by itself). */
+    private void hint(String s) {
+        TextView t = Ui.pill(this, s, 0xFFFFFFFF, 0x99000000);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(t, lp);
+        t.animate().alpha(0f).setStartDelay(500).setDuration(400).withEndAction(() -> root.removeView(t)).start();
+    }
+
     private void tapped(String word, int at, String text, Subs.Cue c) {
         video.pause();
         sheetUp = true;
@@ -2349,10 +2426,29 @@ public final class Player extends Activity {
     @Override protected void onResume() {
         super.onResume();
         Stopwatch.start("watch", file == null ? "" : "v:" + file.getName(), () -> video != null && video.isPlaying());     // counts while the video plays, and for a while after a touch
+        if (file != null && video != null) {                           // headphone mode played on while the screen was off: go on from there
+            int[] got = Listen.takeOver(file.getPath());
+            if (got != null) {
+                video.seekTo(got[0]);
+                if (got[1] == 1) video.start();
+            }
+        }
+    }
+
+    /** Headphone mode (13 Dec 2026): a video playing when the screen goes off or you leave the app goes on as sound (Listen). */
+    private void handOver() {
+        if (!app.prefs().getBoolean("headphone_mode", true) || inPip || isChangingConfigurations() || isFinishing() || file == null || video == null) return;
+        if (!video.isPlaying()) return;
+        double[] st = new double[main.size()], en = new double[main.size()];
+        for (int k = 0; k < main.size(); k++) { st[k] = main.get(k).start + delay; en[k] = main.get(k).end + delay; }
+        com.batchmine.pocket.core.Shows.Ep ep = epOf(file);
+        String title = (!ep.show.isEmpty() ? ep.show : com.batchmine.pocket.core.Shows.pretty(videoName(file))) + (ep.episode >= 0 ? " · " + ep.longLabel() : "");
+        Listen.start(this, file.getPath(), videoUri(file).toString(), video.getCurrentPosition(), speed, title, st, en);
     }
 
     @Override protected void onPause() {
         super.onPause();
+        handOver();
         Stopwatch.stop();
         if (video != null && file != null) {
             float pos = video.getCurrentPosition() / 1000f, dur = Math.max(0, video.getDuration()) / 1000f;

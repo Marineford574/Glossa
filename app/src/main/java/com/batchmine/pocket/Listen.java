@@ -1,0 +1,226 @@
+package com.batchmine.pocket;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Build;
+import android.os.IBinder;
+
+/** Headphone mode (13 Dec 2026): when the screen goes off (or you leave the app) while a video plays, its sound goes on here, with the
+ *  lock-screen controls and the headphone buttons: play / pause, and previous / next steps to the line before or after, as in the player.
+ *  Coming back to the player takes the place over again (Player.onResume), so nothing is lost. */
+public final class Listen extends Service {
+    private static final String CHANNEL = "listen";
+    private static final int ID = 4711;
+    static final String STOP = "com.batchmine.pocket.LISTEN_STOP", TOGGLE = "com.batchmine.pocket.LISTEN_TOGGLE",
+            PREV = "com.batchmine.pocket.LISTEN_PREV", NEXT = "com.batchmine.pocket.LISTEN_NEXT";
+
+    /** The one that plays now (null: none). The player asks it where it got to. */
+    static Listen now;
+
+    private MediaPlayer mp;
+    private MediaSession session;
+    private AudioManager am;
+    private AudioFocusRequest focus;
+    private String path = "", title = "";
+    private double[] starts = new double[0], ends = new double[0];
+    private float speed = 1f;
+    private boolean prepared;
+
+    /** Hands the sound of a video over (from Player.onPause). */
+    static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends) {
+        Intent i = new Intent(c, Listen.class);
+        i.putExtra("path", path).putExtra("uri", uri).putExtra("pos", posMs).putExtra("speed", speed).putExtra("title", title)
+                .putExtra("starts", starts).putExtra("ends", ends);
+        try { c.startForegroundService(i); } catch (RuntimeException e) { App.get().report("Headphone mode could not start", e); }
+    }
+
+    /** Where it got to (ms) and whether it was playing, and it stops; null when nothing plays for this video. */
+    static int[] takeOver(String path) {
+        Listen l = now;
+        if (l == null || !l.path.equals(path)) return null;
+        int[] r = {l.position(), l.mp != null && l.prepared && l.mp.isPlaying() ? 1 : 0};
+        l.stopSelf();
+        return r;
+    }
+
+    int position() { try { return mp != null && prepared ? mp.getCurrentPosition() : 0; } catch (IllegalStateException e) { return 0; } }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        String a = i == null ? null : i.getAction();
+        if (STOP.equals(a)) { stopSelf(); return START_NOT_STICKY; }
+        if (TOGGLE.equals(a)) { toggle(); return START_NOT_STICKY; }
+        if (PREV.equals(a)) { step(-1); return START_NOT_STICKY; }
+        if (NEXT.equals(a)) { step(1); return START_NOT_STICKY; }
+        if (i == null) { stopSelf(); return START_NOT_STICKY; }
+        now = this;
+        path = str(i.getStringExtra("path"));
+        title = str(i.getStringExtra("title"));
+        speed = i.getFloatExtra("speed", 1f);
+        double[] s = i.getDoubleArrayExtra("starts"), e = i.getDoubleArrayExtra("ends");
+        if (s != null && e != null && s.length == e.length) { starts = s; ends = e; }
+        foreground(true);
+        play(str(i.getStringExtra("uri")), i.getIntExtra("pos", 0));
+        return START_NOT_STICKY;
+    }
+
+    private static String str(String s) { return s == null ? "" : s; }
+
+    private void play(String uri, int pos) {
+        release();
+        am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(aa)
+                .setOnAudioFocusChangeListener(ch -> { if (ch == AudioManager.AUDIOFOCUS_LOSS || ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause(); }).build();
+        am.requestAudioFocus(focus);
+        session = new MediaSession(this, "Glossa headphone mode");
+        session.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { resume(); }
+            @Override public void onPause() { pause(); }
+            @Override public void onSkipToNext() { step(1); }
+            @Override public void onSkipToPrevious() { step(-1); }
+            @Override public void onStop() { stopSelf(); }
+            @Override public void onSeekTo(long ms) { try { if (prepared) mp.seekTo((int) ms); state(); } catch (IllegalStateException ignored) { } }
+        });
+        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Glossa Pocket · headphone mode").build());
+        session.setActive(true);
+        mp = new MediaPlayer();
+        mp.setAudioAttributes(aa);
+        mp.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
+        try {
+            mp.setDataSource(this, Uri.parse(uri));
+            mp.setOnPreparedListener(p -> {
+                prepared = true;
+                try { if (speed != 1f) p.setPlaybackParams(new PlaybackParams().setSpeed(speed)); } catch (RuntimeException ignored) { }
+                p.seekTo(pos);
+                p.start();
+                state();
+                foreground(false);
+            });
+            mp.setOnCompletionListener(p -> { savePos(); stopSelf(); });
+            mp.setOnErrorListener((p, what, extra) -> {
+                App.get().post(() -> android.widget.Toast.makeText(this, "Headphone mode: this video's sound cannot play on its own (" + what + ")", android.widget.Toast.LENGTH_LONG).show());
+                stopSelf(); return true;
+            });
+            mp.prepareAsync();
+        } catch (java.io.IOException | RuntimeException e) {
+            App.get().report("Headphone mode could not open the video", e);
+            stopSelf();
+        }
+        try { registerReceiver(noisy, new android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); } catch (RuntimeException ignored) { }
+    }
+
+    private final android.content.BroadcastReceiver noisy = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { pause(); }                 // headphones out: it stops
+    };
+
+    private void toggle() { if (mp != null && prepared && mp.isPlaying()) pause(); else resume(); }
+
+    private void pause() {
+        try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (IllegalStateException ignored) { }
+        savePos(); state(); foreground(false);
+    }
+
+    private void resume() {
+        try { if (mp != null && prepared && !mp.isPlaying()) { if (am != null && focus != null) am.requestAudioFocus(focus); mp.start(); } } catch (IllegalStateException ignored) { }
+        state(); foreground(false);
+    }
+
+    /** The line before / after the one being said (as the player's ‹ › buttons). */
+    private void step(int dir) {
+        if (mp == null || !prepared || starts.length == 0) return;
+        double t = position() / 1000.0;
+        int cur = -1;
+        for (int k = 0; k < starts.length; k++) if (starts[k] <= t + 0.05) cur = k; else break;
+        boolean inside = cur >= 0 && t < ends[cur];
+        int to = dir > 0 ? cur + 1 : (inside && t - starts[cur] > 1.2 ? cur : cur - 1);     // "previous" early in a line goes to the one before it
+        if (dir < 0 && !inside && cur >= 0) to = cur;
+        to = Math.max(0, Math.min(starts.length - 1, to));
+        try { mp.seekTo((int) Math.max(0, starts[to] * 1000 - 150)); if (!mp.isPlaying()) mp.start(); } catch (IllegalStateException ignored) { }
+        state();
+    }
+
+    private void savePos() {
+        if (path.isEmpty() || !prepared) return;
+        String n = new java.io.File(path).getName();
+        App.get().prefs().edit().putFloat("vpos_" + n, position() / 1000f).putLong("vpost_" + n, System.currentTimeMillis()).apply();
+    }
+
+    private void state() {
+        if (session == null) return;
+        boolean on = false;
+        try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+        session.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
+                .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position(), on ? speed : 0f).build());
+    }
+
+    private PendingIntent act(String a, int code) {
+        return PendingIntent.getService(this, code, new Intent(this, Listen.class).setAction(a), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private void foreground(boolean first) {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Headphone mode", NotificationManager.IMPORTANCE_LOW));
+        boolean on = false;
+        try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+        Intent back = new Intent(this, Player.class).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
+        Notification.Builder b = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_pl_play)
+                .setContentTitle(title.isEmpty() ? "Glossa Pocket" : title)
+                .setContentText(on ? "Playing with the screen off" : "Paused")
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(on)
+                .setContentIntent(PendingIntent.getActivity(this, 1, back, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .setDeleteIntent(act(STOP, 2))
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_prev), "Previous line", act(PREV, 3)).build())
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, on ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play), on ? "Pause" : "Play", act(TOGGLE, 4)).build())
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_next), "Next line", act(NEXT, 5)).build())
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_close), "Stop", act(STOP, 6)).build());
+        Notification.MediaStyle st = new Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2);
+        if (session != null) st.setMediaSession(session.getSessionToken());
+        b.setStyle(st);
+        Notification n = b.build();
+        if (first || on) {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(ID, n);
+        } else {
+            stopForeground(STOP_FOREGROUND_DETACH);                      // paused: it may be swiped away (which stops it)
+            nm.notify(ID, n);
+        }
+    }
+
+    private void release() {
+        try { unregisterReceiver(noisy); } catch (RuntimeException ignored) { }
+        if (mp != null) { try { mp.release(); } catch (RuntimeException ignored) { } mp = null; }
+        prepared = false;
+        if (session != null) { session.setActive(false); session.release(); session = null; }
+        if (am != null && focus != null) am.abandonAudioFocusRequest(focus);
+    }
+
+    @Override public void onDestroy() {
+        savePos();
+        release();
+        if (now == this) now = null;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(ID);
+        super.onDestroy();
+    }
+}

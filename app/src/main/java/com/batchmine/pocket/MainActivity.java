@@ -44,6 +44,8 @@ public final class MainActivity extends Activity {
     private String tab = "home";
     private static volatile boolean syncing;
     private final List<View> tabs = new ArrayList<>();
+    private TextView syncBtn;
+    private String syncErr = "";                              // the last quiet sync's trouble ("" = none)
     private android.widget.ImageView gear;
     private String before = "home";
     private String openShow, openBookId, openList, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
@@ -70,7 +72,7 @@ public final class MainActivity extends Activity {
         top.addView(Kit.textButton(this, "‹", "Previous language", false, v -> stepLang(-1)));       // arrows on every page: the language is changed without a menu
         top.addView(langBtn);
         top.addView(Kit.textButton(this, "›", "Next language", false, v -> stepLang(1)));
-        TextView syncBtn = Kit.textButton(this, "Sync", "Sync with the PC", false, v -> sync());
+        syncBtn = Kit.textButton(this, "Sync", "Sync with the PC (it also syncs by itself)", false, v -> sync());     // a chip: when it last synced; a tap syncs now
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.leftMargin = Ui.dp(this, 8);
         top.addView(syncBtn, slp);
@@ -92,8 +94,9 @@ public final class MainActivity extends Activity {
         // bottom bar: the PC side-menu icons (ICON.home / film / book / letters in mine_gui.js) with their names under them
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(Ui.mix(Ui.BG, Ui.CARD, 0.65f));                 // the bottom bar: a step off the page, no line over it
-        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_book, R.drawable.ic_nav_letters};
-        String[][] names = {{"home", "Home"}, {"videos", "Watch"}, {"books", "Read"}, {"words", "Words"}};
+        // three tabs (13 Dec 2026): Today, Library (Watch and Read in one, a switch at its top), Words
+        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
+        String[][] names = {{"home", "Today"}, {"library", "Library"}, {"words", "Words"}};
         for (int k = 0; k < names.length; k++) {
             String[] t = names[k];
             LinearLayout v = Ui.col(this);
@@ -109,7 +112,13 @@ public final class MainActivity extends Activity {
             lb.setGravity(Gravity.CENTER);
             lb.setPadding(0, Ui.dp(this, 2), 0, 0);
             v.addView(lb);
-            v.setOnClickListener(x -> { if (t[0].equals(tab)) { openShow = null; openBookId = null; } if ("settings".equals(t[0])) settingsSec = ""; tab = t[0]; show(); });   // the tab again: back to its list
+            v.setOnClickListener(x -> {
+                String to = "library".equals(t[0]) ? libTab() : t[0];
+                if (to.equals(tab)) { openShow = null; openBookId = null; }                 // the tab again: back to its list
+                if ("settings".equals(t[0])) settingsSec = "";
+                tab = to; show();
+                x.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            });
             bar.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             tabs.add(v);
         }
@@ -166,6 +175,14 @@ public final class MainActivity extends Activity {
     private void sharedText(Intent i) {
         if (i == null) return;
         CharSequence t = null;
+        if (Intent.ACTION_SEND.equals(i.getAction()) && i.getType() != null && i.getType().startsWith("image/")) {     // a shared screenshot / photo: the PC reads it
+            Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+            i.setAction(Intent.ACTION_MAIN);
+            if (u == null) return;
+            if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
+            body.post(() -> scanRead(u));
+            return;
+        }
         if (Intent.ACTION_PROCESS_TEXT.equals(i.getAction())) t = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
         else if (Intent.ACTION_SEND.equals(i.getAction())) t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         i.setAction(Intent.ACTION_MAIN);                           // handled once
@@ -390,6 +407,8 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Close", null).show();
     }
 
+    @Override protected void onPause() { super.onPause(); if (body != null) body.removeCallbacks(autoSync); }
+
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putString("tab", tab); o.putString("before", before); }
 
     private void openSettings() {
@@ -430,12 +449,70 @@ public final class MainActivity extends Activity {
             if (System.currentTimeMillis() - app.prefs().getLong("update_checked", 0) > 20L * 3600 * 1000) checkUpdate(false);
         }
         // automatic sync: when the app is opened or comes back after a while (the PC is asked quietly; no PC, no message)
-        if (app.prefs().getBoolean("auto_sync", true) && app.pc() != null && System.currentTimeMillis() - app.prefs().getLong("synced_at", 0) > 10L * 60 * 1000) sync(false);
+        if (app.prefs().getBoolean("auto_sync", true) && app.pc() != null && System.currentTimeMillis() - app.prefs().getLong("synced_at", 0) > 5L * 60 * 1000) sync(false);
+        body.removeCallbacks(autoSync);
+        body.postDelayed(autoSync, 15L * 60 * 1000);
     }
 
+    /** The Library tab opens on Watch or Read, whichever you had last. */
+    private String libTab() { return "books".equals(app.prefs().getString("lib_tab", "videos")) ? "books" : "videos"; }
+
+    /** Library = Watch and Read in one tab: a two-way switch at the top (inside a show or a book page it is not shown). */
+    private View library(View page) {
+        if (openShow != null || openBookId != null) return page;
+        LinearLayout box = Ui.col(this);
+        LinearLayout seg = Ui.row(this);
+        int p = Ui.dp(this, 16);
+        seg.setPadding(p, Ui.dp(this, 4), p, Ui.dp(this, 8));
+        LinearLayout pill = Ui.row(this);
+        pill.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 99)));
+        pill.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        String[][] parts = {{"videos", "Watch"}, {"books", "Read"}};
+        for (String[] pt : parts) {
+            boolean on = pt[0].equals(tab);
+            TextView t = Ui.text(this, pt[1], 14, on ? Ui.ON_ACC : Ui.TEXT);
+            t.setTypeface(on ? Ui.bold() : Ui.medium());
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+            t.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 99)) : null);
+            t.setOnClickListener(v -> { if (!pt[0].equals(tab)) { tab = pt[0]; show(); } });
+            pill.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        seg.addView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(seg);
+        box.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return box;
+    }
+
+    /** The sync chip (13 Dec 2026): it syncs by itself, so the button now says how fresh things are. */
+    private void paintSync() {
+        if (syncBtn == null) return;
+        long at = app.prefs().getLong("synced_at", 0);
+        String s;
+        if (app.pc() == null) s = "Link PC";
+        else if (syncing) s = "Syncing…";
+        else if (!syncErr.isEmpty()) s = "PC offline";
+        else if (at == 0) s = "Sync";
+        else {
+            long min = (System.currentTimeMillis() - at) / 60000;
+            s = "✓ " + (min < 1 ? "now" : min < 60 ? min + " min" : min < 48 * 60 ? (min / 60) + " h" : (min / 1440) + " d");
+        }
+        syncBtn.setText(s);
+        syncBtn.setTextColor(!syncErr.isEmpty() && app.pc() != null ? Ui.DIM : Ui.TEXT);
+    }
+
+    /** While the app is open it syncs every 15 minutes by itself (and when it is opened after 5 minutes away). */
+    private final Runnable autoSync = new Runnable() {
+        @Override public void run() {
+            if (app.prefs().getBoolean("auto_sync", true) && app.pc() != null && !syncing) sync(false);
+            if (body != null) body.postDelayed(this, 15L * 60 * 1000);
+        }
+    };
+
     private void show() {
+        if ("videos".equals(tab) || "books".equals(tab)) app.prefs().edit().putString("lib_tab", tab).apply();
         for (View t : tabs) {                   // the chosen tab: accent icon on a soft pill (as the PC side menu marks its page) and a bold name
-            boolean on = t.getTag().equals(tab);
+            boolean on = t.getTag().equals(tab) || ("library".equals(t.getTag()) && ("videos".equals(tab) || "books".equals(tab)));
             LinearLayout c = (LinearLayout) t;
             android.widget.ImageView ic = (android.widget.ImageView) c.getChildAt(0);
             TextView lb = (TextView) c.getChildAt(1);
@@ -448,7 +525,8 @@ public final class MainActivity extends Activity {
         gear.setColorFilter(set ? Ui.ACCENT : Ui.DIM);
         gear.setBackground(set ? Ui.round(Ui.mix(Ui.BG, Ui.ACCENT, 0.18f), Ui.dp(this, 22)) : null);
         langBtn.setText(Kit.langName(app.lang()));
-        String[] pt = {"home", "Home", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
+        String[] pt = {"home", "Today", "videos", "Library", "books", "Library", "words", "Words", "settings", "Settings"};
+        paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
         kicker.setText("home".equals(tab) ? Kit.greeting() : "");
         kicker.setVisibility("home".equals(tab) ? View.VISIBLE : View.GONE);
@@ -463,10 +541,10 @@ public final class MainActivity extends Activity {
         queueSrc = null;
         View v;
         switch (tab) {
-            case "videos": v = videos(); break;
+            case "videos": v = library(videos()); break;
             case "words": v = words(); break;
             case "settings": v = settings(); break;
-            case "books": v = books(); break;
+            case "books": v = library(books()); break;
             default: v = home();
         }
         body.addView(v);
@@ -532,13 +610,16 @@ public final class MainActivity extends Activity {
         if (syncing) { if (loud) Ui.toast(this, "Already syncing…"); return; }
         syncing = true;
         status.setText("syncing with the PC…");
+        paintSync();
         String lang = app.lang();
         app.bg(() -> {
             try {
                 String msg = pc.sync(app.store(lang), positions());
                 app.prefs().edit().putLong("synced_at", System.currentTimeMillis()).apply();
+                syncErr = "";
                 app.post(() -> { if (loud) Ui.toast(this, "Synced: " + msg); show(); });
             } catch (IOException e) {
+                syncErr = String.valueOf(e.getMessage());
                 app.post(() -> { show(); if (loud) Ui.alert(this, "Could not sync", explain(e)); });
             } finally {
                 syncing = false;
@@ -729,6 +810,9 @@ public final class MainActivity extends Activity {
         }
         if (recent.size() > 1) l.addView(new View(this), new LinearLayout.LayoutParams(1, Ui.dp(this, Kit.GAP - 8)));
 
+        // 1b. Today (13 Dec 2026): short things to do now - the Mining queue to swipe and AnkiDroid's reviews (both filled in when they answer)
+        todayFeed(l);
+
         // 2. three numbers; a tap goes to Words
         int pend = ws.pending().size();
         Kit.add(l, Kit.tiles(this,
@@ -773,6 +857,37 @@ public final class MainActivity extends Activity {
 
     // the blocks of Home that are registered in Extras (they can be moved or added to there)
     void homeToday(LinearLayout l) { todayBox(l); }
+
+    private static volatile long feedAt;
+    private static volatile String feedLang = "";
+    private static volatile int[] feedQ, feedDue;
+
+    /** The Mining queue (from the PC) and the cards due in AnkiDroid as two cards; each is added when it answers, nothing when there is nothing. */
+    private void todayFeed(LinearLayout l) {
+        LinearLayout slot = Ui.col(this);
+        l.addView(slot);
+        PcLink pc = app.pc();
+        String lang = app.lang();
+        app.bg(() -> {
+            long now = System.currentTimeMillis();
+            boolean fresh = now - feedAt < 60000 && lang.equals(feedLang);      // Home is drawn often: the PC is asked at most once a minute
+            int[] q = fresh ? feedQ : pc == null ? null : SwipeQueue.counts(pc, lang);
+            int[] due = fresh ? feedDue : AnkiDroid.dueToday(this);
+            if (!fresh) { feedAt = now; feedLang = lang; feedQ = q; feedDue = due; }
+            app.post(() -> {
+                if (!slot.isAttachedToWindow() && slot.getParent() == null) return;
+                if (q != null && q[0] > 0)
+                    Kit.add(slot, Kit.actionCard(this, q[0] + (q[0] == 1 ? " sentence" : " sentences") + " in the Mining queue",
+                            "Swipe right to keep, left to drop: about " + Math.max(1, q[0] / 12) + " min" + (q[1] > 0 ? " · " + q[1] + " kept, waiting for cards" : ""),
+                            "Swipe", v -> SwipeQueue.open(this, () -> { feedAt = 0; show(); })));
+                else if (q != null && q[1] > 0)
+                    Kit.add(slot, Kit.actionCard(this, q[1] + " kept sentences wait for cards", "Make them on the PC with their sound and picture.", "Open", v -> SwipeQueue.open(this, this::show)));
+                if (due != null && due[0] + due[1] > 0)
+                    Kit.add(slot, Kit.actionCard(this, due[0] + " reviews" + (due[1] > 0 ? " and " + due[1] + " new cards" : "") + " in AnkiDroid",
+                            "About " + Math.max(1, (due[0] * 8 + due[1] * 20) / 60) + " min", "Review", v -> AnkiDroid.openAnkiDroid(this)));
+            });
+        });
+    }
     void homeWeek(LinearLayout l) { weekBox(l); }
     void homeReview(LinearLayout l) { reviewBox(l); }
     void homeTrouble(LinearLayout l) { troubleBox(l); }

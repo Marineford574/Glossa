@@ -112,6 +112,26 @@ public final class AnkiDroid {
         try { return Long.parseLong(note.getLastPathSegment()); } catch (RuntimeException e) { return -1; }
     }
 
+    /** Cards waiting in AnkiDroid today: {learning + reviews, new}, added up over the top decks (a parent's count holds its children).
+     *  Null when AnkiDroid is not there or not allowed. (13 Dec 2026, for Today) */
+    public static int[] dueToday(Context c) {
+        if (!installed(c) || !allowed(c)) return null;
+        int due = 0, nw = 0;
+        try (Cursor cur = c.getContentResolver().query(DECKS, new String[]{"deck_name", "deck_count"}, null, null, null)) {
+            if (cur == null) return null;
+            while (cur.moveToNext()) {
+                String name = cur.getString(0), cnt = cur.getString(1);
+                if (name == null || name.contains("::") || cnt == null) continue;
+                org.json.JSONArray a = new org.json.JSONArray(cnt);                 // [learning, review, new]
+                due += a.optInt(0) + a.optInt(1);
+                nw += a.optInt(2);
+            }
+        } catch (RuntimeException | org.json.JSONException e) {
+            return null;
+        }
+        return new int[]{due, nw};
+    }
+
     public static void openAnkiDroid(Context c) {
         Intent i = c.getPackageManager().getLaunchIntentForPackage(PKG);
         if (i != null) c.startActivity(i);

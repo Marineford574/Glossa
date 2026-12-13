@@ -33,6 +33,17 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## New in 2.0 (13 Dec 2026): three tabs, swipe the queue, headphone mode
+
+- **Three tabs**: Today, Library and Words. Library holds Watch and Read, with a switch at its top (it opens on the one you had last). Settings stay behind the gear.
+- **Today** adds the PC's Mining queue ("12 sentences in the Mining queue · Swipe") and the cards due in AnkiDroid ("40 reviews in AnkiDroid · Review") above the rest.
+- **Swipe the queue**: the Mining queue as full-screen cards with the scene's picture and sound. Swipe right to keep, left to drop, ↶ takes the last one back. At the end, "Make the cards" has the PC make them with their sound and picture.
+- **Syncs by itself**: when the app opens after 5 minutes away and every 15 minutes while it is open. The Sync button became a chip that says how fresh it is (✓ 4 min, PC offline). A tap still syncs at once.
+- **Headphone mode**: a video that is playing when the screen goes off (or you leave the app) goes on as sound, with lock-screen controls. Headphone buttons and the notification's ‹ › step to the previous / next line. Back in the player, it goes on from there. Player settings → Headphone mode can switch it off.
+- **Player gestures**: swipe sideways on the picture for the previous / next line, double tap to hear the line again, hold a word of the subtitle to put a card for it in the Card tray. Player settings → Gestures can switch them off.
+- **Share a screenshot to Glossa**: Share → "Read in Glossa" on any picture. The PC reads its text and you tap the words. (Sharing a link already sent it to the PC to download.)
+- **Emulator check**: every GitHub build now starts the app on an Android 14 emulator, shares a text and a link to it and photographs the screens (artifact "screens"). If it crashes, no release is made, so the phone is never offered a broken build.
+
 ## New in 1.9 (8 Dec 2026): player settings like the PC's
 
 - Classic is the default layout. While the video plays, the controls (top bar, time bar, buttons, switches) go after 3 seconds without a touch, in every layout; a touch brings them back (Player settings → Controls go while it plays: 2 / 3 / 5 / 8 s or never).

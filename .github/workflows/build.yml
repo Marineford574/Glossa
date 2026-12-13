@@ -50,12 +50,66 @@ jobs:
         with:
           name: GlossaPocket
           path: GlossaPocket.apk
+
+  # Emulator check (13 Dec 2026): the new app is started on an Android 14 emulator before it is offered to your phone.
+  # It opens, gets a shared text and a shared link, and every screen it shows is photographed (artifact "screens").
+  # A crash fails the run, and then no release is made, so a broken build never reaches the phone.
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GlossaPocket
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            mkdir -p screens
+            adb install -r GlossaPocket.apk
+            adb logcat -c
+            adb shell am start -W -n com.batchmine.pocket/.MainActivity
+            sleep 8; adb exec-out screencap -p > screens/1-today.png
+            adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Il treno è in ritardo" -n com.batchmine.pocket/.MainActivity
+            sleep 5; adb exec-out screencap -p > screens/2-shared-text.png
+            adb shell input keyevent KEYCODE_BACK; sleep 2
+            adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://www.youtube.com/watch?v=dQw4w9WgXcQ" -n com.batchmine.pocket/.MainActivity
+            sleep 4; adb exec-out screencap -p > screens/3-shared-link.png
+            adb shell input keyevent KEYCODE_BACK; sleep 2
+            adb shell input swipe 900 1200 150 1200 200; sleep 3; adb exec-out screencap -p > screens/4-library.png
+            adb shell input swipe 900 1200 150 1200 200; sleep 3; adb exec-out screencap -p > screens/5-next.png
+            adb logcat -d > screens/logcat.txt
+            if grep -q "FATAL EXCEPTION" screens/logcat.txt; then grep -A30 "FATAL EXCEPTION" screens/logcat.txt; echo "::error::Glossa Pocket crashed on the emulator (screens/logcat.txt)"; exit 1; fi
+            adb shell pidof com.batchmine.pocket || { echo "::error::Glossa Pocket is not running after the check"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: screens/
+
+  release:
+    needs: check
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GlossaPocket
       - name: Make a release with the file
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Glossa Pocket (latest)
-          body: build ${{ env.BUILD_CODE }}
+          body: build ${{ github.run_number }}
           files: GlossaPocket.apk
         continue-on-error: true
