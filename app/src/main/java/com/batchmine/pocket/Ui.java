@@ -60,6 +60,7 @@ public final class Ui {
 
     public static String themeName(String id) {
         if ("phone".equals(id)) return "Follow the phone";
+        if ("pc".equals(id) || id == null || id.isEmpty()) return "Same as the PC";
         for (String[] t : THEMES) if (t[0].equals(id)) return t[1];
         return id;
     }
@@ -250,14 +251,26 @@ public final class Ui {
     public static final int R = 16, RS = 12;           // the redesign: 16 dp cards, 12 dp buttons
 
     /** A shape with a pressed state: COLOR, a little darker / lighter while the finger is on it (like :hover on the PC). */
-    public static android.graphics.drawable.StateListDrawable press(int color, int border, float radius) {
-        android.graphics.drawable.StateListDrawable st = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable on = round(mix(color, TEXT, 0.10f), radius), off = round(color, radius);
-        if (border != 0) { on.setStroke(1, border); off.setStroke(1, border); }
-        st.addState(new int[]{android.R.attr.state_pressed}, on);
-        st.addState(new int[]{}, off);
-        return st;
+    public static android.graphics.drawable.Drawable press(int color, int border, float radius) {
+        // Material 3 (14 Dec 2026): a ripple of the text colour spreads from the finger over the shape (it was a flat colour change)
+        GradientDrawable off = round(color, radius);
+        if (border != 0) off.setStroke(Math.max(1, Math.round(radius > 0 ? 2.5f : 1)), border);
+        GradientDrawable mask = round(0xFFFFFFFF, radius);
+        int ripple = (TEXT & 0x00FFFFFF) | (LIGHT ? 0x1F000000 : 0x29000000);
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), off, mask);
     }
+
+    // ---------------------------------------------------------------- Material 3 colour roles, made from the theme's colours
+    /** The page (surface). */
+    public static int surface() { return BG; }
+    /** A step above the page: cards, the navigation bar (surface container). */
+    public static int container() { return CARD; }
+    /** Tonal fills: tonal buttons, the selected chip, the navigation pill (secondary container) and the colour on them. */
+    public static int tonal() { return mix(BG, ACCENT, LIGHT ? 0.16f : 0.24f); }
+    public static int onTonal() { return LIGHT ? mix(TEXT, ACCENT, 0.25f) : mix(TEXT, ACCENT, 0.12f); }
+    /** Lines around unselected chips and fields (outline variant / outline). */
+    public static int outlineVar() { return mix(BG, TEXT, LIGHT ? 0.16f : 0.20f); }
+    public static int outline() { return mix(BG, TEXT, 0.42f); }
 
     /** A button like the PC's .btn: a soft fill of the text colour, 8 dp corners, medium weight. */
     public static Button button(Context c, CharSequence s, View.OnClickListener l) {
@@ -265,13 +278,16 @@ public final class Ui {
         b.setText(s);
         b.setAllCaps(false);
         b.setTextColor(TEXT);
-        b.setTextSize(15);
+        b.setTextSize(14);
         b.setTypeface(Ui.medium());
-        b.setBackground(press(mix(BG, TEXT, 0.12f), 0, dp(c, RS)));
+        b.setLetterSpacing(0.01f);
+        b.setBackground(press(tonal(), 0, dp(c, 99)));        // Material 3 filled tonal button
+        b.setTextColor(onTonal());
         b.setStateListAnimator(null);
-        b.setPadding(dp(c, 16), dp(c, 4), dp(c, 16), dp(c, 4));
-        b.setMinHeight(dp(c, 44));
-        b.setMinimumHeight(dp(c, 44));
+        b.setPadding(dp(c, 20), 0, dp(c, 20), 0);
+        b.setMinHeight(dp(c, 40));
+        b.setMinimumHeight(dp(c, 40));
+        b.setMinWidth(0); b.setMinimumWidth(0);
         b.setOnClickListener(l);
         return b;
     }
@@ -279,16 +295,17 @@ public final class Ui {
     /** The PC's .btn.suggested: the accent colour, bold. */
     public static Button primary(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
-        b.setBackground(press(ACCENT, 0, dp(c, RS)));
+        b.setBackground(press(ACCENT, 0, dp(c, 99)));            // Material 3 filled button
         b.setTextColor(ON_ACC);
-        b.setTypeface(Ui.bold());
         return b;
     }
 
     /** The PC's .btn.flat: no fill until pressed. */
     public static Button flat(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
-        b.setBackground(press(0x00000000, 0, dp(c, RS)));
+        b.setBackground(press(0x00000000, 0, dp(c, 99)));        // Material 3 text button
+        b.setTextColor(LIGHT ? ACCENT : mix(ACCENT, TEXT, 0.2f));
+        b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         return b;
     }
 
@@ -296,9 +313,9 @@ public final class Ui {
     public static Button small(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
         b.setTextSize(13);
-        b.setMinHeight(dp(c, 34)); b.setMinimumHeight(dp(c, 34));
+        b.setMinHeight(dp(c, 32)); b.setMinimumHeight(dp(c, 32));
         b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setPadding(dp(c, 10), 0, dp(c, 10), 0);
+        b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
         return b;
     }
 
@@ -318,7 +335,7 @@ public final class Ui {
     public static LinearLayout item(Context c, CharSequence head, CharSequence sub, View.OnClickListener l) {
         LinearLayout v = col(c);
         v.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        if (l != null) { android.graphics.drawable.StateListDrawable st = press(CARD, 0, dp(c, R)); v.setBackground(st); }
+        if (l != null) v.setBackground(press(CARD, 0, dp(c, R)));
         else v.setBackground(cardBg(c));
         TextView h = text(c, head, 16, TEXT);
         h.setTypeface(Ui.medium());
@@ -394,8 +411,8 @@ public final class Ui {
         android.widget.Switch s = new android.widget.Switch(c);
         s.setChecked(on);
         int[][] st = {{android.R.attr.state_checked}, {}};
-        s.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{0xFFFFFFFF, 0xFFFFFFFF}));
-        s.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{ACCENT, mix(BG, TEXT, 0.35f)}));
+        s.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{ON_ACC, outline()}));          // Material 3: a dark thumb on the accent track
+        s.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{ACCENT, mix(BG, TEXT, 0.14f)}));
         s.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
         s.setOnCheckedChangeListener(l);
         return s;
@@ -475,10 +492,11 @@ public final class Ui {
         e.setHintTextColor(DIM);
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        GradientDrawable g = round(mix(BG, TEXT, 0.05f), dp(c, RS));
-        g.setStroke(1, mix(BG, TEXT, 0.18f));
+        GradientDrawable g = round(0x00000000, dp(c, 8));            // Material 3 outlined text field
+        g.setStroke(Math.max(1, dp(c, 1)), outline());
         e.setBackground(g);
-        e.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
+        e.setMinHeight(dp(c, 52));
+        e.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         return e;
     }
 
@@ -504,8 +522,7 @@ public final class Ui {
     /** An alert dialog in the app's colours: its card, title, text and buttons (the phone's own grey is only the fallback). */
     private static void style(AlertDialog d, Context c) {
         if (d.getWindow() != null) {
-            android.graphics.drawable.GradientDrawable bg = round(BG, dp(c, 18));
-            bg.setStroke(1, LINE);
+            android.graphics.drawable.GradientDrawable bg = round(mix(BG, TEXT, LIGHT ? 0.03f : 0.07f), dp(c, 28));     // Material 3 dialog
             d.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(bg, dp(c, 6)));
         }
         int tid = c.getResources().getIdentifier("alertTitle", "id", "android");
@@ -533,7 +550,7 @@ public final class Ui {
         LinearLayout box = col(c);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(BG);
-        float r = dp(c, 18);
+        float r = dp(c, 28);                                      // Material 3 bottom sheet corners
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         box.setBackground(bg);
         LinearLayout head = row(c);

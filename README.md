@@ -33,6 +33,16 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## New in 2.1 (14 Dec 2026): Material 3 look
+
+- A Material 3 top bar: one slim row with the language (‹ DE ›), the sync state and the settings button, and the page's large title under it. "23,279 known words" shows only on Today and Words.
+- Navigation bar as in Material 3: a pill behind the chosen tab's icon.
+- Buttons are Material 3 buttons: 40 dp pills (filled for the one main action, tonal for the others), round icon buttons with no fill, and a ripple on every tap.
+- The rows of actions (Add a book, From the PC, Grammar …) are small outlined chips. Filter chips (Saved / Known, Reading / Finished) get a tick when chosen.
+- Library's Watch / Read switch is a Material 3 segmented button.
+- Today's three "Look up / Read a picture / Quiz me" cards became one row of chips. Saved words are a list with lines between items, not a stack of cards.
+- Outlined text fields, 28 dp dialog and sheet corners, Material 3 switches. Settings say "The PC" and "Same as the PC".
+
 ## New in 2.0 (13 Dec 2026): three tabs, swipe the queue, headphone mode
 
 - **Three tabs**: Today, Library and Words. Library holds Watch and Read, with a switch at its top (it opens on the one you had last). Settings stay behind the gear.

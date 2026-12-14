@@ -65,6 +65,7 @@ public final class Updater {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("build (\\d+)").matcher(f.notes);
         if (!m.find()) throw new IOException("The release has no build number");
         f.build = Integer.parseInt(m.group(1));
+        if (f.build < 100) f.build += 100;          // a release written as the plain run number ("build 49") means app build 149 (14 Dec 2026)
         for (Object a : Json.arr(rel.get("assets"))) {
             Map<String, Object> as = Json.obj(a);
             if (Json.str(as.get("name"), "").endsWith(".apk")) f.url = Json.str(as.get("browser_download_url"), null);

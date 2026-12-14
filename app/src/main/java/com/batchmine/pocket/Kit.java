@@ -24,6 +24,21 @@ final class Kit {
 
     static int soft() { return Ui.mix(Ui.BG, Ui.TEXT, 0.08f); }            // the fill of quiet buttons and unselected chips
 
+    /** Material 3 assist chip (14 Dec 2026): 32 dp high, 8 dp corners, a thin outline; PRIMARY is filled tonal (the page's main action).
+     *  The rows of actions at the top of Library and Words are made of these. */
+    static TextView assist(Context c, String s, String label, boolean primary, View.OnClickListener l) {
+        TextView t = Ui.text(c, s, 14, primary ? Ui.onTonal() : Ui.TEXT);
+        t.setTypeface(Ui.medium());
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setMinHeight(dp(c, 32)); t.setMinimumHeight(dp(c, 32));
+        t.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+        t.setBackground(Ui.press(primary ? Ui.tonal() : 0x00000000, primary ? 0 : Ui.outlineVar(), dp(c, 8)));
+        t.setContentDescription(label);
+        t.setOnClickListener(l);
+        return t;
+    }
+
     // ---------------------------------------------------------------- page structure
     /** A page's own heading: a big bold title (an optional small line above it, like "Good evening") and icon buttons at the right. */
     static LinearLayout header(Context c, CharSequence kicker, CharSequence title, View... actions) {
@@ -46,25 +61,27 @@ final class Kit {
 
     /** A 44 dp square button with one icon (accent fill when it is the page's main action). */
     static View iconButton(Context c, int res, String label, boolean primary, View.OnClickListener l) {
-        android.widget.ImageView v = Ui.icon(c, res, 20, primary ? Ui.ON_ACC : Ui.DIM);
-        int p = dp(c, 12);
+        android.widget.ImageView v = Ui.icon(c, res, 24, primary ? Ui.ON_ACC : Ui.mix(Ui.TEXT, Ui.DIM, 0.4f));
+        int p = dp(c, 8);
         v.setPadding(p, p, p, p);
-        v.setBackground(Ui.press(primary ? Ui.ACCENT : soft(), 0, dp(c, 12)));
+        v.setBackground(Ui.press(primary ? Ui.ACCENT : 0x00000000, 0, dp(c, 99)));     // Material 3 icon button: round, no fill
         v.setContentDescription(label);
         v.setOnClickListener(l);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
         return v;
     }
 
     /** A 44 dp button with a short text ("+", "Aa") where there is no drawing for it. */
     static TextView textButton(Context c, String s, String label, boolean primary, View.OnClickListener l) {
-        TextView t = Ui.text(c, s, s.length() <= 2 ? 20 : 14, primary ? Ui.ON_ACC : Ui.TEXT);
-        t.setTypeface(Ui.bold());
+        boolean sym = s.length() <= 2;                     // "+", "▶", "✕": a round Material 3 icon button; words: a 40 dp pill button
+        TextView t = Ui.text(c, s, sym ? 18 : 14, primary ? Ui.ON_ACC : sym ? Ui.mix(Ui.TEXT, Ui.DIM, 0.3f) : Ui.onTonal());
+        t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
-        t.setMinWidth(dp(c, 44));
-        t.setMinHeight(dp(c, 44));
-        t.setPadding(dp(c, s.length() <= 2 ? 0 : 14), 0, dp(c, s.length() <= 2 ? 0 : 14), 0);
-        t.setBackground(Ui.press(primary ? Ui.ACCENT : soft(), 0, dp(c, 12)));
+        t.setSingleLine(true);
+        t.setMinWidth(dp(c, 40));
+        t.setMinHeight(dp(c, 40));
+        t.setPadding(dp(c, sym ? 0 : 20), 0, dp(c, sym ? 0 : 20), 0);
+        t.setBackground(Ui.press(primary ? Ui.ACCENT : sym ? 0x00000000 : Ui.tonal(), 0, dp(c, 99)));
         t.setContentDescription(label);
         t.setOnClickListener(l);
         return t;
@@ -73,8 +90,8 @@ final class Kit {
     /** A heading over a block, with an optional link at the right ("All 12"). */
     static LinearLayout sectionHead(Context c, CharSequence title, CharSequence action, View.OnClickListener l) {
         LinearLayout r = Ui.row(c);
-        TextView t = Ui.text(c, title, 17, Ui.TEXT);
-        t.setTypeface(Ui.bold());
+        TextView t = Ui.text(c, title, 16, Ui.TEXT);          // Material 3 title medium
+        t.setTypeface(Ui.medium());
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && l != null) {
             TextView a = Ui.text(c, action, 14, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
@@ -104,12 +121,14 @@ final class Kit {
 
     /** One choice of a row of chips: the chosen one is filled with the text colour (as on the canvas), the others soft. */
     static TextView chip(Context c, CharSequence s, boolean on, View.OnClickListener l) {
-        TextView t = Ui.text(c, s, 14, on ? Ui.BG : Ui.TEXT);
-        if (on) t.setTypeface(Ui.medium());
+        // Material 3 filter chip: 32 dp, 8 dp corners; selected = tonal fill with a tick, otherwise a thin outline
+        TextView t = Ui.text(c, on ? "✓  " + s : s, 14, on ? Ui.onTonal() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
+        t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(c, 40));
-        t.setPadding(dp(c, 16), 0, dp(c, 16), 0);
-        t.setBackground(Ui.press(on ? Ui.TEXT : soft(), 0, dp(c, 99)));
+        t.setSingleLine(true);
+        t.setMinHeight(dp(c, 32)); t.setMinimumHeight(dp(c, 32));
+        t.setPadding(dp(c, on ? 12 : 16), 0, dp(c, 16), 0);
+        t.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 8)));
         t.setSelected(on);
         t.setOnClickListener(l);
         return t;
@@ -131,8 +150,8 @@ final class Kit {
         boolean hot = "new".equals(kind);
         TextView t = Ui.text(c, s, 12, hot ? Ui.mix(0xFFF5C211, Ui.TEXT, Ui.LIGHT ? 0.55f : 0.1f) : Ui.TEXT);
         if (hot) t.setTypeface(Ui.bold());
-        t.setBackground(Ui.round(hot ? Ui.mix(Ui.CARD, 0xFFF5C211, 0.22f) : Ui.mix(Ui.CARD, Ui.TEXT, 0.08f), dp(c, 10)));
-        t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
+        t.setBackground(Ui.round(hot ? Ui.mix(Ui.CARD, 0xFFF5C211, 0.22f) : Ui.mix(Ui.CARD, Ui.TEXT, 0.07f), dp(c, 6)));
+        t.setPadding(dp(c, 8), dp(c, 2), dp(c, 8), dp(c, 3));
         return t;
     }
 
@@ -228,11 +247,12 @@ final class Kit {
         LinearLayout txt = Ui.col(c);
         txt.setPadding(dp(c, 14), 0, 0, 0);
         TextView lb = Ui.text(c, label, 12, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
-        lb.setTypeface(Ui.bold());
+        lb.setTypeface(Ui.medium());
+        lb.setLetterSpacing(0.04f);
         txt.addView(lb);
-        TextView t = Ui.text(c, title, 17, Ui.TEXT);
-        t.setTypeface(Ui.bold());
-        t.setMaxLines(3);
+        TextView t = Ui.text(c, title, 16, Ui.TEXT);             // Material 3 title medium; two lines at most
+        t.setTypeface(Ui.medium());
+        t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(0, dp(c, 4), 0, 0);
         txt.addView(t);
@@ -252,7 +272,7 @@ final class Kit {
         t.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
         t.setBackground(l != null ? Ui.press(Ui.CARD, 0, dp(c, 14)) : Ui.round(Ui.CARD, dp(c, 14)));
         TextView n = Ui.text(c, number, 22, hot ? Ui.ACCENT : Ui.TEXT);
-        n.setTypeface(Ui.bold());
+        n.setTypeface(Ui.medium());
         t.addView(n);
         TextView s = Ui.text(c, label, 12, Ui.DIM);
         s.setPadding(0, dp(c, 2), 0, 0);
@@ -277,8 +297,9 @@ final class Kit {
     /** A card with a title, a line under it and one button at the right ("3 cards in the tray · Review"). */
     static LinearLayout actionCard(Context c, String title, String sub, String button, View.OnClickListener l) {
         LinearLayout card = Ui.row(c);
-        card.setBackground(Ui.round(Ui.CARD, dp(c, 14)));
-        card.setPadding(dp(c, 14), dp(c, 12), dp(c, 12), dp(c, 12));
+        card.setBackground(Ui.round(Ui.CARD, dp(c, 16)));
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(c, 16), dp(c, 14), dp(c, 14), dp(c, 14));
         LinearLayout txt = Ui.col(c);
         TextView t = Ui.text(c, title, 15, Ui.TEXT);
         t.setTypeface(Ui.medium());
@@ -286,12 +307,12 @@ final class Kit {
         if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, Ui.DIM); s.setPadding(0, dp(c, 2), 0, 0); txt.addView(s); }
         card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (button != null) {
-            android.widget.Button b = Ui.primary(c, button, l);
-            b.setMinHeight(dp(c, 44)); b.setMinimumHeight(dp(c, 44));
-            b.setBackground(Ui.press(Ui.ACCENT, 0, dp(c, 12)));
+            android.widget.Button b = Ui.button(c, button, l);              // Material 3 filled tonal button (the accent stays for the one main action)
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             p.leftMargin = dp(c, 12);
             card.addView(b, p);
+            card.setBackground(Ui.press(Ui.CARD, 0, dp(c, 16)));
+            card.setOnClickListener(l);
         } else if (l != null) {
             card.setBackground(Ui.press(Ui.CARD, 0, dp(c, 14)));
             card.setOnClickListener(l);

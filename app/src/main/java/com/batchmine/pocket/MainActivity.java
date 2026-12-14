@@ -58,36 +58,58 @@ public final class MainActivity extends Activity {
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
         int p = Ui.dp(this, 12);
+        // Material 3 top app bar (14 Dec 2026): a slim row of actions (language, sync, settings), the page's large title under it
         LinearLayout top = Ui.row(this);
-        top.setPadding(p, p, p, 4);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 4), 0);
         Extras.register();
-        LinearLayout heads = Ui.col(this);                                        // the page's name, as the redesign's page headings
-        kicker = Ui.text(this, "", 13, Ui.DIM);
-        heads.addView(kicker);
-        pageTitle = Ui.text(this, "Home", 24, Ui.TEXT);
-        pageTitle.setTypeface(Ui.bold());
-        heads.addView(pageTitle);
-        top.addView(heads, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        langBtn = Kit.textButton(this, app.lang().toUpperCase(Locale.ROOT), "Language", false, v -> pickLang());
-        top.addView(Kit.textButton(this, "‹", "Previous language", false, v -> stepLang(-1)));       // arrows on every page: the language is changed without a menu
-        top.addView(langBtn);
-        top.addView(Kit.textButton(this, "›", "Next language", false, v -> stepLang(1)));
-        syncBtn = Kit.textButton(this, "Sync", "Sync with the PC (it also syncs by itself)", false, v -> sync());     // a chip: when it last synced; a tap syncs now
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.leftMargin = Ui.dp(this, 8);
+        kicker = Ui.text(this, "", 14, Ui.DIM);
+        kicker.setSingleLine(true);
+        kicker.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(kicker, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout langPill = Ui.row(this);                                     // ‹ DE ›: one outlined pill, the arrows step the language, the name opens the list
+        langPill.setGravity(Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable lpb = Ui.round(0x00000000, Ui.dp(this, 99));
+        lpb.setStroke(Math.max(1, Ui.dp(this, 1)), Ui.outlineVar());
+        langPill.setBackground(lpb);
+        TextView prevL = Ui.text(this, "‹", 18, Ui.DIM), nextL = Ui.text(this, "›", 18, Ui.DIM);
+        for (TextView a : new TextView[]{prevL, nextL}) { a.setGravity(Gravity.CENTER); a.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 99))); }
+        prevL.setContentDescription("Previous language"); prevL.setOnClickListener(v -> stepLang(-1));
+        nextL.setContentDescription("Next language"); nextL.setOnClickListener(v -> stepLang(1));
+        langBtn = Ui.text(this, app.lang().toUpperCase(Locale.ROOT), 14, Ui.TEXT);
+        langBtn.setTypeface(Ui.medium());
+        langBtn.setGravity(Gravity.CENTER);
+        langBtn.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        langBtn.setContentDescription("Language");
+        langBtn.setOnClickListener(v -> pickLang());
+        langPill.addView(prevL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
+        langPill.addView(langBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 36)));
+        langPill.addView(nextL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
+        top.addView(langPill);
+        syncBtn = Ui.text(this, "Sync", 13, Ui.DIM);                            // the sync state as quiet text; a tap syncs now
+        syncBtn.setGravity(Gravity.CENTER);
+        syncBtn.setSingleLine(true);
+        syncBtn.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        syncBtn.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 99)));
+        syncBtn.setContentDescription("Sync with the PC (it also syncs by itself)");
+        syncBtn.setOnClickListener(v -> sync());
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
+        slp.leftMargin = Ui.dp(this, 4);
         top.addView(syncBtn, slp);
-        // Settings is not a tab: a gear in the corner, like the gear in the PC's side-menu foot
-        gear = Ui.icon(this, R.drawable.ic_nav_gear, 24, Ui.DIM);
+        gear = Ui.icon(this, R.drawable.ic_nav_gear, 24, Ui.DIM);               // Settings is not a tab: a round icon button in the corner
         gear.setContentDescription("Settings");
-        int gp = Ui.dp(this, 10);
+        int gp = Ui.dp(this, 8);
         gear.setPadding(gp, gp, gp, gp);
         gear.setOnClickListener(v -> openSettings());
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
-        glp.leftMargin = Ui.dp(this, 8);
-        top.addView(gear, glp);
+        top.addView(gear, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         root.addView(top);
-        status = Ui.hint(this, "");
-        status.setPadding(p, 0, p, 4);
+        pageTitle = Ui.text(this, "Today", 30, Ui.TEXT);                        // Material 3 large title
+        pageTitle.setTypeface(Ui.medium());
+        pageTitle.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 2));
+        root.addView(pageTitle);
+
+        status = Ui.text(this, "", 13, Ui.DIM);
+        status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 10));
         root.addView(status);
         body = new FrameLayout(this);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -101,16 +123,16 @@ public final class MainActivity extends Activity {
             String[] t = names[k];
             LinearLayout v = Ui.col(this);
             v.setGravity(Gravity.CENTER);
-            v.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            v.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 14));
             v.setTag(t[0]);
             v.setContentDescription(t[1]);
-            android.widget.ImageView ic = Ui.icon(this, icons[k], 22, Ui.DIM);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 28));
-            ic.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+            android.widget.ImageView ic = Ui.icon(this, icons[k], 24, Ui.DIM);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 32));     // Material 3 navigation bar: a 64 × 32 pill
+            ic.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
             v.addView(ic, ilp);
             TextView lb = Ui.text(this, t[1], 12, Ui.DIM);
             lb.setGravity(Gravity.CENTER);
-            lb.setPadding(0, Ui.dp(this, 2), 0, 0);
+            lb.setPadding(0, Ui.dp(this, 4), 0, 0);
             v.addView(lb);
             v.setOnClickListener(x -> {
                 String to = "library".equals(t[0]) ? libTab() : t[0];
@@ -463,20 +485,27 @@ public final class MainActivity extends Activity {
         LinearLayout box = Ui.col(this);
         LinearLayout seg = Ui.row(this);
         int p = Ui.dp(this, 16);
-        seg.setPadding(p, Ui.dp(this, 4), p, Ui.dp(this, 8));
-        LinearLayout pill = Ui.row(this);
-        pill.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 99)));
-        pill.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        seg.setPadding(p, 0, p, Ui.dp(this, 12));
+        LinearLayout pill = Ui.row(this);                                        // Material 3 segmented button: outlined, the chosen half tonal with a tick
+        android.graphics.drawable.GradientDrawable pb = Ui.round(0x00000000, Ui.dp(this, 99));
+        pb.setStroke(Math.max(1, Ui.dp(this, 1)), Ui.outline());
+        pill.setBackground(pb);
+        pill.setClipToOutline(true);
         String[][] parts = {{"videos", "Watch"}, {"books", "Read"}};
-        for (String[] pt : parts) {
+        for (int k = 0; k < parts.length; k++) {
+            String[] pt = parts[k];
             boolean on = pt[0].equals(tab);
-            TextView t = Ui.text(this, pt[1], 14, on ? Ui.ON_ACC : Ui.TEXT);
-            t.setTypeface(on ? Ui.bold() : Ui.medium());
+            TextView t = Ui.text(this, (on ? "✓  " : "") + pt[1], 14, on ? Ui.onTonal() : Ui.TEXT);
+            t.setTypeface(Ui.medium());
             t.setGravity(Gravity.CENTER);
-            t.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-            t.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 99)) : null);
+            float r = Ui.dp(this, 99);
+            android.graphics.drawable.GradientDrawable sb = new android.graphics.drawable.GradientDrawable();
+            sb.setColor(on ? Ui.tonal() : 0x00000000);
+            sb.setCornerRadii(k == 0 ? new float[]{r, r, 0, 0, 0, 0, r, r} : new float[]{0, 0, r, r, r, r, 0, 0});
+            t.setBackground(sb);
             t.setOnClickListener(v -> { if (!pt[0].equals(tab)) { tab = pt[0]; show(); } });
-            pill.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (k > 0) { View line = new View(this); line.setBackgroundColor(Ui.outline()); pill.addView(line, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(this, 1)), ViewGroup.LayoutParams.MATCH_PARENT)); }
+            pill.addView(t, new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f));
         }
         seg.addView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(seg);
@@ -491,7 +520,7 @@ public final class MainActivity extends Activity {
         String s;
         if (app.pc() == null) s = "Link PC";
         else if (syncing) s = "Syncing…";
-        else if (!syncErr.isEmpty()) s = "PC offline";
+        else if (!syncErr.isEmpty()) s = "Offline";
         else if (at == 0) s = "Sync";
         else {
             long min = (System.currentTimeMillis() - at) / 60000;
@@ -516,23 +545,26 @@ public final class MainActivity extends Activity {
             LinearLayout c = (LinearLayout) t;
             android.widget.ImageView ic = (android.widget.ImageView) c.getChildAt(0);
             TextView lb = (TextView) c.getChildAt(1);
-            ic.setColorFilter(on ? Ui.ACCENT : Ui.DIM);
-            ic.setBackground(on ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.18f), Ui.dp(this, 14)) : null);
-            lb.setTextColor(on ? Ui.ACCENT : Ui.DIM);
-            lb.setTypeface(on ? Ui.bold() : Ui.regular());
+            ic.setColorFilter(on ? Ui.onTonal() : Ui.DIM);
+            ic.setBackground(on ? Ui.round(Ui.tonal(), Ui.dp(this, 16)) : null);
+            lb.setTextColor(on ? Ui.TEXT : Ui.DIM);
+            lb.setTypeface(on ? Ui.bold() : Ui.medium());
         }
         boolean set = "settings".equals(tab);
-        gear.setColorFilter(set ? Ui.ACCENT : Ui.DIM);
-        gear.setBackground(set ? Ui.round(Ui.mix(Ui.BG, Ui.ACCENT, 0.18f), Ui.dp(this, 22)) : null);
+        gear.setColorFilter(set ? Ui.onTonal() : Ui.DIM);
+        gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
         langBtn.setText(Kit.langName(app.lang()));
         String[] pt = {"home", "Today", "videos", "Library", "books", "Library", "words", "Words", "settings", "Settings"};
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
         kicker.setText("home".equals(tab) ? Kit.greeting() : "");
-        kicker.setVisibility("home".equals(tab) ? View.VISIBLE : View.GONE);
+        kicker.setVisibility(View.VISIBLE);
         WordStore ws = app.store();
         int n = ws.unsentCount();
-        status.setText(ws.knownCount() + " known words" + (ws.pulledAt() == 0 ? " · not synced with the PC yet" : "") + (n > 0 ? " · " + n + " change(s) to send" : ""));
+        status.setText(String.format(Locale.getDefault(), "%,d", ws.knownCount()) + " known words" + (ws.pulledAt() == 0 ? " · not synced with the PC yet" : "") + (n > 0 ? " · " + n + (n == 1 ? " change to send" : " changes to send") : ""));
+        status.setVisibility("home".equals(tab) || "words".equals(tab) ? View.VISIBLE : View.GONE);
+        if (!"home".equals(tab) && !"words".equals(tab)) pageTitle.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 12));
+        else pageTitle.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 2));
         String page = tab + "|" + openShow + "|" + openBookId + "|" + openList;
         android.widget.ScrollView was = firstScroll(body);
         int keepY = was != null && page.equals(shownPage) ? was.getScrollY() : -1;   // the same page drawn again (a sync, a change): stay where you were
@@ -804,7 +836,7 @@ public final class MainActivity extends Activity {
                 float frac = sp.getFloat("rf_" + bk.id, 0);
                 int[] pos = Reader.position(bk.id);
                 String sub = "Chapter " + (pos[0] + 1) + " of " + bk.chapters + " · " + Math.round(frac * 100) + "%";
-                if (i == 0) Kit.add(l, Kit.heroSide(this, bookCover(bk.id, bk.title, 92, 132), "Continue reading", bk.title, sub, Ui.ago((Long) r[0]), frac, v -> openBook(bk)));
+                if (i == 0) Kit.add(l, Kit.heroSide(this, bookCover(bk.id, bk.title, 72, 104), "Continue reading", bk.title, sub, Ui.ago((Long) r[0]), frac, v -> openBook(bk)));
                 else Kit.add(l, Kit.pictureRow(this, bookCover(bk.id, bk.title, 40, 56), bk.title, sub, null, v -> openBook(bk), null), 8);
             }
         }
@@ -826,11 +858,13 @@ public final class MainActivity extends Activity {
                 app.pc() == null ? "Made when you send them" : "Look them over, then make them all at once", "Review", v -> Tray.show(this, this::show)));
         if (app.pc() == null)
             Kit.add(l, Kit.actionCard(this, "Link the PC", "Exchange words, cards and where you stopped with Glossa on the PC.", "Link", v -> toSettings()));
-        Kit.add(l, Kit.actionCard(this, "Look up a sentence", "Type or paste a sentence and tap a word.", null, v -> Lookup.open(this, null)));
-        if (app.pc() != null)
-            Kit.add(l, Kit.actionCard(this, "Read a picture 📷", "A sign, menu, page or screenshot: the PC reads the text, you tap the words.", null, v -> scanPicture()));
-        if (app.pc() != null)
-            Kit.add(l, Kit.actionCard(this, "Quiz me ✨", "A short quiz on words you mined lately, written by the AI on the PC.", null, v -> Ai.quiz(this, app.lang(), null)));
+        {   // quick actions as one row of Material 3 assist chips (they were three big cards)
+            Flow quick = new Flow(this, 8);
+            quick.addView(Kit.assist(this, "Look up a sentence", "Type or paste a sentence and tap a word", false, v -> Lookup.open(this, null)));
+            if (app.pc() != null) quick.addView(Kit.assist(this, "Read a picture", "A sign, menu, page or screenshot: the PC reads the text, you tap the words", false, v -> scanPicture()));
+            if (app.pc() != null) quick.addView(Kit.assist(this, "Quiz me", "A short quiz on words you mined lately, written by the AI on the PC", false, v -> Ai.quiz(this, app.lang(), null)));
+            Kit.add(l, quick);
+        }
 
         // 4. the blocks registered in Extras: today's rings, this week, review, words that keep coming up (and later ones)
         Extras.addHomeCards(this, l, 0, 1000);
@@ -1242,14 +1276,14 @@ public final class MainActivity extends Activity {
         if (openBookId != null) for (BookInfo bk : bookList(app.lang())) if (bk.id.equals(openBookId)) return bookPage(bk);
         openBookId = null;
         LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 12));
+        l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
         Flow acts = new Flow(this, 8);
-        acts.addView(Kit.textButton(this, "+ Add a book", "Add a book", true, v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)));
-        acts.addView(Kit.textButton(this, "From the PC", "From the PC", false, v -> pcBooks()));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "Articles", "New articles from your RSS feeds on the PC", false, v -> PcLists.articles(this)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "Highlights", "Highlights of all your books (phone and PC)", false, v -> PcLists.highlights(this)));
-        acts.addView(Kit.textButton(this, "Folder", "Add a folder of books", false, v -> foldersMenu("book")));
-        acts.addView(Kit.textButton(this, "Photo of a page", "Photo of a page, the PC reads it", false, v -> {
+        acts.addView(Kit.assist(this, "+ Add a book", "Add a book", true, v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)));
+        acts.addView(Kit.assist(this, "From the PC", "From the PC", false, v -> pcBooks()));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "Articles", "New articles from your RSS feeds on the PC", false, v -> PcLists.articles(this)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "Highlights", "Highlights of all your books (phone and PC)", false, v -> PcLists.highlights(this)));
+        acts.addView(Kit.assist(this, "Folder", "Add a folder of books", false, v -> foldersMenu("book")));
+        acts.addView(Kit.assist(this, "Photo of a page", "Photo of a page, the PC reads it", false, v -> {
             if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings)"); return; }
             Intent i = new Intent(Intent.ACTION_GET_CONTENT);
             i.setType("image/*");
@@ -1269,7 +1303,7 @@ public final class MainActivity extends Activity {
                 final BookInfo bk = last;
                 float frac = app.prefs().getFloat("rf_" + bk.id, 0);
                 int[] pos = Reader.position(bk.id);
-                View pic = bookCover(bk.id, bk.title, 92, 132);
+                View pic = bookCover(bk.id, bk.title, 72, 104);
                 pic.setOnClickListener(v -> openBook(bk));
                 Kit.add(l, Kit.heroSide(this, pic, "Continue reading", bk.title,
                         "Chapter " + (pos[0] + 1) + " of " + bk.chapters + " · " + Math.round(frac * 100) + "%",
@@ -1603,18 +1637,18 @@ public final class MainActivity extends Activity {
         if (openList != null) { View v = playlistPage(openList); if (v != null) return v; openList = null; }
         if (openShow != null) { View v = showPage(openShow); if (v != null) return v; openShow = null; }
         LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 12));
+        l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
         Flow acts = new Flow(this, 8);
-        acts.addView(Kit.textButton(this, "+ Add a video", "Add a video", true, v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
-        acts.addView(Kit.textButton(this, "From the PC", "From the PC", false, v -> pcVideos()));
-        acts.addView(Kit.textButton(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
-        acts.addView(Kit.textButton(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "Remote", "Remote for the PC: what plays on the PC", false, v -> Remote.open(this)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "MyAnimeList", "Watching and Plan to watch on MyAnimeList, with how much you understand", false, v -> PcLists.mal(this)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "Saved clips", "The clips you saved on the PC and on the phone", false, v -> PcLists.clips(this)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "To watch", "Your To watch list and Up next from the PC", false, v -> PcLists.toWatch(this)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "🎧 Podcasts", "The PC's podcasts, streamed from it", false, v -> PcMedia.podcasts(this)));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
+        acts.addView(Kit.assist(this, "+ Add a video", "Add a video", true, v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
+        acts.addView(Kit.assist(this, "From the PC", "From the PC", false, v -> pcVideos()));
+        acts.addView(Kit.assist(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
+        acts.addView(Kit.assist(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "Remote", "Remote for the PC: what plays on the PC", false, v -> Remote.open(this)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "MyAnimeList", "Watching and Plan to watch on MyAnimeList, with how much you understand", false, v -> PcLists.mal(this)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "Saved clips", "The clips you saved on the PC and on the phone", false, v -> PcLists.clips(this)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "To watch", "Your To watch list and Up next from the PC", false, v -> PcLists.toWatch(this)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "🎧 Podcasts", "The PC's podcasts, streamed from it", false, v -> PcMedia.podcasts(this)));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Ui.add(l, acts, 8);
         File[] fs = myVideos();
         if (fs == null || fs.length == 0) {
@@ -2294,13 +2328,13 @@ public final class MainActivity extends Activity {
         List<Map<String, Object>> saved = ws.saved();
         int tray = Tray.count();
         Flow acts = new Flow(this, 8);
-        acts.addView(Kit.textButton(this, "Look up a sentence", "Look up a sentence", false, v -> Lookup.open(this, null)));
-        acts.addView(Kit.textButton(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
-        if (!pend.isEmpty()) acts.addView(Kit.textButton(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
-        acts.addView(Kit.textButton(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
-        acts.addView(Kit.textButton(this, "Statistics", "This week, Next words and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
-        acts.addView(Kit.textButton(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
-        if (app.pc() != null) acts.addView(Kit.textButton(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
+        acts.addView(Kit.assist(this, "Look up a sentence", "Look up a sentence", false, v -> Lookup.open(this, null)));
+        acts.addView(Kit.assist(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
+        if (!pend.isEmpty()) acts.addView(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
+        acts.addView(Kit.assist(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
+        acts.addView(Kit.assist(this, "Statistics", "This week, Next words and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
+        acts.addView(Kit.assist(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
+        if (app.pc() != null) acts.addView(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Kit.add(l, acts, 12);
         // the tabs: a tab with nothing in it is left out (Saved and Known always stay)
         String[] tabs = {"Saved " + saved.size(), tray > 0 || wordTab == 1 ? "Tray " + tray : null,
@@ -2350,11 +2384,13 @@ public final class MainActivity extends Activity {
         LinearLayout row = Kit.card(this, l);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 12)));            // Material 3 list item: no card, a ripple; a line between items
+        row.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 0), Ui.dp(this, 10));
         LinearLayout text = Ui.col(this);
         LinearLayout top = Ui.row(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView wt = Ui.text(this, w, 16, Ui.TEXT);
-        wt.setTypeface(Ui.bold());
+        wt.setTypeface(Ui.medium());
         top.addView(wt);
         for (Extras.Fact f : Extras.facts(app.lang(), w)) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2450,11 +2486,12 @@ public final class MainActivity extends Activity {
                 ends.addView(pl);
                 LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 cl.leftMargin = Ui.dp(this, 6);
-                ends.addView(Kit.textButton(this, "Card", "Make a card", true, open), cl);
+                ends.addView(Kit.textButton(this, "Card", "Make a card", false, open), cl);
             }
             LinearLayout it = wordRow(w, sn, sn.isEmpty() ? null : ends, open);
             it.setTag("saved");
-            Kit.add(l, it, 8);
+            if (shown > 0) { View line = new View(this); line.setBackgroundColor(Ui.outlineVar()); line.setTag("saved"); l.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
+            Kit.add(l, it, 0);
             if (++shown >= 150) break;
         }
         if (shown == 0 && !saved.isEmpty()) { TextView t = Ui.hint(this, "Nothing matches “" + wordFilter + "”."); t.setTag("saved"); l.addView(t); }
@@ -2463,7 +2500,7 @@ public final class MainActivity extends Activity {
     // ================================================================ settings
     private View settings() {
         LinearLayout l = Ui.col(this);
-        int pad = Ui.dp(this, 12);
+        int pad = Ui.dp(this, 16);
         l.setPadding(pad, 0, pad, pad * 2);
         // ---- the PC
         l.addView(Ui.section(this, "The PC"));
@@ -2664,6 +2701,11 @@ public final class MainActivity extends Activity {
         return settingsPage(l);
     }
 
+    /** "THE PC" → "The PC" (a settings group's name as a title). */
+    private static String niceSec(String name) {
+        return (name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT)).replaceAll("\\bpc\\b", "PC").replaceAll("\\bai\\b", "AI");
+    }
+
     private String settingsSec = "";                       // the settings group that is open ("" = the list of groups)
 
     /** The long list of settings, regrouped: a list of groups with what each holds, tap one to open it (the groups' own rows are unchanged). */
@@ -2684,7 +2726,7 @@ public final class MainActivity extends Activity {
             Flow top = new Flow(this, 8);
             top.addView(Kit.textButton(this, "‹ Settings", "Back to the list of settings", false, v -> { settingsSec = ""; show(); }));
             Kit.add(l, top, 8);
-            TextView t = Ui.text(this, settingsSec.charAt(0) + settingsSec.substring(1).toLowerCase(Locale.ROOT), 22, Ui.TEXT);
+            TextView t = Ui.text(this, niceSec(settingsSec), 22, Ui.TEXT);
             t.setTypeface(Ui.bold());
             Kit.add(l, t, 8);
             for (View v : secs.get(settingsSec)) l.addView(v);
@@ -2703,7 +2745,7 @@ public final class MainActivity extends Activity {
         LinearLayout g = Ui.group(this);
         for (String name : secs.keySet()) {
             final String key = name;
-            String nice = name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT);
+            String nice = niceSec(name);
             Ui.pickRow(g, nice, hints.getOrDefault(name, ""), v -> { settingsSec = key; show(); });
         }
         Ui.add(l, g, 0);
