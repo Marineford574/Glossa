@@ -68,6 +68,13 @@ final class Thumbs {
 
     /** A tile for a video: a picture area (16:9) with its fallback colour, a ▶ and, when started, a thin bar of how far you are. */
     static android.widget.FrameLayout tile(android.content.Context c, File video, String fallback, float progress) {
+        android.widget.FrameLayout fl = frame(c, fallback, progress);
+        into((ImageView) fl.getChildAt(1), video);
+        return fl;
+    }
+
+    /** The tile without its picture: the ImageView to fill is its second child. */
+    static android.widget.FrameLayout frame(android.content.Context c, String fallback, float progress) {
         android.widget.FrameLayout fl = new android.widget.FrameLayout(c);
         int h = Math.abs(fallback.hashCode());
         fl.setBackground(Ui.round(Ui.mix(Ui.ACCENT, (h & 1) == 0 ? Ui.BG : Ui.TEXT, 0.15f + (h % 5) * 0.08f), Ui.dp(c, Ui.RS)));
@@ -97,7 +104,6 @@ final class Thumbs {
                 if (lp.width != w) { lp.width = Math.max(1, w); bar.setLayoutParams(lp); }
             });
         }
-        into(iv, video);
         return fl;
     }
 }

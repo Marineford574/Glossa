@@ -121,10 +121,18 @@ public final class PcLink {
 
     /** Pull and push one language: the PC's lists come down, the phone's changes and waiting cards go up. */
     public String sync(WordStore ws, Positions pos) throws IOException {
+        synchronized (PcLink.class) { return syncOne(ws, pos); }                 // one at a time: a card waiting is never sent by two syncs at once
+    }
+
+    /** What the PC said about the cards of the last sync: [{id, status, message?}]. */
+    public volatile java.util.List<Object> lastCards = new java.util.ArrayList<>();
+
+    private String syncOne(WordStore ws, Positions pos) throws IOException {
         Map<String, Object> out = ws.outgoing();
         if (pos != null) pos.collect(out);
         Map<String, Object> res = post("/api/pocket/push", out, 60000);
         ws.sent(out, res);
+        lastCards = Json.arr(res.get("cards"));
         Map<String, Object> pc = get("/api/pocket/pull?lang=" + enc(ws.lang), 60000);
         ws.pulled(pc);
         if (pos != null) pos.apply(pc);
