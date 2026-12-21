@@ -37,6 +37,7 @@ public final class App extends Application {
         Ui.ulOnly = prefs().getBoolean("ulonly", false);
         Ui.fonts(this);                                 // the PC's fonts (Inter), unless turned off
         Ui.load(this);                                  // the colours of the theme (the PC's, or one picked here)
+        Widget.watch(this);                             // the home screen widget follows what you do here
     }
 
     /** Writes what went wrong to crash.txt; the home screen shows it (with a Copy button) the next time it opens. */

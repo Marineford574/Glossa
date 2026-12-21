@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     private String syncErr = "";                              // the last quiet sync's trouble ("" = none)
     private android.widget.ImageView gear;
     private String before = "home";
-    private String openShow, openPc, openPod, openBookId, openList, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
+    private String openShow, openPc, openPod, openBookId, openList, openMore, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
             v.addView(lb);
             v.setOnClickListener(x -> {
                 String to = t[0];
-                if (to.equals(tab)) { openShow = null; openPc = null; openPod = null; openBookId = null; openList = null; }                 // the tab again: back to its list
+                if (to.equals(tab)) { openShow = null; openPc = null; openPod = null; openBookId = null; openList = null; openMore = null; }                 // the tab again: back to its list
                 if ("settings".equals(t[0])) settingsSec = "";
                 tab = to; show();
                 x.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -166,7 +166,7 @@ public final class MainActivity extends Activity {
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
             swX = e.getRawX(); swY = e.getRawY(); swT = e.getEventTime();
-            swOk = app.prefs().getBoolean("swipe_tabs", true) && openShow == null && openPc == null && openPod == null && openBookId == null && !"settings".equals(tab) && !inSideScroll(body, swX, swY);
+            swOk = app.prefs().getBoolean("swipe_tabs", true) && openShow == null && openPc == null && openPod == null && openBookId == null && openMore == null && !"settings".equals(tab) && !inSideScroll(body, swX, swY);
         } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && swOk) {
             float dx = e.getRawX() - swX, dy = e.getRawY() - swY;
             long dt = e.getEventTime() - swT;
@@ -199,6 +199,8 @@ public final class MainActivity extends Activity {
     /** Text sent here from another app (selected text → Glossa, or Share): its first word is looked up, the text is the sentence. */
     private void sharedText(Intent i) {
         if (i == null) return;
+        String open = i.getStringExtra("open");
+        if (open != null) { i.removeExtra("open"); body.post(() -> fromWidget(open)); return; }
         CharSequence t = null;
         if (Intent.ACTION_SEND.equals(i.getAction()) && i.getType() != null && i.getType().startsWith("image/")) {     // a shared screenshot / photo: the PC reads it
             Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -224,6 +226,19 @@ public final class MainActivity extends Activity {
         r.title = "shared text";
         String w = m.group();
         body.post(() -> WordSheet.show(this, app.lang(), w, r, this::show));
+    }
+
+    /** A tap on the home screen widget: "b:<book>", "v:<file>" (a video or a podcast episode) or "lookup". */
+    private void fromWidget(String open) {
+        if (open.equals("lookup")) { Lookup.open(this, null); return; }
+        String what = open.substring(open.indexOf(':') + 1);
+        if (open.startsWith("b:")) {
+            if (new File(app.dir("books"), what + ".json").isFile()) startActivity(new Intent(this, Reader.class).putExtra("id", what));
+            return;
+        }
+        for (PcPods.Show s : pods()) for (PcPods.Ep e : s.eps) if (e.here != null && e.here.getName().equals(what)) { PcPods.play(this, e, -1); return; }
+        File f = new File(app.videoDir(), what);
+        if (f.isFile()) openVideo(f);
     }
 
     /** The rotating Continue watching banner of Home (as the PC's, 8 Dec 2026): up to four videos you are in the middle of, one at a time,
@@ -320,23 +335,39 @@ public final class MainActivity extends Activity {
     void changed() { show(); }
 
     /** A web address shared to the app: the PC downloads the video with yt-dlp, then the phone fetches it (and its subtitles, when there are some). */
-    private void askDownload(String url) {
+    void askDownload(String url) {
         if (app.pc() == null) { Ui.toast(this, "Paste the PC link in Settings first: the PC downloads videos for the phone"); return; }
         Ui.dialog(this).setTitle("Get this video?")
                 .setMessage(url + "\n\nThe PC downloads it (yt-dlp, up to 720p) and the phone copies it into the app, with subtitles in " + app.lang().toUpperCase(Locale.ROOT) + " when the site has them.")
                 .setPositiveButton("Download", (d, w) -> downloadFromLink(url, app.lang()))
-                .setNeutralButton("To watch", (d, w) -> {                       // later: onto the PC's To watch list (8 Dec 2026)
-                    Map<String, Object> b = new java.util.LinkedHashMap<>();
-                    b.put("lang", app.lang()); b.put("op", "add"); b.put("link", url);
-                    app.bg(() -> {
-                        try { app.pc().post("/api/pocket/towatch", b, 30000); app.post(() -> Ui.toast(this, "Added to To watch on the PC")); }
-                        catch (java.io.IOException e) { app.post(() -> Ui.toast(this, explain(e))); }
-                    });
-                })
+                .setNeutralButton("To watch", (d, w) -> addToWatch(url))
                 .setNegativeButton("Cancel", null).show();
     }
 
-    private void downloadFromLink(String url, String lg) {
+    /** Later: onto the PC's To watch list (8 Dec 2026). */
+    void addToWatch(String url) {
+        Map<String, Object> b = new java.util.LinkedHashMap<>();
+        b.put("lang", app.lang()); b.put("op", "add"); b.put("link", url);
+        app.bg(() -> {
+            try { app.pc().post("/api/pocket/towatch", b, 30000); app.post(() -> Ui.toast(this, "Added to To watch on the PC")); }
+            catch (java.io.IOException e) { app.post(() -> Ui.toast(this, explain(e))); }
+        });
+    }
+
+    boolean inReaders() { return "readers".equals(openMore) && "books".equals(tab); }
+
+    /** Plays a video of the PC by its id; false when it is not in the PC's list. */
+    boolean playPcId(String id) {
+        for (PcVideos.Series s : pcSeries()) for (PcVideos.Item i : s.eps) if (i.id.equals(id)) { playPc(s, i); return true; }
+        return false;
+    }
+
+    /** Opens the page of the PC's series with this id (its picture's). */
+    void openSeriesOf(String sid) {
+        for (PcVideos.Series s : pcSeries()) for (PcVideos.Item i : s.eps) if (i.sid.equals(sid)) { openPc = s.key; show(); return; }
+    }
+
+    void downloadFromLink(String url, String lg) {
         PcLink pc = app.pc();
         Ui.toast(this, "Asking the PC…");
         app.bg(() -> {
@@ -454,7 +485,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if ("settings".equals(tab) && !settingsSec.isEmpty()) { settingsSec = ""; show(); return; }   // a group: back to the list of groups
         if ("settings".equals(tab)) { tab = before; show(); return; }
-        if (openShow != null || openPc != null || openPod != null || openBookId != null || openList != null) { openShow = null; openPc = null; openPod = null; openBookId = null; openList = null; show(); return; }
+        if (openShow != null || openPc != null || openPod != null || openBookId != null || openList != null || openMore != null) { openShow = null; openPc = null; openPod = null; openBookId = null; openList = null; openMore = null; show(); return; }
         if (!"home".equals(tab)) { tab = "home"; show(); return; }
         super.onBackPressed();
     }
@@ -525,8 +556,10 @@ public final class MainActivity extends Activity {
         String[] pt = {"home", "Home", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
+        if ("home".equals(tab) && "history".equals(openMore)) pageTitle.setText("History");
+        if (inReaders()) pageTitle.setText("Readers & classics");
         status.setText(pageLine());
-        String page = tab + "|" + watchTab + "|" + openPc + "|" + openPod + "|" + openShow + "|" + openBookId + "|" + openList;
+        String page = tab + "|" + watchTab + "|" + openPc + "|" + openPod + "|" + openShow + "|" + openBookId + "|" + openList + "|" + openMore;
         android.widget.ScrollView was = firstScroll(body);
         int keepY = was != null && page.equals(shownPage) ? was.getScrollY() : -1;   // the same page drawn again (a sync, a change): stay where you were
         shownPage = page;
@@ -573,7 +606,7 @@ public final class MainActivity extends Activity {
     }
 
     /** A row of small buttons that scrolls sideways (one line, however many there are). */
-    private View strip(List<View> items) {
+    View strip(List<View> items) {
         LinearLayout row = Ui.row(this);
         for (View v : items) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
@@ -796,6 +829,11 @@ public final class MainActivity extends Activity {
     private View home() {
         LinearLayout l = Ui.col(this);
         int pad = Ui.dp(this, 16);
+        if ("history".equals(openMore)) {
+            l.setPadding(pad, 0, pad, pad);
+            l.addView(backRow("Home", () -> { openMore = null; show(); }));
+            return PcMore.history(this, l);
+        }
         l.setPadding(pad, Ui.dp(this, 8), pad, pad);
         android.content.SharedPreferences sp = app.prefs();
 
@@ -879,6 +917,7 @@ public final class MainActivity extends Activity {
             quick.addView(Kit.assist(this, "Look up a sentence", "Type or paste a sentence and tap a word", false, v -> Lookup.open(this, null)));
             if (app.pc() != null) quick.addView(Kit.assist(this, "Read a picture", "A sign, menu, page or screenshot: the PC reads the text, you tap the words", false, v -> scanPicture()));
             if (app.pc() != null) quick.addView(Kit.assist(this, "Quiz me", "A short quiz on words you mined lately, written by the AI on the PC", false, v -> Ai.quiz(this, app.lang(), null)));
+            if (app.pc() != null) quick.addView(Kit.assist(this, "History", "What you watched, heard and read, here and on the PC", false, v -> { openMore = "history"; show(); }));
             Kit.add(l, quick);
         }
 
@@ -1129,7 +1168,7 @@ public final class MainActivity extends Activity {
     private File coverFile(String id) { return new File(app.dir("books"), id + ".jpg"); }
 
     /** A book's own cover picture (from the EPUB, or the PC's Reader); fetched in the background for PC books that have none yet. */
-    private View bookCover(String id, String title, int wDp, int hDp) {
+    View bookCover(String id, String title, int wDp, int hDp) {
         File cf = coverFile(id);
         if (cf.length() > 200) {
             android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
@@ -1234,6 +1273,10 @@ public final class MainActivity extends Activity {
         openBookId = null;
         LinearLayout l = Ui.col(this);
         l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
+        if (inReaders()) {
+            l.addView(backRow("Read", () -> { openMore = null; show(); }));
+            return PcMore.readers(this, l);
+        }
         Flow acts = new Flow(this, 8);
         acts.addView(Kit.assist(this, "+ Add a book", "Add a book", true, v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)));
         acts.addView(Kit.assist(this, "From the PC", "From the PC", false, v -> pcBooks()));
@@ -1296,6 +1339,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (app.pc() != null) {                                                 // the other things to read
+            Kit.add(l, Kit.actionCard(this, "Readers & classics", "Books for your level, and the great works, free to read", "Browse", v -> { openMore = "readers"; show(); }));
             Kit.add(l, Kit.tiles(this,
                     Kit.stat(this, "Articles", "new ones from your feeds", false, v -> PcLists.articles(this)),
                     Kit.stat(this, "Highlights", "from all your books", false, v -> PcLists.highlights(this))));
@@ -1656,6 +1700,7 @@ public final class MainActivity extends Activity {
         if (watchTab == 0) {
             watchContinue(l, pcs, fs);
             pcShelf(l, pcs, 6);
+            PcMore.coming(this, l, 3, () -> { watchTab = 2; show(); });
         } else pcShelf(l, pcs, 0);
         if (watchTab == 1 || (fs == null || fs.length == 0) && pcs.isEmpty()) {     // the ways to add a video of your own
             if (!pcs.isEmpty()) Ui.add(l, Kit.sectionHead(this, "On this phone", null, null), 8);
@@ -1738,7 +1783,7 @@ public final class MainActivity extends Activity {
         Stream.play(this, i.raw, i.done ? 0 : -1, null, null, rest);
     }
 
-    private android.widget.FrameLayout pcPicture(int hDp, String fallback, float progress, String... pics) {
+    android.widget.FrameLayout pcPicture(int hDp, String fallback, float progress, String... pics) {
         FrameLayout fl = Thumbs.frame(this, fallback, progress);
         PcPics.into((android.widget.ImageView) fl.getChildAt(1), pics);
         if (hDp > 0) fl.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, hDp)));
@@ -1851,7 +1896,7 @@ public final class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- podcasts (21 Dec 2026)
-    private List<PcPods.Show> pods() {
+    List<PcPods.Show> pods() {
         PcPods.refresh(app.lang(), false, () -> { if (isFinishing()) return; PcPods.upkeep(this, PcPods.shows(app.lang())); if ("videos".equals(tab) || "home".equals(tab)) show(); });
         return PcPods.shows(app.lang());
     }
@@ -2168,6 +2213,7 @@ public final class MainActivity extends Activity {
                 Ui.add(l, Kit.pictureRow(this, videoTile(nx, 104, 58), showName(eps), Player.epOf(nx).longLabel(), null, v -> openVideo(nx), null), 8);
             }
         }
+        PcMore.coming(this, l, 0, null);
         List<Lists.PL> pls = Lists.all();
         if (!pls.isEmpty()) Ui.add(l, Kit.sectionHead(this, "Playlists", null, null), 8);
         for (Lists.PL pl : pls) Ui.add(l, playlistCard(pl), 8);
@@ -2186,6 +2232,7 @@ public final class MainActivity extends Activity {
         Kit.add(l, Kit.actionCard(this, "Search lines", "In every video and book on the PC", "Open", v -> PcMedia.search(this, null)), 8);
         Kit.add(l, Kit.actionCard(this, "Saved clips", "From the PC and the phone", "Open", v -> PcLists.clips(this)), 8);
         Kit.add(l, Kit.actionCard(this, "Remote", "For mpv and the Player on the PC", "Open", v -> Remote.open(this)), 8);
+        PcMore.youtube(this, l);
         return Ui.scroll(this, l);
     }
 
