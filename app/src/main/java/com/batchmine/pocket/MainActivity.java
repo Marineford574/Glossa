@@ -1311,6 +1311,20 @@ public final class MainActivity extends Activity {
                         "Chapter " + (pos[0] + 1) + " of " + bk.chapters + " · " + Math.round(frac * 100) + "%",
                         Ui.ago(lt * (lt < 100000000000L ? 1000 : 1)), frac, v -> openBook(bk)));
             }
+            {   // reading time (21 Dec 2026): today, the last 7 days, and about how long the book you are in still takes
+                long now = System.currentTimeMillis();
+                int today = Stopwatch.seconds(Stopwatch.day(now), "read"), week = 0;
+                for (int d = 0; d < 7; d++) week += Stopwatch.seconds(Stopwatch.day(now - d * 86400000L), "read");
+                String line = "Read today " + hm(today) + " · this week " + hm(week);
+                if (last != null) {
+                    float fr = app.prefs().getFloat("rf_" + last.id, 0);
+                    int spent = Stopwatch.itemSeconds("b:" + last.id);
+                    if (fr > 0.03f && fr < 0.99f && spent > 300) line += " · about " + hm(Math.round(spent / fr * (1 - fr))) + " left in this book";
+                }
+                TextView rt = Ui.text(this, line, 13, Ui.DIM);
+                rt.setPadding(0, Ui.dp(this, 8), 0, 0);
+                l.addView(rt);
+            }
             List<BookInfo> also = new ArrayList<>();
             for (BookInfo bk : books) if (bk != last && shelfOf(bk.id) == 0 && app.prefs().getLong("rt_" + bk.id, 0) > 0) also.add(bk);
             java.util.Collections.sort(also, (a, b) -> Long.compare(app.prefs().getLong("rt_" + b.id, 0), app.prefs().getLong("rt_" + a.id, 0)));
@@ -1390,6 +1404,8 @@ public final class MainActivity extends Activity {
         Ui.add(l, acts, 8);
         return Ui.scroll(this, l);
     }
+
+    private static String hm(int s) { int m = Math.max(0, s) / 60; return m >= 60 ? (m / 60) + " h " + (m % 60) + " min" : m + " min"; }
 
     // ---- shelves and ratings of books (the PC Reader's, on the phone)
     private int bookShelf;                                           // 0 reading, 1 finished, 2 put away
