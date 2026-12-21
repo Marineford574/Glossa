@@ -25,6 +25,7 @@ final class Storage {
         List<Part> l = new ArrayList<>();
         l.add(new Part("Dictionaries", "imported; import again to get them back", app.dir("dicts"), false));
         l.add(new Part("Videos", "copied from the PC or downloaded; the subtitles next to them too", app.videoDir(), false));
+        l.add(new Part("Podcasts", "copied episodes; take them off in Watch → Podcasts", PcPods.audioDir(), false));
         l.add(new Part("Books", "", app.dir("books"), false));
         l.add(new Part("Card pictures and sound", "the media of the cards you made; never deleted from here", app.dir("cards"), false));
         l.add(new Part("Video thumbnails", "cut again when needed", app.dir("thumbs"), true));

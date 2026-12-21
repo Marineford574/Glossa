@@ -18,8 +18,7 @@ import java.util.Map;
 
 /**
  * What the phone takes from the PC's own lists (8 Dec 2026):
- *  - Listen: the PC's podcasts, episodes downloaded there are streamed from it with their transcripts as subtitles, the others play from
- *    their own address; where you stopped goes back to the PC's podcast list.
+ *  - Where you stopped in its podcasts (PcPods) goes back to the PC's podcast list.
  *  - Continue from the PC: what you were watching or listening to on the PC, on Home, one tap to go on from there.
  *  - Search lines: the PC's sentence search over all your videos and books; a video line plays from its second (like Clips on the PC).
  */
@@ -64,6 +63,7 @@ final class PcMedia {
         List<Map<String, Object>> show = new ArrayList<>();
         for (Object o : items) {
             Map<String, Object> v = Json.obj(o);
+            if ("podcast".equals(Json.str(v.get("kind"), ""))) continue;                 // podcasts have their own Continue (PcPods)
             String name = Json.str(v.get("name"), "");
             File have = Stream.local(name);
             long t = (long) Json.num(v.get("t"), 0);
@@ -86,71 +86,6 @@ final class PcMedia {
                     x -> Stream.play(a, v, -1, pod ? Json.str(v.get("show"), "") + "/" + Json.str(v.get("ep"), "") : null, null), null), 8);
         }
         page.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, Kit.GAP - 8)));
-    }
-
-    // ---------------------------------------------------------------- Listen: the PC's podcasts
-    static void podcasts(MainActivity a) {
-        App app = App.get();
-        PcLink pc = app.pc();
-        if (pc == null) { Ui.toast(a, "Link the PC first (Settings → The PC)"); return; }
-        String lang = app.lang();
-        Ui.toast(a, "Asking the PC…");
-        app.bg(() -> {
-            try {
-                List<Object> shows = Json.arr(pc.get("/api/pocket/podcasts?lang=" + PcLink.enc(lang), 30000).get("shows"));
-                app.post(() -> showList(a, shows));
-            } catch (IOException e) { app.post(() -> Ui.alert(a, "Could not reach the PC", MainActivity.explain(e))); }
-        });
-    }
-
-    private static void showList(MainActivity a, List<Object> shows) {
-        if (shows.isEmpty()) { Ui.alert(a, "Podcasts on the PC", "None in " + Kit.langName(App.get().lang()) + " yet: subscribe on the PC (Listen → Podcasts)."); return; }
-        LinearLayout l = Ui.col(a);
-        l.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 14));
-        Dialog[] d = new Dialog[1];
-        for (Object o : shows) {
-            Map<String, Object> sh = Json.obj(o);
-            List<Object> eps = Json.arr(sh.get("episodes"));
-            int dl = 0, fresh = 0;
-            for (Object e : eps) { Map<String, Object> em = Json.obj(e); if (em.containsKey("id")) dl++; if (!Json.bool(em.get("done"), false) && Json.num(em.get("pos"), 0) < 5) fresh++; }
-            String sub = eps.size() + " episodes" + (dl > 0 ? " · " + dl + " downloaded on the PC" : "") + (fresh > 0 ? " · " + fresh + " not heard" : "");
-            Ui.add(l, Ui.item(a, Json.str(sh.get("title"), "?"), sub, v -> { Ui.dismiss(d[0]); episodes(a, sh, shows); }), 6);
-        }
-        d[0] = Ui.sheet(a, "Podcasts on the PC", Ui.scroll(a, l), true);
-    }
-
-    private static void episodes(MainActivity a, Map<String, Object> sh, List<Object> all) {
-        LinearLayout l = Ui.col(a);
-        l.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 14));
-        Dialog[] d = new Dialog[1];
-        l.addView(Ui.small(a, "‹ All podcasts", v -> { Ui.dismiss(d[0]); showList(a, all); }));
-        String sid = Json.str(sh.get("show"), "");
-        for (Object o : Json.arr(sh.get("episodes"))) {
-            Map<String, Object> e = Json.obj(o);
-            boolean onPc = e.containsKey("id");
-            double pos = Json.num(e.get("pos"), 0), dur = Json.num(e.get("dur"), 0);
-            long date = (long) Json.num(e.get("date"), 0);
-            List<String> bits = new ArrayList<>();
-            if (date > 0) bits.add(new java.text.SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(new java.util.Date(date * 1000)));
-            if (dur > 0) bits.add(Ui.time(dur));
-            if (Json.bool(e.get("done"), false)) bits.add("heard"); else if (pos > 5) bits.add("at " + Ui.time(pos));
-            bits.add(onPc ? (Json.arr(e.get("subs")).isEmpty() ? "on the PC" : "on the PC, with transcript") : "online");
-            String head = (Json.bool(e.get("done"), false) ? "✓  " : "") + Json.str(e.get("title"), "?");
-            Ui.add(l, Ui.item(a, head, android.text.TextUtils.join(" · ", bits), v -> {
-                Ui.dismiss(d[0]);
-                Map<String, Object> item = new LinkedHashMap<>(e);
-                item.put("series", Json.str(sh.get("title"), ""));
-                String key = sid + "/" + Json.str(e.get("ep"), "");
-                if (onPc) { Stream.play(a, item, -1, key, null); return; }
-                String url = Json.str(e.get("url"), "");
-                if (url.isEmpty()) { Ui.toast(a, "This episode has no address"); return; }
-                String ext = url.replaceAll("[?#].*$", "").replaceAll("^.*(\\.[A-Za-z0-9]{2,4})$", "$1");
-                if (!ext.startsWith(".")) ext = ".mp3";
-                item.put("name", Stream.safe(Json.str(e.get("title"), "episode")).replaceAll("\\s+", " ") + ext);
-                Stream.play(a, item, -1, key, url);
-            }), 6);
-        }
-        d[0] = Ui.sheet(a, Json.str(sh.get("title"), "Podcast"), Ui.scroll(a, l), true);
     }
 
     // ---------------------------------------------------------------- Search lines: the PC's sentence search

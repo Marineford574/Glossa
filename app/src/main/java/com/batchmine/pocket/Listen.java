@@ -41,10 +41,10 @@ public final class Listen extends Service {
     private boolean prepared;
 
     /** Hands the sound of a video over (from Player.onPause). */
-    static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends) {
+    static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends, String[] queue) {
         Intent i = new Intent(c, Listen.class);
         i.putExtra("path", path).putExtra("uri", uri).putExtra("pos", posMs).putExtra("speed", speed).putExtra("title", title)
-                .putExtra("starts", starts).putExtra("ends", ends);
+                .putExtra("starts", starts).putExtra("ends", ends).putExtra("queue", queue == null ? new String[0] : queue);
         try { c.startForegroundService(i); } catch (RuntimeException e) { App.get().report("Headphone mode could not start", e); }
     }
 
@@ -55,6 +55,43 @@ public final class Listen extends Service {
         int[] r = {l.position(), l.mp != null && l.prepared && l.mp.isPlaying() ? 1 : 0};
         l.stopSelf();
         return r;
+    }
+
+    /** What plays now when it went on to the next episode by itself after PLAYED: {path, the ones after it...}, and it stops here; null when it did not. */
+    static String[] wentOn(String played) {
+        Listen l = now;
+        if (l == null || !l.passed.contains(played) || l.path.equals(played)) return null;
+        String[] r = new String[l.queue.length + 1];
+        r[0] = l.path;
+        System.arraycopy(l.queue, 0, r, 1, l.queue.length);
+        l.savePos();
+        l.stopSelf();
+        return r;
+    }
+
+    private String[] queue = new String[0];
+    private final java.util.Set<String> passed = new java.util.HashSet<>();
+
+    /** The end: heard; the next one of the queue goes on (podcasts one after the other with the screen off). */
+    private void ended() {
+        String n = new java.io.File(path).getName();
+        App.get().prefs().edit().putBoolean("vdone_" + n, true).putFloat("vpos_" + n, 0).putLong("vpost_" + n, System.currentTimeMillis()).apply();
+        passed.add(path);
+        prepared = false;                                                 // (its place is saved already: not the end of it again)
+        java.io.File next = null;
+        while (queue.length > 0 && next == null) {
+            java.io.File f = new java.io.File(queue[0]);
+            queue = java.util.Arrays.copyOfRange(queue, 1, queue.length);
+            if (f.isFile()) next = f;
+        }
+        if (next == null) { stopSelf(); return; }
+        path = next.getPath();
+        starts = ends = new double[0];
+        String own = App.get().prefs().getString("vtitle_" + next.getName(), "");
+        title = own.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(Player.videoName(next)) : own;
+        float at = App.get().prefs().getBoolean("vdone_" + next.getName(), false) ? 0 : App.get().prefs().getFloat("vpos_" + next.getName(), 0);
+        play(Player.videoUri(next).toString(), at > 5 ? (int) (at * 1000) - 2000 : 0);
+        foreground(true);
     }
 
     int position() { try { return mp != null && prepared ? mp.getCurrentPosition() : 0; } catch (IllegalStateException e) { return 0; } }
@@ -72,6 +109,8 @@ public final class Listen extends Service {
         path = str(i.getStringExtra("path"));
         title = str(i.getStringExtra("title"));
         speed = i.getFloatExtra("speed", 1f);
+        queue = i.getStringArrayExtra("queue") == null ? new String[0] : i.getStringArrayExtra("queue");
+        passed.clear();
         double[] s = i.getDoubleArrayExtra("starts"), e = i.getDoubleArrayExtra("ends");
         if (s != null && e != null && s.length == e.length) { starts = s; ends = e; }
         foreground(true);
@@ -113,7 +152,7 @@ public final class Listen extends Service {
                 state();
                 foreground(false);
             });
-            mp.setOnCompletionListener(p -> { savePos(); stopSelf(); });
+            mp.setOnCompletionListener(p -> ended());
             mp.setOnErrorListener((p, what, extra) -> {
                 App.get().post(() -> android.widget.Toast.makeText(this, "Headphone mode: this video's sound cannot play on its own (" + what + ")", android.widget.Toast.LENGTH_LONG).show());
                 stopSelf(); return true;
@@ -144,7 +183,12 @@ public final class Listen extends Service {
 
     /** The line before / after the one being said (as the player's ‹ › buttons). */
     private void step(int dir) {
-        if (mp == null || !prepared || starts.length == 0) return;
+        if (mp == null || !prepared) return;
+        if (starts.length == 0) {                                        // no lines to go by: half a minute on, a quarter back
+            try { mp.seekTo(Math.max(0, Math.min(mp.getDuration() - 1000, position() + (dir > 0 ? 30000 : -15000)))); } catch (IllegalStateException ignored) { }
+            state();
+            return;
+        }
         double t = position() / 1000.0;
         int cur = -1;
         for (int k = 0; k < starts.length; k++) if (starts[k] <= t + 0.05) cur = k; else break;

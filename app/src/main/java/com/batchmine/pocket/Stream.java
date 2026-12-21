@@ -97,7 +97,7 @@ final class Stream {
     }
 
     /** The small link file for V, with its subtitles copied next to it. Off the screen's thread. */
-    private static File link(Map<String, Object> v, double at, String podKey, String url) throws IOException {
+    static File link(Map<String, Object> v, double at, String podKey, String url) throws IOException {
         App app = App.get();
         PcLink pc = app.pc();
         String name = safe(Json.str(v.get("name"), "")), id = Json.str(v.get("id"), "");
