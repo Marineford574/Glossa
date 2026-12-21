@@ -49,9 +49,12 @@ final class PcPics {
         if (c < 0 || c + 1 >= w.length()) return null;
         File f = new File(app.dir("pcpics"), w.replace(':', '_').replaceAll("[^\\w.-]", "") + ".jpg");
         if (!f.isFile() || System.currentTimeMillis() - f.lastModified() > 7L * 86400000) {      // a new cover chosen on the PC arrives within a week
-            PcLink pc = app.pc();
-            if (pc != null && !NONE.contains(w)) try { pc.download("/api/pocket/" + w.substring(0, c) + "?id=" + PcLink.enc(w.substring(c + 1)), f, null); }
-            catch (IOException e) { if (String.valueOf(e.getMessage()).contains("answered 4")) NONE.add(w); }        // (the PC off: tried again next time)
+            if (w.startsWith("yt:")) youtube(w.substring(3), f, w);             // a suggested video: YouTube's own picture
+            else {
+                PcLink pc = app.pc();
+                if (pc != null && !NONE.contains(w)) try { pc.download("/api/pocket/" + w.substring(0, c) + "?id=" + PcLink.enc(w.substring(c + 1)), f, null); }
+                catch (IOException e) { if (String.valueOf(e.getMessage()).contains("answered 4")) NONE.add(w); }        // (the PC off: tried again next time)
+            }
         }
         if (!f.isFile()) return null;
         BitmapFactory.Options o = new BitmapFactory.Options();
@@ -63,5 +66,19 @@ final class PcPics {
         if (b != null) MEM.put(w, b);
         else { NONE.add(w); f.delete(); }
         return b;
+    }
+
+    private static void youtube(String id, File f, String w) {
+        if (!id.matches("[\\w-]{11}")) { NONE.add(w); return; }
+        File part = new File(f.getPath() + ".part");
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg").openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            try (java.io.InputStream in = c.getInputStream()) { java.nio.file.Files.copy(in, part.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+            finally { c.disconnect(); }
+            if (!part.renameTo(f)) part.delete();
+        } catch (java.io.FileNotFoundException e) { NONE.add(w); part.delete(); }
+        catch (IOException e) { part.delete(); }
     }
 }
