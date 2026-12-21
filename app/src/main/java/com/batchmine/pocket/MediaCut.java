@@ -51,6 +51,14 @@ public final class MediaCut {
         }
     }
 
+    /** Whether there is a picture in it (a podcast has only sound). */
+    static boolean hasPicture(Context c, Uri video) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try { r.setDataSource(c, video); return !"no".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)) && r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null; }
+        catch (RuntimeException e) { return true; }                          // not readable: frame() says why
+        finally { try { r.release(); } catch (Exception ignored) { } }
+    }
+
     /** Like audio(), but decoded and tidied (silence trimmed, volume evened, fades) and kept as a .wav. */
     public static File audioTuned(Context c, Uri video, double start, double end, File dir, String base, com.batchmine.pocket.core.SoundTools.Opts o) throws IOException {
         MediaExtractor ex = new MediaExtractor();

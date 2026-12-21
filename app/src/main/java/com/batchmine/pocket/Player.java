@@ -2410,6 +2410,13 @@ public final class Player extends Activity {
         Stopwatch.start("watch", file == null ? "" : "v:" + file.getName(), () -> video != null && video.isPlaying());     // counts while the video plays, and for a while after a touch
         if (file != null && video != null) {                           // headphone mode played on while the screen was off: go on from there
             int[] got = Listen.takeOver(file.getPath());
+            String[] on = got == null ? Listen.wentOn(file.getPath()) : null;
+            if (on != null) {                                          // it is at a later episode by now
+                queue = on;
+                video.stopPlayback();
+                playNextInQueue();
+                return;
+            }
             if (got != null) {
                 video.seekTo(got[0]);
                 if (got[1] == 1) video.start();
@@ -2425,7 +2432,7 @@ public final class Player extends Activity {
         for (int k = 0; k < main.size(); k++) { st[k] = main.get(k).start + delay; en[k] = main.get(k).end + delay; }
         com.batchmine.pocket.core.Shows.Ep ep = epOf(file);
         String title = (!ep.show.isEmpty() ? ep.show : com.batchmine.pocket.core.Shows.pretty(videoName(file))) + (ep.episode >= 0 ? " · " + ep.longLabel() : "");
-        Listen.start(this, file.getPath(), videoUri(file).toString(), video.getCurrentPosition(), speed, title, st, en);
+        Listen.start(this, file.getPath(), videoUri(file).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 
     @Override protected void onPause() {

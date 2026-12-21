@@ -172,7 +172,7 @@ public final class Cards {
                         if (au == null) au = MediaCut.audio(a, u, Math.max(0, r.start - padB), r.end + padA, dir, stem);
                         v.put("audio", AnkiDroid.addMedia(a, au, true));
                     }
-                    if (map.containsKey("picture")) {
+                    if (map.containsKey("picture") && MediaCut.hasPicture(a, u)) {          // (a podcast has none)
                         File im = MediaCut.frame(a, u, r.frameAt >= 0 ? r.frameAt : (r.start + r.end) / 2, new File(dir, stem + ".jpg"));
                         v.put("picture", AnkiDroid.addMedia(a, im, false));
                     }
