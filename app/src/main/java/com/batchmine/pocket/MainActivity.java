@@ -41,13 +41,13 @@ public final class MainActivity extends Activity {
     private App app;
     private FrameLayout body;
     private TextView langBtn, status, pageTitle, kicker;
-    private String tab = "home";
+    private String tab = "books";
     private static volatile boolean syncing;
     private final List<View> tabs = new ArrayList<>();
     private TextView syncBtn;
     private String syncErr = "";                              // the last quiet sync's trouble ("" = none)
     private android.widget.ImageView gear;
-    private String before = "home";
+    private String before = "books";
     private String openShow, openBookId, openList, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
 
     @Override protected void onCreate(Bundle b) {
@@ -117,8 +117,9 @@ public final class MainActivity extends Activity {
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(Ui.mix(Ui.BG, Ui.CARD, 0.65f));                 // the bottom bar: a step off the page, no line over it
         // three tabs (13 Dec 2026): Today, Library (Watch and Read in one, a switch at its top), Words
-        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
-        String[][] names = {{"home", "Today"}, {"library", "Library"}, {"words", "Words"}};
+        // four tabs (21 Dec 2026), reading first, named as on the PC: Read, Today, Watch, Words; the app opens on Read
+        int[] icons = {R.drawable.ic_nav_book, R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
+        String[][] names = {{"books", "Read"}, {"home", "Today"}, {"videos", "Watch"}, {"words", "Words"}};
         for (int k = 0; k < names.length; k++) {
             String[] t = names[k];
             LinearLayout v = Ui.col(this);
@@ -135,7 +136,7 @@ public final class MainActivity extends Activity {
             lb.setPadding(0, Ui.dp(this, 4), 0, 0);
             v.addView(lb);
             v.setOnClickListener(x -> {
-                String to = "library".equals(t[0]) ? libTab() : t[0];
+                String to = t[0];
                 if (to.equals(tab)) { openShow = null; openBookId = null; }                 // the tab again: back to its list
                 if ("settings".equals(t[0])) settingsSec = "";
                 tab = to; show();
@@ -146,7 +147,7 @@ public final class MainActivity extends Activity {
         }
         root.addView(bar);
         setContentView(root);
-        if (b != null) { tab = b.getString("tab", "home"); before = b.getString("before", "home"); }
+        if (b != null) { tab = b.getString("tab", "books"); before = b.getString("before", "books"); }
         sharedText(getIntent());
         File crash = new File(getFilesDir(), "crash.txt");
         if (crash.isFile()) {
@@ -168,7 +169,7 @@ public final class MainActivity extends Activity {
             float dx = e.getRawX() - swX, dy = e.getRawY() - swY;
             long dt = e.getEventTime() - swT;
             if (Math.abs(dx) > Ui.dp(this, 110) && Math.abs(dy) < Math.abs(dx) * 0.4f && dt < 600) {
-                String[] order = {"home", "videos", "books", "words"};
+                String[] order = {"books", "home", "videos", "words"};
                 int at = java.util.Arrays.asList(order).indexOf(tab);
                 int to = at + (dx < 0 ? 1 : -1);
                 if (at >= 0 && to >= 0 && to < order.length) {
@@ -451,7 +452,7 @@ public final class MainActivity extends Activity {
         if ("settings".equals(tab) && !settingsSec.isEmpty()) { settingsSec = ""; show(); return; }   // a group: back to the list of groups
         if ("settings".equals(tab)) { tab = before; show(); return; }
         if (openShow != null || openBookId != null) { openShow = null; openBookId = null; show(); return; }
-        if (!"home".equals(tab)) { tab = "home"; show(); return; }
+        if (!"books".equals(tab)) { tab = "books"; show(); return; }
         super.onBackPressed();
     }
 
@@ -541,7 +542,7 @@ public final class MainActivity extends Activity {
     private void show() {
         if ("videos".equals(tab) || "books".equals(tab)) app.prefs().edit().putString("lib_tab", tab).apply();
         for (View t : tabs) {                   // the chosen tab: accent icon on a soft pill (as the PC side menu marks its page) and a bold name
-            boolean on = t.getTag().equals(tab) || ("library".equals(t.getTag()) && ("videos".equals(tab) || "books".equals(tab)));
+            boolean on = t.getTag().equals(tab);
             LinearLayout c = (LinearLayout) t;
             android.widget.ImageView ic = (android.widget.ImageView) c.getChildAt(0);
             TextView lb = (TextView) c.getChildAt(1);
@@ -554,7 +555,7 @@ public final class MainActivity extends Activity {
         gear.setColorFilter(set ? Ui.onTonal() : Ui.DIM);
         gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
         langBtn.setText(Kit.langName(app.lang()));
-        String[] pt = {"home", "Today", "videos", "Library", "books", "Library", "words", "Words", "settings", "Settings"};
+        String[] pt = {"home", "Today", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
         kicker.setText("home".equals(tab) ? Kit.greeting() : "");
@@ -573,11 +574,12 @@ public final class MainActivity extends Activity {
         queueSrc = null;
         View v;
         switch (tab) {
-            case "videos": v = library(videos()); break;
+            case "videos": v = videos(); break;
             case "words": v = words(); break;
             case "settings": v = settings(); break;
-            case "books": v = library(books()); break;
-            default: v = home();
+            case "books": v = books(); break;
+            case "home": v = home(); break;
+            default: v = books();
         }
         body.addView(v);
         if (keepY > 0) {
