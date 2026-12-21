@@ -90,7 +90,7 @@ public final class Listen extends Service {
         String own = App.get().prefs().getString("vtitle_" + next.getName(), "");
         title = own.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(Player.videoName(next)) : own;
         float at = App.get().prefs().getBoolean("vdone_" + next.getName(), false) ? 0 : App.get().prefs().getFloat("vpos_" + next.getName(), 0);
-        play(Player.videoUri(next).toString(), at > 5 ? (int) (at * 1000) - 2000 : 0);
+        play(Convert.playUri(next, App.get().lang()).toString(), at > 5 ? (int) (at * 1000) - 2000 : 0);
         foreground(true);
     }
 
@@ -146,6 +146,7 @@ public final class Listen extends Service {
             mp.setDataSource(this, Uri.parse(uri));
             mp.setOnPreparedListener(p -> {
                 prepared = true;
+                Tracks.use(p, App.get().lang(), Player.soundOf(new java.io.File(path)));
                 try { if (speed != 1f) p.setPlaybackParams(new PlaybackParams().setSpeed(speed)); } catch (RuntimeException ignored) { }
                 p.seekTo(pos);
                 p.start();
