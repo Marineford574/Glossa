@@ -106,6 +106,7 @@ final class Stream {
         String stem = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
         File link = have != null ? have : new File(dir, stem + ".vlink");
         String target = url != null && !url.isEmpty() ? url : SCHEME + id;
+        if (url == null && podKey == null) Convert.ready(id, app.lang());                  // what is in it: a video the phone cannot play is converted from the start
         Files.write(link.toPath(), (target + "\n" + name).getBytes(StandardCharsets.UTF_8));
         if (pc != null) for (Object s : Json.arr(v.get("subs"))) {           // the subtitles: small, copied (they work offline after)
             Map<String, Object> sm = Json.obj(s);
@@ -161,10 +162,7 @@ final class Stream {
         long size = 0;
         for (Map<String, Object> v : vs) size += (long) Json.num(v.get("size"), 0);
         Runnable go = () -> {
-            for (Map<String, Object> v : vs) {
-                String name = safe(Json.str(v.get("name"), "video.mp4")), lang = App.get().lang();
-                Jobs.add(a, new Jobs.Job("v:" + name.toLowerCase(Locale.ROOT), Json.str(v.get("title"), "").isEmpty() ? com.batchmine.pocket.core.Shows.pretty(name) : Json.str(v.get("title"), ""), j -> fetch(j, v, name, lang)));
-            }
+            copyQuietly(a, vs);
             Ui.toast(a, vs.size() == 1 ? "Copying to the phone. You can go on using the app." : "Copying " + vs.size() + " videos to the phone. You can go on using the app.");
         };
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager) a.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
@@ -173,11 +171,21 @@ final class Stream {
         else go.run();
     }
 
+    /** The same with nothing said or asked. */
+    static void copyQuietly(Activity a, List<Map<String, Object>> vs) {
+        for (Map<String, Object> v : vs) {
+            String name = safe(Json.str(v.get("name"), "video.mp4")), lang = App.get().lang();
+            Jobs.add(a, new Jobs.Job("v:" + name.toLowerCase(Locale.ROOT), Json.str(v.get("title"), "").isEmpty() ? com.batchmine.pocket.core.Shows.pretty(name) : Json.str(v.get("title"), ""), j -> fetch(j, v, name, lang)));
+        }
+    }
+
     private static void fetch(Jobs.Job j, Map<String, Object> v, String name, String lang) throws IOException {
         App app = App.get();
         File dest = new File(app.videoDir(), name);
         long size = (long) Json.num(v.get("size"), 0);
         if (size > 0 && app.videoDir().getUsableSpace() < size - new File(dest.getPath() + ".part").length() + (100L << 20)) throw new IOException("There is not enough room on the phone for it (" + Ui.size(size) + ").");
+        int h = Convert.copyHeight(Json.str(v.get("id"), ""), lang);
+        if (h > 0) { Convert.fetch(j, v, name, lang, h); return; }
         IOException last = null;
         for (int go = 0; go < 6 && !j.cancelled; go++) {                    // the Wi-Fi went away for a moment: it goes on where it was
             PcLink pc = app.pc();

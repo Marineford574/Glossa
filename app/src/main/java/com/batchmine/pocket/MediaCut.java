@@ -69,7 +69,10 @@ public final class MediaCut {
             for (int i = 0; i < ex.getTrackCount(); i++) {
                 MediaFormat f = ex.getTrackFormat(i);
                 String m = f.getString(MediaFormat.KEY_MIME);
-                if (m != null && m.startsWith("audio/")) { track = i; fmt = f; break; }
+                if (m == null || !m.startsWith("audio/")) continue;
+                boolean said = Tracks.speaks(f, App.get().lang());                // the track you hear in the player: the one in the language you learn
+                if (track < 0 || said) { track = i; fmt = f; }
+                if (said) break;
             }
             if (track < 0) throw new IOException("the video has no sound");
             ex.selectTrack(track);
@@ -102,7 +105,10 @@ public final class MediaCut {
             for (int i = 0; i < ex.getTrackCount(); i++) {
                 MediaFormat f = ex.getTrackFormat(i);
                 String m = f.getString(MediaFormat.KEY_MIME);
-                if (m != null && m.startsWith("audio/")) { track = i; fmt = f; break; }
+                if (m == null || !m.startsWith("audio/")) continue;
+                boolean said = Tracks.speaks(f, App.get().lang());                // the track you hear in the player: the one in the language you learn
+                if (track < 0 || said) { track = i; fmt = f; }
+                if (said) break;
             }
             if (track < 0) throw new IOException("the video has no sound");
             String mime = fmt.getString(MediaFormat.KEY_MIME);
@@ -291,7 +297,10 @@ public final class MediaCut {
             for (int i = 0; i < ex.getTrackCount(); i++) {
                 MediaFormat f = ex.getTrackFormat(i);
                 String m = f.getString(MediaFormat.KEY_MIME);
-                if (m != null && m.startsWith("audio/")) { track = i; fmt = f; break; }
+                if (m == null || !m.startsWith("audio/")) continue;
+                boolean said = Tracks.speaks(f, App.get().lang());                // the track you hear in the player: the one in the language you learn
+                if (track < 0 || said) { track = i; fmt = f; }
+                if (said) break;
             }
             if (track < 0) throw new IOException("the video has no sound");
             ex.selectTrack(track);

@@ -22,12 +22,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * "On your PC" (21 Dec 2026): a strip above the tabs while Glossa's Player on the PC has a video open. It shows the line being said,
+ * "On your PC" (21 Dec 2026): a strip above the tabs while a video is open on the PC, in Glossa's Player or in mpv. It shows the line being said,
  * goes 5 s back / on, pauses, and "Mine" takes the line apart into its words (word card → Make card). A tap on the text opens the
  * whole Remote.
  *
- * It uses what the PC's own Remote page uses (/api/remote/state, /api/remote/cmd). mpv is left to the Remote page: asking the PC about
- * mpv also sets the language mpv's lines are read in, which a strip that asks by itself must not do.
+ * It asks /api/pocket/now (Glossa's Player, else mpv; asking changes nothing on the PC). A Glossa before linux74 does not have it: then
+ * it uses /api/remote/state, which knows only the Player.
  */
 final class PcBar {
     private static final int PLAYING = 1500, IDLE = 10000, AWAY = 30000;    // ms between two questions: something plays / nothing plays / no PC
@@ -41,6 +41,7 @@ final class PcBar {
     private Handler net;
     private boolean on;
     private long since = -1;
+    private volatile boolean older;                                        // the PC has no /api/pocket/now
     private Map<String, Object> state = new LinkedHashMap<>();             // the last full answer (its lines), with the newest position laid over it
 
     PcBar(MainActivity a) {
@@ -85,6 +86,7 @@ final class PcBar {
         thread = new HandlerThread("pc-bar");
         thread.start();
         net = new Handler(thread.getLooper());
+        older = false;
         net.post(this::ask);
     }
 
@@ -102,7 +104,13 @@ final class PcBar {
         int wait = AWAY;
         Map<String, Object> got = null;
         if (pc != null) try {
-            got = pc.get("/api/remote/state?since=" + since, 4000);
+            if (!older) try { got = pc.get("/api/pocket/now?since=" + since, 4000); }
+            catch (IOException e) {
+                String m = String.valueOf(e.getMessage());
+                if (!m.equals("unknown") && !m.equals("not found") && !m.contains("too old")) throw e;
+                older = true;
+            }
+            if (got == null) got = pc.get("/api/remote/state?since=" + since, 4000);
             wait = Json.bool(got.get("connected"), false) ? PLAYING : IDLE;
             since = (long) Json.num(got.get("v"), -1);
         } catch (IOException | RuntimeException e) { since = -1; }        // no PC, or an older one: the strip stays away, nothing is said
@@ -126,7 +134,7 @@ final class PcBar {
         String text = text(l);
         line.setText(text.isEmpty() ? "No line yet" : text);
         double dur = Json.num(state.get("dur"), 0);
-        where.setText("On your PC · " + Ui.time(Json.num(state.get("pos"), 0)) + (dur > 0 ? " / " + Ui.time(dur) : "") + " · " + Json.str(state.get("title"), ""));
+        where.setText(("mpv".equals(state.get("src")) ? "mpv on your PC · " : "On your PC · ") + Ui.time(Json.num(state.get("pos"), 0)) + (dur > 0 ? " / " + Ui.time(dur) : "") + " · " + Json.str(state.get("title"), ""));
         paused(Json.bool(state.get("paused"), false));
         view.setVisibility(View.VISIBLE);
     }
@@ -177,8 +185,10 @@ final class PcBar {
         Map<String, Object> m = new LinkedHashMap<>(), body = new LinkedHashMap<>();
         m.put(what, value);
         body.put("m", m);
+        body.put("src", Json.str(state.get("src"), "player"));
+        final String to = older ? "/api/remote/cmd" : "/api/pocket/now";
         h.post(() -> {
-            try { pc.post("/api/remote/cmd", body, 4000); }
+            try { pc.post(to, body, 4000); }
             catch (IOException e) { ui.post(() -> { if (on) Ui.toast(a, "The PC did not take that: " + e.getMessage()); }); }
             again(900);                                                    // the Player picks an order up within about a second
         });

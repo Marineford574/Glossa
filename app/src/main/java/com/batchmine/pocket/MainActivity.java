@@ -1710,8 +1710,23 @@ public final class MainActivity extends Activity {
     // ---------------------------------------------------------------- the PC's videos: the main way to watch here (21 Dec 2026)
     private List<PcVideos.Series> pcSeries() {
         if (app.pc() == null) return new ArrayList<>();
-        PcVideos.refresh(app.lang(), false, () -> { if ("videos".equals(tab) || "home".equals(tab)) show(); });
+        PcVideos.refresh(app.lang(), false, () -> { if (isFinishing()) return; keepSeries(); if ("videos".equals(tab) || "home".equals(tab)) show(); });
         return PcVideos.series(app.lang());
+    }
+
+    /** The series that keep their next episodes on the phone: watched copies go, the next ones come (only over Wi-Fi, while the PC answers). */
+    private void keepSeries() {
+        if (app.pc() == null || PcVideos.offline || PcPods.metered(this)) return;
+        List<Map<String, Object>> get = new ArrayList<>();
+        for (PcVideos.Series s : PcVideos.series(app.lang())) {
+            int n = Convert.keeps(s.key);
+            if (n <= 0) continue;
+            List<PcVideos.Item> drop = new ArrayList<>(), next = new ArrayList<>();
+            Convert.plan(s, n, System.currentTimeMillis(), drop, next);
+            for (PcVideos.Item i : drop) if (Json.bool(i.raw.get("done"), false)) dropCopy(i);       // only when the PC knows that it was watched
+            for (PcVideos.Item i : next) if (Jobs.get(i.job()) == null) get.add(i.raw);
+        }
+        Stream.copyQuietly(this, get);
     }
 
     /** Copies and transcriptions move on: the page is drawn again when one starts or ends, the numbers on it change by themselves. */
@@ -1815,6 +1830,14 @@ public final class MainActivity extends Activity {
             acts.add(Kit.assist(this, "↓ All " + all.size() + " (" + Ui.size(size) + ")", "Copy every episode not on the phone yet", next.isEmpty(), v ->
                     Ui.dialog(this).setTitle("Copy " + all.size() + " episodes?").setMessage(Ui.size(sz) + " goes to the phone. " + Ui.size(app.videoDir().getUsableSpace()) + " is free.").setPositiveButton("Copy", (d, w) -> copyPc(all)).setNegativeButton("Cancel", null).show()));
             acts.add(Kit.assist(this, "Condensed audio", "Only what is said, as sound to listen to", false, v -> condensedPc(s)));
+            int keep = Convert.keeps(s.key);
+            acts.add(Kit.assist(this, keep > 0 ? "Keeps " + keep : "Keep next ones…", "Keep the next episodes on the phone by itself", false, v -> {
+                int[] ns = {0, 1, 2, 3, 5};
+                String[] names = {"No, I copy them myself", "The next one", "The next 2", "The next 3", "The next 5"};
+                int on = 0;
+                for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
+                Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); keepSeries(); show(); });
+            }));
             if (s.copies() > 0) acts.add(Kit.assist(this, "Tidy up", "Take watched copies off the phone", false, v -> tidyPc(s)));
             Kit.add(l, strip(acts), 12);
         }
@@ -2040,6 +2063,7 @@ public final class MainActivity extends Activity {
     private void dropCopy(PcVideos.Item i) {
         if (i.here == null || !i.copy) return;
         for (File s : Player.subsOf(i.here)) s.delete();
+        Convert.forget(i.here);
         i.here.delete();
     }
 
@@ -2660,6 +2684,7 @@ public final class MainActivity extends Activity {
                     markWatched(f, !done);
                 } else {
                     for (File s : Player.subsOf(f)) s.delete();
+                    Convert.forget(f);
                     f.delete();
                 }
                 show();
@@ -2933,6 +2958,13 @@ public final class MainActivity extends Activity {
         int kbAt = 1;
         for (int k = 0; k < PcPods.KBS.length; k++) if (PcPods.KBS[k] == PcPods.kb()) kbAt = k;
         final int kbOn = kbAt;
+        for (String[] w : new String[][]{{"stream_h", "Videos streamed from the PC"}, {"copy_h", "Videos copied from the PC"}}) {
+            String[] names = w[0].equals("stream_h") ? Convert.STREAM_NAMES : Convert.COPY_NAMES;
+            int at = 0;
+            for (int k = 0; k < Convert.HEIGHTS.length; k++) if (Convert.HEIGHTS[k] == Convert.height(w[0])) at = k;
+            final int was = at;
+            Ui.pickRow(g, w[1], names[was], v -> Ui.choose(this, w[1], names, was, i -> { app.prefs().edit().putInt(w[0], Convert.HEIGHTS[i]).apply(); show(); }));
+        }
         Ui.pickRow(g, "Podcasts copied to the phone", PcPods.KB_NAMES[kbOn], v -> Ui.choose(this, "The PC makes the sound", PcPods.KB_NAMES, kbOn, i -> { app.prefs().edit().putInt("pod_kb", PcPods.KBS[i]).apply(); show(); }));
         Ui.pickRow(g, "Repeat a line", app.prefs().getInt(Player.lk("loop_times"), app.prefs().getInt("loop_times", 1)) == 0 ? "until you go on" : app.prefs().getInt(Player.lk("loop_times"), app.prefs().getInt("loop_times", 1)) + "×", v -> {
             int[] n = {1, 2, 3, 5, 0};

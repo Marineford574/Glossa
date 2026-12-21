@@ -376,9 +376,11 @@ public final class Player extends Activity {
         loadSubs();
         nameOf("");
         if ("cinema".equals(layout())) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);                                                    // the series' character names, asked of the PC once
-        video.setVideoURI(videoUri(file));
+        video.setVideoURI(Convert.playUri(file, app.lang()));
         video.setOnPreparedListener(mp -> {
             mpl = mp;
+            if (converting) app.prefs().edit().putBoolean("vconv_" + Convert.pcId(file), true).apply();       // so that is how it plays from now on
+            Tracks.use(mp, app.lang(), soundOf(file));
             applySpeed();
             int at = (int) (app.prefs().getFloat("vpos_" + file.getName(), 0) * 1000);
             double go = getIntent().getDoubleExtra("at", -1);                // from Home → Review: this line
@@ -398,8 +400,37 @@ public final class Player extends Activity {
         });
         queue = getIntent().getStringArrayExtra("queue");
         video.setOnCompletionListener(mp -> finishVideo());
-        video.setOnErrorListener((mp, w, e) -> { if (Stream.isStream(file)) { Ui.alert(this, "Cannot play this from the PC", "Is the PC on, with Glossa running and Phone access switched on, and can the phone reach it (same Wi-Fi or Tailscale)? If it plays on the PC but not here, the phone cannot read its format: copy it instead (it is played the same way), or use MP4 (H.264)."); return true; }
+        video.setOnErrorListener((mp, w, e) -> {
+            String pcId = Convert.pcId(file);
+            if (pcId != null && !converting && Convert.wanted(file) == 0 && app.prefs().getString("vpod_" + file.getName(), "").isEmpty() && app.prefs().contains("vinfo_" + pcId)) {       // the phone cannot read it after all: the PC converts it
+                converting = true;
+                Ui.toast(this, "The phone cannot play this format: the PC converts it…");
+                video.setVideoURI(Convert.stream(pcId, 1080, app.lang()));
+                return true;
+            }
+            if (Stream.isStream(file)) { Ui.alert(this, "Cannot play this from the PC", "Is the PC on, with Glossa running and Phone access switched on, and can the phone reach it (same Wi-Fi or Tailscale)? If it plays on the PC but not here, the phone cannot read its format: with the newest Glossa on the PC such videos are converted."); return true; }
             Ui.alert(this, "Cannot play this video", "The phone could not play " + file.getName() + (file.getName().endsWith(".vlink") ? " (if you moved or deleted the video, add it again)" : "") + ". MP4 (H.264) works everywhere; other formats depend on the phone."); return true; });
+    }
+
+    private boolean converting;                              // the PC converts it because the phone could not play it
+
+    /** The sound track chosen for the show of F (-1: the one in the language you learn). */
+    static int soundOf(File f) {
+        String sh = epOf(f).show;
+        return App.get().prefs().getInt("atrk_" + (sh.isEmpty() ? f.getName() : com.batchmine.pocket.core.Shows.key(sh)), -1);
+    }
+
+    private void soundMenu() {
+        List<Integer> at = new ArrayList<>();
+        List<String> ls = Tracks.of(mpl, at);
+        String[] names = new String[ls.size() + 1];
+        names[0] = "The one in the language I learn";
+        for (int k = 0; k < ls.size(); k++) names[k + 1] = (k + 1) + ": " + Tracks.name(ls.get(k), k);
+        Ui.choose(this, "Sound track (for the whole series)", names, soundOf(file) + 1, k -> {
+            app.prefs().edit().putInt("atrk_" + (showKey().isEmpty() ? file.getName() : showKey()), k - 1).apply();
+            app.prefs().edit().putFloat("vpos_" + file.getName(), video.getCurrentPosition() / 1000f).apply();
+            video.setVideoURI(Convert.playUri(file, app.lang()));                   // opened again: some phones do not change the track while it plays
+        });
     }
 
     private int panelColor() { return Ui.mix(Ui.BG, Ui.CARD, 0.6f); }
@@ -1190,6 +1221,7 @@ public final class Player extends Activity {
         l.addView(menuRow("Quick settings…", "", false, this::quick, d));
         l.addView(menuRow("How to use the lines…", modeName(), false, this::modeMenu, d));
         l.addView(menuRow("Subtitles…", subsOf(file).size() + " file" + (subsOf(file).size() == 1 ? "" : "s"), false, this::subsDialog, d));
+        if (mpl != null && Tracks.of(mpl, new ArrayList<>()).size() > 1) l.addView(menuRow("Sound track…", "", false, this::soundMenu, d));
         l.addView(menuRow(hideSub ? "Show the subtitles" : "Hide the subtitles", "", false, () -> { hideSub = !hideSub; shown = -2; adapter.notifyDataSetChanged(); }, d));
         l.addView(menuRow(hideTr ? "Show the translation" : "Hide the translation", "", false, () -> { hideTr = !hideTr; shown = -2; adapter.notifyDataSetChanged(); }, d));
         l.addView(menuRow("Speed…", speedLabel(speed), false, this::speedMenu, d));
@@ -2432,7 +2464,7 @@ public final class Player extends Activity {
         for (int k = 0; k < main.size(); k++) { st[k] = main.get(k).start + delay; en[k] = main.get(k).end + delay; }
         com.batchmine.pocket.core.Shows.Ep ep = epOf(file);
         String title = (!ep.show.isEmpty() ? ep.show : com.batchmine.pocket.core.Shows.pretty(videoName(file))) + (ep.episode >= 0 ? " · " + ep.longLabel() : "");
-        Listen.start(this, file.getPath(), videoUri(file).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
+        Listen.start(this, file.getPath(), (converting ? Convert.stream(Convert.pcId(file), 1080, app.lang()) : Convert.playUri(file, app.lang())).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 
     @Override protected void onPause() {

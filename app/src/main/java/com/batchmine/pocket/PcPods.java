@@ -263,7 +263,7 @@ final class PcPods {
     }
 
     /** Asks the PC for a sound file until it is made. */
-    private static Map<String, Object> ask(Jobs.Job j, Map<String, Object> q, String note) throws IOException {
+    static Map<String, Object> ask(Jobs.Job j, Map<String, Object> q, String note) throws IOException {
         int lost = 0;
         for (int n = 0; ; n++) {
             if (j.cancelled) throw new IOException("stopped");
@@ -276,11 +276,12 @@ final class PcPods {
                 if (s.equals("error") || s.isEmpty()) throw new Refused(Json.str(r.get("error"), "the PC could not make it"));
                 String nt = Json.str(r.get("note"), "");
                 double part = Json.num(r.get("part"), 0);
-                j.at(s.equals("waiting") ? "Waiting for the PC" : !nt.isEmpty() ? "The PC is " + nt : part > 0 ? "The PC fetches it, " + Math.round(part * 100) + "%" : note, 0);
+                j.at(s.equals("waiting") ? "Waiting for the PC" : !nt.isEmpty() ? "The PC is " + nt + (part > 0 && part < 1 ? ", " + Math.round(part * 100) + "%" : "") : part > 0 ? "The PC fetches it, " + Math.round(part * 100) + "%" : note, 0);
                 lost = 0;
             } catch (Refused e) { throw e; }
             catch (IOException e) {
-                if (String.valueOf(e.getMessage()).contains("404")) throw new Refused("Glossa on the PC is too old for this: install the newest build there.");
+                String m = String.valueOf(e.getMessage());
+                if (m.equals("unknown") || m.equals("not found") || m.contains("too old") || m.contains("404")) throw new Refused("Glossa on the PC is too old for this: install the newest build there.");
                 if (++lost > 3 || n == 0) throw e;
             }
             try { Thread.sleep(n < 5 ? 1000 : 2500); } catch (InterruptedException e) { throw new IOException("stopped"); }
@@ -303,7 +304,7 @@ final class PcPods {
         };
     }
 
-    private static void get(Jobs.Job j, Map<String, Object> r, File snd) throws IOException {
+    static void get(Jobs.Job j, Map<String, Object> r, File snd) throws IOException {
         long size = (long) Json.num(r.get("size"), 0);
         room(size);
         IOException last = null;
