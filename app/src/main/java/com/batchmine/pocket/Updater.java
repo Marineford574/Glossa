@@ -26,7 +26,7 @@ public final class Updater {
     private Updater() { }
 
     public static final class Found {
-        public int build; public String url; public String notes; public String repo;
+        public int build; public String url, api; public long size; public String notes; public String repo;
     }
 
     /** The project the app was built in (set by the build on GitHub), or what was typed in Settings. */
@@ -68,29 +68,48 @@ public final class Updater {
         if (f.build < 100) f.build += 100;          // a release written as the plain run number ("build 49") means app build 149 (14 Dec 2026)
         for (Object a : Json.arr(rel.get("assets"))) {
             Map<String, Object> as = Json.obj(a);
-            if (Json.str(as.get("name"), "").endsWith(".apk")) f.url = Json.str(as.get("browser_download_url"), null);
+            if (Json.str(as.get("name"), "").endsWith(".apk")) {
+                f.url = Json.str(as.get("browser_download_url"), null);
+                f.api = Json.str(as.get("url"), null);
+                f.size = (long) Json.num(as.get("size"), 0);
+            }
         }
         if (f.url == null) throw new IOException("The release has no app file");
         return f.build > myBuild(app) ? f : null;
     }
 
-    /** Downloads the file (progress 0..1 on the calling thread) and returns it. */
+    /** The page of the release, for the phone's browser. */
+    static String page(Found f) { return "https://github.com/" + f.repo + "/releases/tag/latest"; }
+
+    /** Downloads the file and returns it. A download that breaks off is tried again, from the project's other address too (22 Dec 2026). */
     public static File download(App app, Found f, java.util.function.DoubleConsumer progress) throws IOException {
+        IOException last = null;
+        for (int go = 0; go < 4; go++) {
+            try { return once(app, f, go % 2 == 1 && f.api != null ? f.api : f.url, progress); }
+            catch (IOException e) { last = e; }
+            if (go < 3) try { Thread.sleep(1500L * (go + 1)); } catch (InterruptedException e) { break; }
+        }
+        throw last;
+    }
+
+    private static File once(App app, Found f, String from, java.util.function.DoubleConsumer progress) throws IOException {
         File dir = new File(app.getCacheDir(), "update");
         dir.mkdirs();
         File out = new File(dir, "GlossaPocket-" + f.build + ".apk");
         File part = new File(dir, "part");
-        HttpURLConnection c = (HttpURLConnection) new URL(f.url).openConnection();
-        c.setConnectTimeout(10000); c.setReadTimeout(20000);
+        HttpURLConnection c = (HttpURLConnection) new URL(from).openConnection();
+        c.setConnectTimeout(15000); c.setReadTimeout(30000);
+        c.setRequestProperty("Accept", "application/octet-stream");
         c.setRequestProperty("User-Agent", "GlossaPocket");
         c.setInstanceFollowRedirects(true);
-        if (c.getResponseCode() != 200) throw new IOException("Download failed (" + c.getResponseCode() + ")");
+        if (c.getResponseCode() != 200) throw new IOException("GitHub answered " + c.getResponseCode());
         long total = c.getContentLengthLong(), got = 0;
         try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(part)) {
             byte[] buf = new byte[65536];
             int n;
             while ((n = in.read(buf)) > 0) { os.write(buf, 0, n); got += n; if (total > 0) progress.accept((double) got / total); }
         }
+        if (f.size > 0 && part.length() != f.size) { part.delete(); throw new IOException("The download broke off"); }
         if (part.length() < 100000) { part.delete(); throw new IOException("The downloaded file is too small to be the app"); }
         if (out.exists()) out.delete();
         if (!part.renameTo(out)) throw new IOException("Could not save the file");

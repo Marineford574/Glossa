@@ -94,6 +94,13 @@ final class PcVideos {
         return l;
     }
 
+    /** Whether ID is in the list the PC gave (true as well when it has not answered: nothing is known then). */
+    static boolean has(String lang, String id) {
+        if (offline || !asked(lang)) return true;
+        for (Object o : raw(lang)) if (id.equals(Json.obj(o).get("id"))) return true;
+        return false;
+    }
+
     static boolean asked(String lang) { return ASKED.containsKey(lang); }
 
     /** Asks the PC for its list when the last answer is older than a minute (or NOW); CHANGED runs when there is something new to show. */

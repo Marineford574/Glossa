@@ -83,6 +83,9 @@ public final class Jobs extends Service {
         work();
     }
 
+    /** One that failed, once more (a copy goes on where it stopped). */
+    static void again(Activity a, Job j) { add(a, new Job(j.id, j.title, j.body)); }
+
     static void cancel(String id) {
         Job j;
         synchronized (Jobs.class) {

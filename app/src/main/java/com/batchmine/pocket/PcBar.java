@@ -30,7 +30,7 @@ import java.util.Map;
  * it uses /api/remote/state, which knows only the Player.
  */
 final class PcBar {
-    private static final int PLAYING = 1500, IDLE = 10000, AWAY = 30000;    // ms between two questions: something plays / nothing plays / no PC
+    private static final int PLAYING = 1500, IDLE = 10000, AWAY = 15000, SOON = 2000;    // ms between two questions: something plays / nothing plays / no PC / it just missed one
 
     private final MainActivity a;
     final LinearLayout view;
@@ -42,6 +42,11 @@ final class PcBar {
     private boolean on;
     private long since = -1;
     private volatile boolean older;                                        // the PC has no /api/pocket/now
+    /** Whether the PC answers: not asked yet, it does, it does not, it does not take the link. For the sign at the top (22 Dec 2026). */
+    static final int ASKING = 0, HERE = 1, GONE = 2, REFUSED = 3;
+    static int reach = ASKING;
+    private int missed;
+    Runnable changed = () -> { };
     private Map<String, Object> state = new LinkedHashMap<>();             // the last full answer (its lines), with the newest position laid over it
 
     PcBar(MainActivity a) {
@@ -90,6 +95,9 @@ final class PcBar {
         net.post(this::ask);
     }
 
+    /** Asks again now. */
+    void again() { if (net != null) again(0); }
+
     /** The screen was left: no more questions. */
     void stop() {
         on = false;
@@ -103,6 +111,7 @@ final class PcBar {
         PcLink pc = App.get().pc();
         int wait = AWAY;
         Map<String, Object> got = null;
+        int now = GONE;
         if (pc != null) try {
             if (!older) try { got = pc.get("/api/pocket/now?since=" + since, 4000); }
             catch (IOException e) {
@@ -113,9 +122,21 @@ final class PcBar {
             if (got == null) got = pc.get("/api/remote/state?since=" + since, 4000);
             wait = Json.bool(got.get("connected"), false) ? PLAYING : IDLE;
             since = (long) Json.num(got.get("v"), -1);
-        } catch (IOException | RuntimeException e) { since = -1; }        // no PC, or an older one: the strip stays away, nothing is said
+            now = HERE;
+        } catch (IOException | RuntimeException e) {
+            since = -1;
+            String m = String.valueOf(e.getMessage());
+            now = m.contains("did not accept the link") ? REFUSED : e.getClass() == IOException.class && (m.contains("answered ") || m.contains("too old")) ? HERE : GONE;
+        }        // no PC, or an older one: the strip stays away, nothing is said
         final Map<String, Object> r = got;
-        ui.post(() -> { if (on) took(r); });
+        missed = now == GONE ? missed + 1 : 0;
+        final int is = now == GONE && missed == 1 && reach == HERE ? HERE : now;       // one lost answer on a weak Wi-Fi is not "off" yet: asked again at once
+        if (is != now) wait = SOON;
+        ui.post(() -> {
+            if (!on) return;
+            took(r);
+            if (reach != is) { reach = is; changed.run(); }
+        });
         again(wait);
     }
 

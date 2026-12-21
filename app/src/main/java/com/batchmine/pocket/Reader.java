@@ -486,7 +486,7 @@ public final class Reader extends Activity {
         l.addView(g2);
         l.addView(Ui.section(this, "Screen"));
         LinearLayout g3 = Ui.group(this);
-        Ui.switchRow(g3, "Open the word card at once", "Tapping a word opens its whole card (as on the PC) instead of the small bar at the bottom.", app.flag("rd_popup", false), (b, on) -> sp.edit().putBoolean("rd_popup", on).apply());
+        Ui.switchRow(g3, "Open the word card at once", "Tapping a word opens its whole card (as on the PC). Off: a small bar at the bottom first.", app.flag("rd_popup", true), (b, on) -> sp.edit().putBoolean("rd_popup", on).apply());
         Ui.switchRow(g3, "Keep the screen on", "While a book is open.", sp.getBoolean("rd_awake", false), (b, on) -> {
             sp.edit().putBoolean("rd_awake", on).apply();
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -896,7 +896,7 @@ public final class Reader extends Activity {
             if (si + k < sents.length) r.after.add(new Cards.Ctx(sents[si + k], 0, 0));
         }
         r.title = book.title;
-        if (!app.flag("rd_popup", false)) { bars(true); wordBar.show(lang(), word, r); }   // a bar at the bottom first; its ⌃ opens the whole sheet
+        if (!app.flag("rd_popup", true)) { bars(true); wordBar.show(lang(), word, r); }   // a bar at the bottom first; its ⌃ opens the whole sheet
         else WordSheet.show(this, lang(), word, r, this::soft);                          // Settings: the word card opens at once
     }
 
