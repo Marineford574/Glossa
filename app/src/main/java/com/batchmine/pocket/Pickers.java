@@ -75,37 +75,53 @@ final class Pickers {
         return v;
     }
 
-    /** All the themes as small screens; the first is "Same as the PC" (in the PC's colours from the last sync). */
+    private static final String[][] GROUPS = {{"calm", "Calm"}, {"bold", "Bold"}, {"lang", "For a language"}, {"season", "Seasonal"}, {"classic", "Classic"}};
+
+    /** All the themes as small screens in the PC's groups; the first is "Same as the PC". On top: light or dark, for every theme that has both. */
     static void theme(Activity a, Runnable changed) {
         android.content.SharedPreferences sp = a.getSharedPreferences("pocket", Context.MODE_PRIVATE);
-        String cur = sp.getString("theme", "pc");
-        Flow f = new Flow(a, 6);
-        f.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 16));
+        String cur = sp.getString("theme", "pc"), mode = Ui.mode(a);
+        boolean phoneDark = (a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        LinearLayout page = Ui.col(a);
+        page.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 16));
         android.app.Dialog[] d = new android.app.Dialog[1];
-        Map<String, Object> look = Json.obj(Json.parse(sp.getString("pc_look", "{}")));
-        Map<String, Object> k = Json.obj(look.get("colors"));
+        java.util.function.BiConsumer<String, String> set = (k, v) -> { sp.edit().putString(k, v).apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); };
+        String[] modes = {"", "dark", "system"};
+        page.addView(Kit.chips(a, new String[]{"As the theme is", "Always dark", "Follow the phone"}, java.util.Arrays.asList(modes).indexOf(mode), i -> set.accept("dmode", modes[i])));
+
+        Flow first = new Flow(a, 6);
+        first.setPadding(0, Ui.dp(a, 10), 0, 0);
+        Map<String, Object> look = Ui.pcLook(sp), k = Json.obj(look.get("colors"));
+        View pic;
         if (!k.isEmpty()) {
-            Mini m = new Mini(a, col(Json.str(k.get("bg"), "#000000"), 0), col(Json.str(k.get("surface"), "#111111"), 0), col(Json.str(k.get("card"), "#222222"), 0), col(Json.str(k.get("fg"), "#ffffff"), 0),
+            pic = new Mini(a, col(Json.str(k.get("bg"), "#000000"), 0), col(Json.str(k.get("surface"), "#111111"), 0), col(Json.str(k.get("card"), "#222222"), 0), col(Json.str(k.get("fg"), "#ffffff"), 0),
                     col(Json.str(k.get("dim"), "#999999"), 0), col(Json.str(k.get("acc"), "#5b9cf0"), 0), col(Json.str(k.get("on"), "#000000"), 0), "pc".equals(cur));
-            f.addView(cell(a, m, "Same as the PC", 104, "pc".equals(cur), v -> { sp.edit().putString("theme", "pc").apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); }));
         } else {
-            TextView n = Ui.text(a, "Same as the PC\n(after the first sync)", 12, Ui.DIM);
+            TextView n = Ui.text(a, "after the\nfirst sync", 12, Ui.DIM);
             n.setGravity(Gravity.CENTER);
             n.setBackground(Ui.round(Ui.CARD, Ui.dp(a, 10)));
-            f.addView(cell(a, n, "Same as the PC", 104, "pc".equals(cur), v -> { sp.edit().putString("theme", "pc").apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); }));
+            pic = n;
         }
-        {                                                            // follows the phone: dark when the phone is dark, light when it is light
-            TextView n = Ui.text(a, "◐\nFollow the phone", 12, Ui.TEXT);
-            n.setGravity(Gravity.CENTER);
-            n.setBackground(Ui.round(Ui.CARD, Ui.dp(a, 10)));
-            f.addView(cell(a, n, "Follow the phone", 104, "phone".equals(cur), v -> { sp.edit().putString("theme", "phone").apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); }));
+        String[] row = Ui.themeRow(Json.str(look.get("theme"), ""));
+        first.addView(cell(a, pic, "Same as the PC" + (row == null || k.isEmpty() ? "" : "\n" + row[1]), 104, "pc".equals(cur), v -> set.accept("theme", "pc")));
+        page.addView(first);
+
+        for (String[] g : GROUPS) {
+            page.addView(Ui.section(a, g[1]));
+            Flow f = new Flow(a, 6);
+            for (String[] t : Ui.THEMES) {
+                if (!t[10].equals(g[0])) continue;
+                String[] s = Ui.themeRow(Ui.shown(t[0], mode, phoneDark));       // drawn as it would look now, in the light or the dark half
+                boolean on = Ui.themeBase(cur).equals(t[0]) || cur.equals(t[0]);
+                f.addView(cell(a, new Mini(a, col(s[2], 0), col(s[3], 0), col(s[4], 0), col(s[5], 0), col(s[6], 0), col(s[7], 0), col(s[8], 0), on), s[1], 104, on, v -> set.accept("theme", t[0])));
+            }
+            page.addView(f);
+            if ("season".equals(g[0])) {
+                String[] fx = {"all", "lights", "none"};
+                page.addView(Kit.chips(a, new String[]{"Lights and snow", "Only the lights", "Neither"}, java.util.Arrays.asList(fx).indexOf(sp.getString("xmas_fx", "all")), i -> set.accept("xmas_fx", fx[i])));
+            }
         }
-        for (String[] t : Ui.THEMES) {
-            boolean on = t[0].equals(cur);
-            Mini m = new Mini(a, col(t[2], 0), col(t[3], 0), col(t[4], 0), col(t[5], 0), col(t[6], 0), col(t[7], 0), col(t[8], 0), on);
-            f.addView(cell(a, m, t[1], 104, on, v -> { sp.edit().putString("theme", t[0]).apply(); Ui.dismiss(d[0]); Ui.load(a); changed.run(); }));
-        }
-        d[0] = Ui.sheet(a, "Theme", Ui.scroll(a, f), true);
+        d[0] = Ui.sheet(a, "Theme", Ui.scroll(a, page), true);
     }
 
     /** The accent colours as round swatches over the colours of the current theme. */
@@ -139,10 +155,8 @@ final class Pickers {
 
     /** The accent the current theme itself has (not the phone's own over it). */
     private static int themeAccent(android.content.SharedPreferences sp) {
-        String t = sp.getString("theme", "pc");
-        for (String[] x : Ui.THEMES) if (x[0].equals(t)) return col(x[7], Ui.ACCENT);
-        Map<String, Object> k = Json.obj(Json.obj(Json.parse(sp.getString("pc_look", "{}"))).get("colors"));
-        return col(Json.str(k.get("acc"), "#5b9cf0"), Ui.ACCENT);
+        String[] x = Ui.themeRow(Ui.NOW);
+        return x != null ? col(x[7], Ui.ACCENT) : col(Json.str(Json.obj(Ui.pcLook(sp).get("colors")).get("acc"), "#5b9cf0"), Ui.ACCENT);
     }
 
     /** The app icons as pictures: tap one to switch the launcher to it (the first, "Same as the PC", follows the PC's choice). */

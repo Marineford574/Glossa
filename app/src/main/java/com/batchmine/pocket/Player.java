@@ -1488,24 +1488,6 @@ public final class Player extends Activity {
 
     private String[] queue;                                  // the videos to play after this one (a series, a playlist)
 
-    private boolean syncWanted;
-
-    /** A card waits for the PC (a streamed video): it is sent a moment later, so the PC makes it while you watch on. */
-    void syncSoon() {
-        if (syncWanted) return;
-        syncWanted = true;
-        app.ui.postDelayed(() -> {                           // (not h: the player clears h's messages often)
-            syncWanted = false;
-            com.batchmine.pocket.core.PcLink pc = app.pc();
-            if (pc == null) return;
-            app.bg(() -> {
-                synchronized (Stream.class) {
-                    try { pc.sync(app.store(lang)); }
-                    catch (IOException e) { app.post(() -> Ui.toast(this, "The PC did not answer: the card is sent at the next sync")); }
-                }
-            });
-        }, 2500);
-    }
 
     /** At the end of a video: the next of its series or playlist starts. */
     private void playNextInQueue() {

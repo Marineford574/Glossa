@@ -114,9 +114,7 @@ public final class Cards {
         }
         WordStore ws = app.store(r.lang);
         if (r.kind.equals("video") && (r.video.startsWith("http://") || r.video.startsWith("https://")) && !r.videoName.isEmpty()) {
-            keepForPc(a, r, done, "Streamed from the PC", false);                 // the PC has the video: it makes the card whole, with its sound and picture
-            Ui.toast(a, "Card for “" + r.word + "”: the PC makes it with sound and picture (" + (app.pc() == null ? "at the next sync" : "sending now") + ")");
-            if (app.pc() != null && a instanceof Player) ((Player) a).syncSoon();
+            keepForPc(a, r, done, null);                                          // the PC has the video: it makes the card whole, with its sound and picture
             return;
         }
         if (!useAnki()) { keepForPc(a, r, done, null); return; }
@@ -204,9 +202,49 @@ public final class Cards {
         return o;
     }
 
-    static void keepForPc(Activity a, Request r, Runnable done, String why) { keepForPc(a, r, done, why, true); }
+    private static final java.util.Set<String> SENDING = new java.util.HashSet<>();
 
-    static void keepForPc(Activity a, Request r, Runnable done, String why, boolean toast) {
+    /** The waiting cards of LANG go to the PC now (a moment later, so several made quickly go together), from whatever screen; says what became of them. */
+    static void sendSoon(String lang, String word) {
+        App app = App.get();
+        if (app.pc() == null) return;
+        synchronized (SENDING) { if (!SENDING.add(lang)) return; }
+        app.ui.postDelayed(() -> {
+            synchronized (SENDING) { SENDING.remove(lang); }
+            com.batchmine.pocket.core.PcLink pc = app.pc();
+            if (pc == null) return;
+            app.bg(() -> {
+                String say;
+                try {
+                    pc.sync(app.store(lang));
+                    say = outcome(pc.lastCards, word);
+                } catch (java.io.IOException e) { say = "The PC does not answer now. The card for “" + word + "” is kept and goes over at the next sync."; }
+                String s = say;
+                if (!s.isEmpty()) app.post(() -> Ui.toast(app, s));
+            });
+        }, 1200);
+    }
+
+    /** What the PC answered for the cards sent, in one line ("" = nothing was sent, another sync took them). */
+    static String outcome(List<Object> cards, String word) {
+        if (cards.isEmpty()) return "";
+        String err = "";
+        int tray = 0, wait = 0, bad = 0;
+        for (Object o : cards) {
+            Map<String, Object> c = Json.obj(o);
+            String st = Json.str(c.get("status"), "");
+            if (st.equals("in the tray")) tray++;
+            else if (st.equals("waits for Anki")) wait++;
+            else if (st.equals("error")) { bad++; err = Json.str(c.get("message"), ""); }
+        }
+        String what = cards.size() == 1 ? "The card for “" + word + "”" : cards.size() + " cards";
+        if (bad > 0) return (bad == 1 ? "The PC could not make a card" : "The PC could not make " + bad + " cards") + (err.isEmpty() ? "" : ": " + err);
+        if (tray == cards.size()) return what + (tray == 1 ? " is" : " are") + " in the PC's card tray";
+        if (wait > 0) return what + (cards.size() == 1 ? " is" : " are") + " on the PC and made when Anki is open there";
+        return cards.size() == 1 ? "The PC is making the card for “" + word + "”" : "The PC is making " + cards.size() + " cards";
+    }
+
+    static void keepForPc(Activity a, Request r, Runnable done, String why) {
         Map<String, Object> c = new LinkedHashMap<>();
         c.put("kind", r.kind.equals("video") && !r.videoName.isEmpty() ? "video" : "text");
         c.put("word", r.word);
@@ -222,7 +260,8 @@ public final class Cards {
         App.get().store(r.lang).addPending(c);
         String day = Stopwatch.day(System.currentTimeMillis());
         App.get().prefs().edit().putInt("cards_" + day, App.get().prefs().getInt("cards_" + day, 0) + 1).apply();
-        if (toast) Ui.toast(a, (why == null ? "" : why + ": ") + "the card for “" + r.word + "” waits for the PC (made at the next sync)");
+        if (App.get().pc() == null) Ui.toast(a, (why == null ? "" : why + ". ") + "The card for “" + r.word + "” is kept for the PC (link it in Settings)");
+        else { if (why != null) Ui.toast(a, why + ": it goes to the PC"); sendSoon(r.lang, r.word); }
         if (done != null) done.run();
     }
 

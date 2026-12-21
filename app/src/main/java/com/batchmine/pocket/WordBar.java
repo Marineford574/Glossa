@@ -51,7 +51,7 @@ final class WordBar {
         top.addView(facts);
         text.addView(top);
         gloss = Ui.text(a, "", 13, Ui.DIM);
-        gloss.setSingleLine(true);
+        gloss.setMaxLines(2);
         gloss.setEllipsize(TextUtils.TruncateAt.END);
         text.addView(gloss);
         text.setOnClickListener(v -> open());
@@ -97,7 +97,7 @@ final class WordBar {
                 head.setText(r.found() ? r.lemma() : w);
                 String g = "";
                 if (r.found()) for (Dictionaries.Hit h : r.hits) { for (String x : h.glosses) if (!x.trim().isEmpty()) { g = x.trim(); break; } if (!g.isEmpty()) break; }
-                gloss.setText(!r.found() ? "Not in your dictionaries" : g.isEmpty() ? r.hits.get(0).dict : g);
+                gloss.setText(!r.found() ? app.pc() == null ? "Not in your dictionaries" : "Not on the phone. Tap to ask the PC's dictionaries" : g.isEmpty() ? r.hits.get(0).dict : g);
                 for (Extras.Fact f : Extras.facts(lang, r.found() ? r.lemma() : w)) {
                     TextView c = Kit.fact(a, f.text, f.kind);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

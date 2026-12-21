@@ -41,15 +41,15 @@ public final class MainActivity extends Activity {
     private App app;
     private FrameLayout body;
     private TextView langBtn, status, pageTitle;
-    private String tab = "books";
+    private String tab = "home";
     private static volatile boolean syncing;
     private final List<View> tabs = new ArrayList<>();
     private TextView syncBtn;
     private PcBar pcBar;                                      // what plays on the PC, above the tabs
     private String syncErr = "";                              // the last quiet sync's trouble ("" = none)
     private android.widget.ImageView gear;
-    private String before = "books";
-    private String openShow, openBookId, openList, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
+    private String before = "home";
+    private String openShow, openPc, openBookId, openList, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -113,10 +113,9 @@ public final class MainActivity extends Activity {
         // bottom bar: the PC side-menu icons (ICON.home / film / book / letters in mine_gui.js) with their names under them
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(Ui.mix(Ui.BG, Ui.CARD, 0.65f));                 // the bottom bar: a step off the page, no line over it
-        // three tabs (13 Dec 2026): Today, Library (Watch and Read in one, a switch at its top), Words
-        // four tabs (21 Dec 2026), reading first, named as on the PC: Read, Today, Watch, Words; the app opens on Read
-        int[] icons = {R.drawable.ic_nav_book, R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
-        String[][] names = {{"books", "Read"}, {"home", "Today"}, {"videos", "Watch"}, {"words", "Words"}};
+        // four tabs (21 Dec 2026), named as on the PC: Home first, then Read, Watch, Words; the app opens on Home
+        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_book, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
+        String[][] names = {{"home", "Home"}, {"books", "Read"}, {"videos", "Watch"}, {"words", "Words"}};
         for (int k = 0; k < names.length; k++) {
             String[] t = names[k];
             LinearLayout v = Ui.col(this);
@@ -134,7 +133,7 @@ public final class MainActivity extends Activity {
             v.addView(lb);
             v.setOnClickListener(x -> {
                 String to = t[0];
-                if (to.equals(tab)) { openShow = null; openBookId = null; }                 // the tab again: back to its list
+                if (to.equals(tab)) { openShow = null; openPc = null; openBookId = null; openList = null; }                 // the tab again: back to its list
                 if ("settings".equals(t[0])) settingsSec = "";
                 tab = to; show();
                 x.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -145,8 +144,12 @@ public final class MainActivity extends Activity {
         pcBar = new PcBar(this);
         root.addView(pcBar.view);
         root.addView(bar);
-        setContentView(root);
-        if (b != null) { tab = b.getString("tab", "books"); before = b.getString("before", "books"); }
+        FrameLayout whole = new FrameLayout(this);
+        whole.addView(root);
+        XmasFx fx = XmasFx.of(this);                                            // the Christmas themes: lights and snow over the page, as on the PC
+        if (fx != null) whole.addView(fx);
+        setContentView(whole);
+        if (b != null) { tab = b.getString("tab", "home"); before = b.getString("before", "home"); }
         sharedText(getIntent());
         File crash = new File(getFilesDir(), "crash.txt");
         if (crash.isFile()) {
@@ -163,12 +166,12 @@ public final class MainActivity extends Activity {
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
             swX = e.getRawX(); swY = e.getRawY(); swT = e.getEventTime();
-            swOk = app.prefs().getBoolean("swipe_tabs", true) && openShow == null && openBookId == null && !"settings".equals(tab) && !inSideScroll(body, swX, swY);
+            swOk = app.prefs().getBoolean("swipe_tabs", true) && openShow == null && openPc == null && openBookId == null && !"settings".equals(tab) && !inSideScroll(body, swX, swY);
         } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && swOk) {
             float dx = e.getRawX() - swX, dy = e.getRawY() - swY;
             long dt = e.getEventTime() - swT;
             if (Math.abs(dx) > Ui.dp(this, 110) && Math.abs(dy) < Math.abs(dx) * 0.4f && dt < 600) {
-                String[] order = {"books", "home", "videos", "words"};
+                String[] order = {"home", "books", "videos", "words"};
                 int at = java.util.Arrays.asList(order).indexOf(tab);
                 int to = at + (dx < 0 ? 1 : -1);
                 if (at >= 0 && to >= 0 && to < order.length) {
@@ -429,7 +432,8 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Close", null).show();
     }
 
-    @Override protected void onPause() { super.onPause(); if (pcBar != null) pcBar.stop(); if (body != null) body.removeCallbacks(autoSync); }
+    @Override protected void onPause() { super.onPause(); if (pcBar != null) pcBar.stop();
+        Jobs.unlisten(jobs); if (body != null) body.removeCallbacks(autoSync); }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putString("tab", tab); o.putString("before", before); }
 
@@ -450,20 +454,21 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if ("settings".equals(tab) && !settingsSec.isEmpty()) { settingsSec = ""; show(); return; }   // a group: back to the list of groups
         if ("settings".equals(tab)) { tab = before; show(); return; }
-        if (openShow != null || openBookId != null) { openShow = null; openBookId = null; show(); return; }
-        if (!"books".equals(tab)) { tab = "books"; show(); return; }
+        if (openShow != null || openPc != null || openBookId != null || openList != null) { openShow = null; openPc = null; openBookId = null; openList = null; show(); return; }
+        if (!"home".equals(tab)) { tab = "home"; show(); return; }
         super.onBackPressed();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if ("phone".equals(app.prefs().getString("theme", "pc"))) {          // the phone went dark / light while the app was away: draw it again in the new colours
+        {                                                                    // the phone went dark / light while the app was away: draw it again in the new colours
             String was = Ui.signature();
             Ui.load(this);
             if (!was.equals(Ui.signature())) { recreate(); return; }
         }
         show();
         pcBar.start();
+        Jobs.listen(jobs);
         Reminder.touch(this);
         Reminder.schedule(this);
         Stopwatch.tidy();
@@ -517,11 +522,11 @@ public final class MainActivity extends Activity {
         gear.setColorFilter(set ? Ui.onTonal() : Ui.DIM);
         gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
         langBtn.setText(Kit.langName(app.lang()));
-        String[] pt = {"home", "Today", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
+        String[] pt = {"home", "Home", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
         status.setText(pageLine());
-        String page = tab + "|" + openShow + "|" + openBookId + "|" + openList;
+        String page = tab + "|" + watchTab + "|" + openPc + "|" + openShow + "|" + openBookId + "|" + openList;
         android.widget.ScrollView was = firstScroll(body);
         int keepY = was != null && page.equals(shownPage) ? was.getScrollY() : -1;   // the same page drawn again (a sync, a change): stay where you were
         shownPage = page;
@@ -534,7 +539,7 @@ public final class MainActivity extends Activity {
             case "settings": v = settings(); break;
             case "books": v = books(); break;
             case "home": v = home(); break;
-            default: v = books();
+            default: v = home();
         }
         body.addView(v);
         if (keepY > 0) {
@@ -808,6 +813,12 @@ public final class MainActivity extends Activity {
             if (t <= 0 || shelfOf(bk.id) != 0) continue;
             recent.add(new Object[]{t * (t < 100000000000L ? 1000 : 1), "b", bk});      // (rt_ may be seconds or milliseconds)
         }
+        for (PcVideos.Series s : pcSeries()) {                                       // the PC's series you are in: one entry each, unless it is here already
+            PcVideos.Item i = s.next();
+            if (i.done || i.pos <= 5 || i.touched == 0) continue;
+            if (i.here != null) recent.removeIf(x -> "v".equals(x[1]) && ((File) x[2]).getName().equals(i.here.getName()));
+            recent.add(new Object[]{i.touched, "p", s});
+        }
         recent.sort((x, y) -> Long.compare((Long) y[0], (Long) x[0]));
         if (recent.isEmpty()) {
             Kit.add(l, Kit.actionCard(this, "Nothing open yet", "Open a video or a book: it waits here, at the place you stopped.", null, null));
@@ -815,6 +826,16 @@ public final class MainActivity extends Activity {
         bannered.clear();
         for (int i = 0; i < Math.min(2, recent.size()); i++) {          // one next step, and the one after it
             Object[] r = recent.get(i);
+            if ("p".equals(r[1])) {
+                PcVideos.Series s = (PcVideos.Series) r[2];
+                PcVideos.Item it = s.next();
+                float dur = it.here == null ? 0 : sp.getFloat("vdur_" + it.here.getName(), 0);
+                String sub = it.label() + " · " + (dur > 30 ? Ui.time(Math.max(0, dur - it.pos)) + " left" : "at " + Ui.time(it.pos)) + (it.copy ? "" : " · from the PC");
+                float part = dur > 30 ? (float) (it.pos / dur) : 0f;
+                if (i == 0) Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, "poster:" + it.id, "cover:" + it.sid), "Continue watching", s.name, sub, part, v -> playPc(s, it)));
+                else Kit.add(l, Kit.pictureRow(this, Kit.sized(pcPicture(0, s.name, part, "poster:" + it.id, "cover:" + it.sid), 96, 54), s.name, sub, null, v -> playPc(s, it), null), 8);
+                continue;
+            }
             if ("v".equals(r[1])) {
                 File f = (File) r[2];
                 float at = sp.getFloat("vpos_" + f.getName(), 0), dur = sp.getFloat("vdur_" + f.getName(), 0);
@@ -1605,6 +1626,7 @@ public final class MainActivity extends Activity {
     // ================================================================ videos
     private View videos() {
         if (openList != null) { View v = playlistPage(openList); if (v != null) return v; openList = null; }
+        if (openPc != null) { View v = pcPage(openPc); if (v != null) return v; openPc = null; }
         if (openShow != null) { View v = showPage(openShow); if (v != null) return v; openShow = null; }
         LinearLayout l = Ui.col(this);
         l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
@@ -1612,43 +1634,45 @@ public final class MainActivity extends Activity {
         Kit.add(l, strip(new ArrayList<>(watchTabs())), 12);
         if (watchTab == 2) return watchNext(l);
         if (watchTab == 3) return watchDiscover(l);
+        List<PcVideos.Series> pcs = pcSeries();
+        java.util.Set<String> onPc = new java.util.HashSet<>();
+        for (PcVideos.Series s : pcs) for (PcVideos.Item i : s.eps) if (i.here != null) onPc.add(i.here.getName());
         File[] fs = myVideos();
-        if (watchTab == 1 || fs == null || fs.length == 0) {                       // nothing here yet: the ways to add a video at once
+        if (fs != null) {                                                           // a video only streamed is shown with its series of the PC, not as one of the phone
+            List<File> own = new ArrayList<>();
+            for (File f : fs) if (!onPc.contains(f.getName()) || !Stream.isStream(f)) own.add(f);
+            fs = own.toArray(new File[0]);
+        }
+        jobsCard(l);
+        if (watchTab == 0) {
+            watchContinue(l, pcs, fs);
+            pcShelf(l, pcs, 6);
+        } else pcShelf(l, pcs, 0);
+        if (watchTab == 1 || (fs == null || fs.length == 0) && pcs.isEmpty()) {     // the ways to add a video of your own
+            if (!pcs.isEmpty()) Ui.add(l, Kit.sectionHead(this, "On this phone", null, null), 8);
             List<View> acts = new ArrayList<>();
-            acts.add(Kit.assist(this, "+ Add a video", "Add a video", true, v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
-            acts.add(Kit.assist(this, "From the PC", "From the PC", false, v -> pcVideos()));
+            acts.add(Kit.assist(this, "+ Add a video", "Add a video", pcs.isEmpty(), v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
             acts.add(Kit.assist(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
             acts.add(Kit.assist(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
             Kit.add(l, strip(acts), 12);
         }
         if (fs == null || fs.length == 0) {
-            l.addView(Ui.hint(this, "No videos yet. “Add a video” takes a video from the phone together with its subtitle files (.srt / .vtt / .ass): choose them all in one go. “From the PC” copies an episode and its subtitles over Wi-Fi."));
+            if (pcs.isEmpty()) l.addView(Ui.hint(this, app.pc() == null ? "Link the PC and its videos show here, to stream or to copy. “Add a video” takes one from the phone, together with its subtitle files (.srt / .vtt / .ass): choose them all in one go."
+                    : PcVideos.asked(app.lang()) ? PcVideos.offline ? "The PC does not answer. Its videos show here once it was reached." : "The PC has no videos in " + Kit.langName(app.lang()) + " yet." : "Asking the PC for its videos…"));
+            else if (watchTab == 1) l.addView(Ui.hint(this, "Nothing here yet. Copy episodes from the PC for when you are away from it, or add a video of the phone."));
+            if (watchTab == 0) addListen(l);
         } else {
-            if (watchTab == 0) {   // Continue watching: the video touched last and not finished, as the big card of Home
-                File last = null; long lt = 0;
-                for (File f : fs) {
-                    long t = app.prefs().getLong("vpost_" + f.getName(), 0);
-                    if (t > lt && app.prefs().getFloat("vpos_" + f.getName(), 0) >= 5 && !watched(f)) { lt = t; last = f; }
-                }
-                if (last != null) {
-                    final File f = last;
-                    float at = app.prefs().getFloat("vpos_" + f.getName(), 0), dur = app.prefs().getFloat("vdur_" + f.getName(), 0);
-                    String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
-                    String sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
-                    Kit.add(l, Kit.heroWide(this, Thumbs.tile(this, f, vtitle(f), 0f), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
-                }
-            }
             Map<String, List<File>> groups = showGroups(fs);
             List<File> singles = new ArrayList<>();
             for (File f : fs) { Shows.Ep e = Player.epOf(f); if (e.show.isEmpty() || !groups.containsKey(Shows.key(e.show))) singles.add(f); }
             Arrays.sort(fs);
             List<String> keys = new ArrayList<>(groups.keySet());
             keys.sort((x, y) -> Long.compare(lastTouched(groups.get(y)), lastTouched(groups.get(x))));
-            if (watchTab == 0) {                                                  // Home: the shows you are in, then what there is to hear
+            if (watchTab == 0) {                                                  // Home: what is on the phone, then what there is to hear
                 List<String> in = new ArrayList<>();
                 for (String k : keys) if (lastTouched(groups.get(k)) > 0) in.add(k);
-                if (!in.isEmpty()) Ui.add(l, Kit.sectionHead(this, "Your series", "All " + keys.size(), v -> { watchTab = 1; show(); }), 4);
-                for (int i = 0; i < Math.min(4, in.size()); i++) Ui.add(l, showCard(in.get(i), groups.get(in.get(i))), 8);
+                if (!in.isEmpty()) Ui.add(l, Kit.sectionHead(this, pcs.isEmpty() ? "Your series" : "On this phone", "All " + keys.size(), v -> { watchTab = 1; show(); }), 4);
+                for (int i = 0; i < Math.min(pcs.isEmpty() ? 4 : 2, in.size()); i++) Ui.add(l, showCard(in.get(i), groups.get(in.get(i))), 8);
                 if (in.isEmpty()) Kit.add(l, Kit.actionCard(this, fs.length + (fs.length == 1 ? " video" : " videos") + " on the phone", "Choose one in the Library.", "Library", v -> { watchTab = 1; show(); }));
                 addListen(l);
                 return Ui.scroll(this, l);
@@ -1672,6 +1696,226 @@ public final class MainActivity extends Activity {
             for (File f : singles) Ui.add(l, videoItem(f, false), 8);
         }
         return Ui.scroll(this, l);
+    }
+
+    // ---------------------------------------------------------------- the PC's videos: the main way to watch here (21 Dec 2026)
+    private List<PcVideos.Series> pcSeries() {
+        if (app.pc() == null) return new ArrayList<>();
+        PcVideos.refresh(app.lang(), false, () -> { if ("videos".equals(tab) || "home".equals(tab)) show(); });
+        return PcVideos.series(app.lang());
+    }
+
+    /** Copies and transcriptions move on: the page is drawn again when one starts or ends, the numbers on it change by themselves. */
+    private final Jobs.Listener jobs = state -> { if (state && !isFinishing() && "videos".equals(tab)) show(); };
+
+    private void playPc(PcVideos.Series s, PcVideos.Item i) {
+        List<Map<String, Object>> rest = new ArrayList<>();
+        for (int k = s.eps.indexOf(i) + 1; k < s.eps.size() && rest.size() < 3; k++) if (s.eps.get(k).ep.episode >= 0) rest.add(s.eps.get(k).raw);
+        Stream.play(this, i.raw, i.done ? 0 : -1, null, null, rest);
+    }
+
+    private android.widget.FrameLayout pcPicture(int hDp, String fallback, float progress, String... pics) {
+        FrameLayout fl = Thumbs.frame(this, fallback, progress);
+        PcPics.into((android.widget.ImageView) fl.getChildAt(1), pics);
+        if (hDp > 0) fl.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, hDp)));
+        return fl;
+    }
+
+    /** Continue watching: the one touched last, of the PC or of the phone. */
+    private void watchContinue(LinearLayout l, List<PcVideos.Series> pcs, File[] fs) {
+        PcVideos.Series bs = null; PcVideos.Item bi = null; File last = null; long t = 0;
+        for (PcVideos.Series s : pcs) for (PcVideos.Item i : s.eps) if (!i.done && i.pos > 5 && i.touched > t) { t = i.touched; bs = s; bi = i; }
+        if (fs != null) for (File f : fs) {
+            long at = app.prefs().getLong("vpost_" + f.getName(), 0);
+            if (at > t && app.prefs().getFloat("vpos_" + f.getName(), 0) >= 5 && !watched(f)) { t = at; last = f; }
+        }
+        if (last != null) {
+            final File f = last;
+            float at = app.prefs().getFloat("vpos_" + f.getName(), 0), dur = app.prefs().getFloat("vdur_" + f.getName(), 0);
+            String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
+            String sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
+            Kit.add(l, Kit.heroWide(this, Thumbs.tile(this, f, vtitle(f), 0f), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
+        } else if (bi != null) {
+            final PcVideos.Series s = bs; final PcVideos.Item i = bi;
+            float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
+            String sub = i.label() + " · " + (dur > 30 ? Ui.time(Math.max(0, dur - i.pos)) + " left" : "at " + Ui.time(i.pos)) + (i.copy ? " · on the phone" : " · from the PC");
+            Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, "poster:" + i.id, "cover:" + i.sid), "Continue watching", s.name, sub, dur > 30 ? (float) (i.pos / dur) : 0f, v -> playPc(s, i)));
+        }
+    }
+
+    /** The PC's series as pictures, two in a row; MAX 0 = all of them, with a box to find one. */
+    private void pcShelf(LinearLayout l, List<PcVideos.Series> pcs, int max) {
+        if (pcs.isEmpty()) return;
+        boolean some = max > 0 && pcs.size() > max;
+        Ui.add(l, Kit.sectionHead(this, PcVideos.offline ? "On the PC (it does not answer now)" : "From your PC", some ? "All " + pcs.size() : max == 0 ? "Refresh" : null,
+                v -> { if (some) { watchTab = 1; show(); } else PcVideos.refresh(app.lang(), true, () -> { Ui.toast(this, PcVideos.offline ? "The PC does not answer" : "Up to date"); show(); }); }), 4);
+        LinearLayout grid = Ui.col(this);
+        Runnable draw = () -> {
+            grid.removeAllViews();
+            List<View> cells = new ArrayList<>();
+            String q = max > 0 ? "" : pcFind.toLowerCase(Locale.ROOT);
+            for (PcVideos.Series s : pcs) {
+                if (!q.isEmpty() && !s.name.toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (max > 0 && cells.size() >= max) break;
+                PcVideos.Item n = s.next();
+                int done = s.done(), copies = s.copies();
+                String sub = s.eps.size() == 1 ? (n.done ? "watched" : n.pos > 5 ? "at " + Ui.time(n.pos) : "film") : (done >= s.eps.size() ? "all " + s.eps.size() + " watched" : done == 0 && n.pos < 5 ? s.eps.size() + " episodes" : "next: " + n.label());
+                if (copies > 0) sub += " · ↓ " + copies;
+                cells.add(Kit.tile(this, pcPicture(96, s.name, done / (float) s.eps.size(), s.pictures()), s.name, sub, v -> { openPc = s.key; show(); }, null, true));
+            }
+            grid.addView(cells.isEmpty() ? Ui.hint(this, "No series with that name.") : Kit.grid(this, cells, getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2, 10));
+        };
+        if (max == 0 && pcs.size() > 8) {
+            android.widget.EditText find = Ui.input(this, pcFind, "Find a series");
+            find.setSingleLine(true);
+            find.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence x, int a, int b, int c) { pcFind = x.toString().trim(); draw.run(); }
+                @Override public void afterTextChanged(android.text.Editable e) { }
+            });
+            Ui.add(l, find, 10);
+        }
+        draw.run();
+        Kit.add(l, grid);
+    }
+
+    private String pcFind = "";
+
+    /** One series of the PC: play the next episode at once, the next few to take along, and all episodes. */
+    private View pcPage(String key) {
+        PcVideos.Series found = null;
+        for (PcVideos.Series x : pcSeries()) if (x.key.equals(key)) found = x;
+        if (found == null) return null;
+        final PcVideos.Series s = found;
+        LinearLayout l = Ui.col(this);
+        l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 24));
+        l.addView(backRow("Watch", () -> { openPc = null; show(); }));
+        PcVideos.Item n = s.next();
+        int done = s.done();
+        boolean film = s.eps.size() == 1;
+        Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, s.pictures()), done == s.eps.size() ? "Watch again" : n.pos > 5 ? "Continue" : "Play", s.name,
+                (film ? "" : n.label() + " · ") + (n.pos > 5 && !n.done ? "at " + Ui.time(n.pos) + " · " : "") + (n.copy ? "on the phone" : "from the PC"), done / (float) s.eps.size(), v -> playPc(s, n)), 12);
+        if (PcVideos.offline) Ui.add(l, Ui.hint(this, "The PC does not answer now: only the episodes on the phone play."), 8);
+        List<PcVideos.Item> next = s.toCopy(3), all = new ArrayList<>();
+        long size = 0;
+        for (PcVideos.Item i : s.eps) if (!i.copy) { all.add(i); size += i.size; }
+        if (!all.isEmpty() && !film) {
+            List<View> acts = new ArrayList<>();
+            if (!next.isEmpty() && next.size() < all.size()) acts.add(Kit.assist(this, "↓ Next " + next.size(), "Copy the next episodes to the phone", true, v -> copyPc(next)));
+            long sz = size;
+            acts.add(Kit.assist(this, "↓ All " + all.size() + " (" + Ui.size(size) + ")", "Copy every episode not on the phone yet", next.isEmpty(), v ->
+                    Ui.dialog(this).setTitle("Copy " + all.size() + " episodes?").setMessage(Ui.size(sz) + " goes to the phone. " + Ui.size(app.videoDir().getUsableSpace()) + " is free.").setPositiveButton("Copy", (d, w) -> copyPc(all)).setNegativeButton("Cancel", null).show()));
+            if (s.copies() > 0) acts.add(Kit.assist(this, "Tidy up", "Take watched copies off the phone", false, v -> tidyPc(s)));
+            Kit.add(l, strip(acts), 12);
+        }
+        for (PcVideos.Item i : s.eps) {
+            float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
+            View pic = Kit.sized(pcPicture(0, i.label(), i.done ? 1f : dur > 30 ? (float) (i.pos / dur) : 0f, "poster:" + i.id), 104, 58);
+            String sub = (i.done ? "✓ watched · " : i.pos > 5 ? "at " + Ui.time(i.pos) + " · " : "") + (i.subs() == 0 && !i.copy ? "no subtitles · " : "") + (i.copy ? "on the phone" : Ui.size(i.size));
+            Ui.add(l, Kit.pictureRow(this, pic, film ? s.name : i.subject(), sub, new CopyButton(i), v -> playPc(s, i), v -> { pcMenu(s, i); return true; }), 8);
+        }
+        return Ui.scroll(this, l);
+    }
+
+    private void copyPc(List<PcVideos.Item> is) {
+        List<Map<String, Object>> vs = new ArrayList<>();
+        for (PcVideos.Item i : is) vs.add(i.raw);
+        Stream.copy(this, vs);
+    }
+
+    /** The button at the end of an episode of the PC: ↓ copies it, then how far it is (tap: stop), ✓ when it is on the phone. */
+    private final class CopyButton extends android.widget.TextView implements Jobs.Listener {
+        private final PcVideos.Item i;
+
+        CopyButton(PcVideos.Item i) {
+            super(MainActivity.this);
+            this.i = i;
+            setGravity(Gravity.CENTER);
+            setTypeface(Ui.medium());
+            setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(MainActivity.this, 48), Ui.dp(MainActivity.this, 48)));
+            setBackground(Ui.press(0x00000000, 0, Ui.dp(MainActivity.this, 24)));
+            jobs(false);
+        }
+
+        @Override public void jobs(boolean state) {
+            Jobs.Job j = Jobs.get(i.job());
+            boolean on = j != null && j.active();
+            setTextSize(on ? 13 : 20);
+            setText(on ? (j.state.equals("waiting") ? "…" : j.percent + "%") : i.copy ? "✓" : "↓");
+            setTextColor(on || i.copy ? Ui.ACCENT : Ui.DIM);
+            setContentDescription(on ? "Copying, stop" : i.copy ? "On the phone" : "Copy to the phone");
+            setOnClickListener(v -> {
+                if (on) Ui.choose(MainActivity.this, "Copying: " + i.subject(), new String[]{"Stop (it goes on from there next time)"}, -1, x -> Jobs.cancel(i.job()));
+                else if (i.copy) removeCopy(i);
+                else copyPc(java.util.Collections.singletonList(i));
+            });
+        }
+
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); Jobs.listen(this); }
+        @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); Jobs.unlisten(this); }
+    }
+
+    private void removeCopy(PcVideos.Item i) {
+        Ui.dialog(this).setTitle("Take this copy off the phone?").setMessage(i.subject() + " (" + Ui.size(i.size) + "). It stays on the PC, and where you stopped is kept.")
+                .setPositiveButton("Take it off", (d, w) -> { dropCopy(i); show(); }).setNegativeButton("Keep", null).show();
+    }
+
+    private void dropCopy(PcVideos.Item i) {
+        if (i.here == null || !i.copy) return;
+        for (File s : Player.subsOf(i.here)) s.delete();
+        i.here.delete();
+    }
+
+    private void tidyPc(PcVideos.Series s) {
+        List<PcVideos.Item> old = new ArrayList<>();
+        long size = 0;
+        for (PcVideos.Item i : s.eps) if (i.copy && i.done) { old.add(i); size += i.size; }
+        if (old.isEmpty()) { Ui.toast(this, "None of the copies is watched yet"); return; }
+        Ui.dialog(this).setTitle("Take " + old.size() + " watched off the phone?").setMessage(Ui.size(size) + " gets free. They stay on the PC.")
+                .setPositiveButton("Take them off", (d, w) -> { for (PcVideos.Item i : old) dropCopy(i); show(); }).setNegativeButton("Keep", null).show();
+    }
+
+    private void pcMenu(PcVideos.Series s, PcVideos.Item i) {
+        List<String> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
+        names.add("▶  Play from the start"); acts.add(() -> Stream.play(this, i.raw, 0, null, null));
+        names.add(i.copy ? "Take the copy off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (i.copy) removeCopy(i); else copyPc(java.util.Collections.singletonList(i)); });
+        if (i.here != null) { names.add(i.done ? "Mark as not watched" : "Mark as watched"); acts.add(() -> { markWatched(i.here, !i.done); show(); }); }
+        if (i.here != null) { names.add("Find subtitles on the internet"); acts.add(() -> findSubs(i.here)); names.add("Make subtitles…"); acts.add(() -> makeSubs(i.here)); }
+        Ui.choose(this, i.subject(), names.toArray(new String[0]), -1, k -> acts.get(k).run());
+    }
+
+    private void markWatched(File f, boolean done) {
+        android.content.SharedPreferences.Editor ed = app.prefs().edit().putBoolean("vdone_" + f.getName(), done).putLong("vpost_" + f.getName(), System.currentTimeMillis());
+        if (!done) ed.putFloat("vpos_" + f.getName(), 0);
+        ed.apply();
+    }
+
+    /** What is being copied or transcribed now, and what did not work. */
+    private void jobsCard(LinearLayout l) {
+        for (Jobs.Job j : Jobs.all()) {
+            if (j.state.equals("failed"))
+                Ui.add(l, Kit.actionCard(this, "Not finished: " + j.title, j.error, "Close", v -> { Jobs.cancel(j.id); show(); }), 10);
+        }
+        int n = Jobs.active();
+        if (n == 0) return;
+        LinearLayout c = Kit.card(this, null);
+        TextView t = Ui.text(this, "", 14, Ui.TEXT), s = Ui.text(this, "", 12, Ui.DIM);
+        t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(t); c.addView(s);
+        Jobs.Listener draw = x -> {
+            Jobs.Job run = null;
+            for (Jobs.Job j : Jobs.all()) if (j.state.equals("running")) run = j;
+            int more = Jobs.active() - (run == null ? 0 : 1);
+            t.setText(run == null ? "Getting ready…" : run.title);
+            s.setText(run == null ? "" : run.percent + "% · " + run.note + (more > 0 ? " · " + more + " more waiting" : ""));
+        };
+        draw.jobs(false);
+        c.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { Jobs.listen(draw); }
+            @Override public void onViewDetachedFromWindow(View v) { Jobs.unlisten(draw); }
+        });
+        c.setOnClickListener(v -> Ui.choose(this, "Copying and transcribing", new String[]{"Stop everything"}, -1, k -> { for (Jobs.Job j : Jobs.all()) if (j.active()) Jobs.cancel(j.id); }));
+        Ui.add(l, c, 12);
     }
 
     private int watchTab;                                  // 0 Home, 1 Library, 2 Up next, 3 Discover
@@ -1698,6 +1942,14 @@ public final class MainActivity extends Activity {
     private View watchNext(LinearLayout l) {
         File[] fs = myVideos();
         int n = 0;
+        java.util.Set<String> had = new java.util.HashSet<>();
+        for (PcVideos.Series s : pcSeries()) {                                    // the PC's series you are in come first
+            PcVideos.Item i = s.next();
+            had.add(Shows.key(s.name));
+            if (s.touched() == 0 || i.done || s.eps.size() < 2 || n >= 12) continue;
+            if (n++ == 0) Ui.add(l, Kit.sectionHead(this, "Next episodes", null, null), 8);
+            Ui.add(l, Kit.pictureRow(this, Kit.sized(pcPicture(0, s.name, 0f, "poster:" + i.id, "cover:" + i.sid), 104, 58), s.name, i.subject() + (i.pos > 5 ? " · at " + Ui.time(i.pos) : ""), new CopyButton(i), v -> playPc(s, i), v -> { openPc = s.key; show(); return true; }), 8);
+        }
         if (fs != null) {
             Map<String, List<File>> groups = showGroups(fs);
             List<String> keys = new ArrayList<>(groups.keySet());
@@ -1705,7 +1957,7 @@ public final class MainActivity extends Activity {
             for (String k : keys) {
                 List<File> eps = groups.get(k);
                 File nx = nextEpisode(eps);
-                if (nx == null || watched(nx) || lastTouched(eps) == 0) continue;
+                if (nx == null || watched(nx) || lastTouched(eps) == 0 || had.contains(k)) continue;
                 if (n++ == 0) Ui.add(l, Kit.sectionHead(this, "Next episodes", null, null), 8);
                 Ui.add(l, Kit.pictureRow(this, videoTile(nx, 104, 58), showName(eps), Player.epOf(nx).longLabel(), null, v -> openVideo(nx), null), 8);
             }
@@ -1724,7 +1976,6 @@ public final class MainActivity extends Activity {
             Kit.add(l, Kit.actionCard(this, "Link the PC", "Its videos, podcasts, clips and lists then show here.", "Link", v -> toSettings()));
             return Ui.scroll(this, l);
         }
-        Kit.add(l, Kit.actionCard(this, "Videos on the PC", "Stream one, or copy it to the phone", "Open", v -> pcVideos()), 8);
         Kit.add(l, Kit.actionCard(this, "MyAnimeList", "Watching and Plan to watch, with how much you understand", "Open", v -> PcLists.mal(this)), 8);
         Kit.add(l, Kit.actionCard(this, "Search lines", "In every video and book on the PC", "Open", v -> PcMedia.search(this, null)), 8);
         Kit.add(l, Kit.actionCard(this, "Saved clips", "From the PC and the phone", "Open", v -> PcLists.clips(this)), 8);
@@ -1852,30 +2103,42 @@ public final class MainActivity extends Activity {
     /** How the PC makes the subtitles (8 Dec 2026): Whisper on the PC, or Groq / Azure in the cloud with the PC's keys; and a translation too. */
     private String trAsr = "", trTo = "";
 
-    private void whisperOnPc(File f) {
+    /** Every way there is now: the PC when it answers, and Groq / Azure straight from the phone with a key kept here (they work with the PC off). */
+    private void makeSubs(File f) {
         PcLink pc = app.pc();
-        if (pc == null) { Ui.toast(this, "Paste the PC link in Settings first: the PC makes the subtitles"); return; }
+        if (pc != null) Ui.toast(this, "Looking for the PC…");
         app.bg(() -> {
-            Map<String, Object> c;
-            try { c = pc.get("/api/pocket/cloud", 10000); } catch (IOException e) { c = new java.util.HashMap<>(); }
-            Map<String, Object> cl = c;
+            Map<String, Object> c = null;
+            if (pc != null) try { c = pc.get("/api/pocket/cloud", 6000); } catch (IOException ignored) { }
+            Map<String, Object> cl = c == null ? new java.util.HashMap<>() : c;
+            boolean on = c != null;
             app.post(() -> {
-                List<String> ways = new ArrayList<>(), ids = new ArrayList<>();
-                ways.add("Whisper on the PC (free, slower)"); ids.add("whisper");
-                if (Boolean.TRUE.equals(cl.get("groq"))) { ways.add("Groq in the cloud (fast)"); ids.add("groq"); }
-                if (Boolean.TRUE.equals(cl.get("azure"))) { ways.add("Azure Speech in the cloud"); ids.add("azure"); }
-                String to = app.prefs().getString("tr_to", "en");
-                int n = ways.size();
-                for (int k = 0; k < n; k++) { ways.add(ways.get(k).replaceFirst(" \\(.*", "") + " + translation (" + to.toUpperCase(Locale.ROOT) + ")"); ids.add(ids.get(k) + "+"); }
-                if (n == 1) ways.set(0, ways.get(0) + "\n(Groq / Azure: add a key on the PC's Transcribe page)");
-                Ui.choose(this, "Make subtitles with", ways.toArray(new String[0]), -1, w -> {
-                    String id = ids.get(w);
-                    trAsr = id.replace("+", "");
-                    trTo = id.endsWith("+") ? to : "";
-                    whisperGo(f, pc);
-                });
+                List<String> ways = new ArrayList<>(); List<Runnable> go = new ArrayList<>();
+                boolean stream = Stream.isStream(f);
+                String to = app.prefs().getString("tr_to", "en"), plus = " + translation (" + to.toUpperCase(Locale.ROOT) + ")";
+                if (!stream) for (String k : new String[]{"groq", "azure"}) if (Transcribe.ready(k)) { ways.add(Transcribe.name(k) + ", straight from the phone"); go.add(() -> askSound(f, k)); }
+                if (on) {
+                    String[][] pcw = {{"whisper", "Whisper on the PC (free, slower)", "Whisper on the PC"}, {"groq", "Groq, through the PC", "Groq, through the PC"}, {"azure", "Azure Speech, through the PC", "Azure Speech, through the PC"}};
+                    for (String[] w : pcw) {
+                        if (!w[0].equals("whisper") && !Boolean.TRUE.equals(cl.get(w[0]))) continue;
+                        ways.add(w[1]); go.add(() -> { trAsr = w[0]; trTo = ""; whisperGo(f, pc); });
+                        ways.add(w[2] + plus); go.add(() -> { trAsr = w[0]; trTo = to; whisperGo(f, pc); });
+                    }
+                }
+                if (!Transcribe.ready("groq") && !Transcribe.ready("azure")) { ways.add("Add a Groq or Azure key to the phone (works with the PC off)…"); go.add(() -> { toSettings(); settingsSec = "TRANSCRIPTION"; show(); }); }
+                Ui.choose(this, on || pc == null ? "Make subtitles with" : "The PC is off. Make subtitles with", ways.toArray(new String[0]), -1, w -> go.get(w).run());
             });
         });
+    }
+
+    /** Which language is spoken (the video's own, else asked), then off it goes. */
+    private void askSound(File f, String kind) {
+        String own = vlang(f), lang = own.isEmpty() || own.equals("en") && !app.lang().equals("en") ? app.lang() : own;
+        Ui.dialog(this).setTitle(Transcribe.name(kind) + " · " + Kit.langName(lang)).setMessage("The sound of this video, made small (about 11 MB an hour), is sent to " + Transcribe.name(kind) + " with your key. The picture stays on the phone. The subtitles are saved next to the video.")
+                .setPositiveButton("Make them", (d, w) -> Transcribe.start(this, f, lang, kind)).setNeutralButton("Other language", (d, w) -> {
+                    String[] ls = langList();
+                    Ui.choose(this, "Spoken in the video", ls, -1, i -> Transcribe.start(this, f, ls[i], kind));
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void whisperGo(File f, PcLink pc) {
@@ -2194,20 +2457,25 @@ public final class MainActivity extends Activity {
             ((LinearLayout.LayoutParams) pr.getLayoutParams()).topMargin = Ui.dp(this, 6);
             it.addView(pr);
         }
+        Jobs.Job tj = Jobs.get(Transcribe.job(f));
+        if (subs == 0 && !streamed && fsize >= 0 && (tj == null || !tj.active())) {        // no subtitles: the way to get them, in sight
+            TextView mk = Kit.chip(this, "Make subtitles", false, v -> makeSubs(f));
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mp.topMargin = Ui.dp(this, 8);
+            it.addView(mk, mp);
+        }
         it.setOnLongClickListener(v -> {
-            String[] acts = {done ? "Mark as not watched" : "Mark as watched", linked ? "Remove from the app (the video itself stays)" : "Delete this video and its subtitles", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles with Whisper (on the PC)",
+            String[] acts = {done ? "Mark as not watched" : "Mark as watched", linked ? "Remove from the app (the video itself stays)" : "Delete this video and its subtitles", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles (Whisper on the PC, Groq or Azure)…",
                     streamed ? "Copy to the phone (plays without the PC)" : null};
             if (acts[6] == null) acts = java.util.Arrays.copyOf(acts, 6);
             Ui.choose(this, vtitle(f), acts, -1, w -> {
-                if (w == 6) { Stream.keepCopy(this, f, this::show); return; }
+                if (w == 6) { Stream.keepCopy(this, f); return; }
                 if (w == 2) { pickVideoLang(f); return; }
                 if (w == 3) { findSubs(f); return; }
                 if (w == 4) { addToPlaylist(f); return; }
-                if (w == 5) { whisperOnPc(f); return; }
+                if (w == 5) { makeSubs(f); return; }
                 if (w == 0) {
-                    android.content.SharedPreferences.Editor ed = app.prefs().edit().putBoolean("vdone_" + f.getName(), !done).putLong("vpost_" + f.getName(), System.currentTimeMillis());
-                    if (done) ed.putFloat("vpos_" + f.getName(), 0);
-                    ed.apply();
+                    markWatched(f, !done);
                 } else {
                     for (File s : Player.subsOf(f)) s.delete();
                     f.delete();
@@ -2224,130 +2492,6 @@ public final class MainActivity extends Activity {
         try (android.content.res.AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(Player.videoUri(link), "r")) {
             return fd == null ? -1 : fd.getLength();
         } catch (Exception e) { return -1; }
-    }
-
-    private void pcVideos() {
-        PcLink pc = app.pc();
-        if (pc == null) { Ui.toast(this, "Paste the PC link in Settings first"); return; }
-        String lang = app.lang();
-        app.bg(() -> {
-            try {
-                List<Object> vs = Json.arr(pc.get("/api/pocket/videos?lang=" + PcLink.enc(lang), 30000).get("videos"));
-                app.post(() -> {
-                    if (vs.isEmpty()) { Ui.alert(this, "Videos on the PC", "Nothing yet: the PC lists the folders of videos you watched in " + lang.toUpperCase(Locale.ROOT) + "."); return; }
-                    pcLibrary(pc, vs);
-                });
-            } catch (IOException e) { app.post(() -> Ui.alert(this, "Could not reach the PC", explain(e))); }
-        });
-    }
-
-    /** The PC's videos as its series (with how many episodes are already on the phone); tap a series for its episodes, tap an episode to copy it. */
-    private void pcLibrary(PcLink pc, List<Object> vs) {
-        Map<String, List<Map<String, Object>>> bySeries = new java.util.LinkedHashMap<>();
-        for (Object o : vs) {
-            Map<String, Object> v = Json.obj(o);
-            String name = Json.str(v.get("name"), "?"), series = Json.str(v.get("series"), "");
-            Shows.Ep e = Shows.of(name);
-            String key = !e.show.isEmpty() ? e.show : (!series.isEmpty() ? Shows.pretty(series) : Shows.pretty(name));
-            bySeries.computeIfAbsent(key, k -> new ArrayList<>()).add(v);
-        }
-        java.util.Set<String> have = new java.util.HashSet<>();
-        File[] mine = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-        if (mine != null) for (File f : mine) have.add(Player.videoName(f).toLowerCase(Locale.ROOT));
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 14));
-        android.app.Dialog[] d = new android.app.Dialog[1];
-        for (Map.Entry<String, List<Map<String, Object>>> en : bySeries.entrySet()) {
-            List<Map<String, Object>> eps = en.getValue();
-            int got = 0;
-            for (Map<String, Object> v : eps) if (have.contains(Json.str(v.get("name"), "").toLowerCase(Locale.ROOT))) got++;
-            String sub = eps.size() == 1 ? Shows.of(Json.str(eps.get(0).get("name"), "")).longLabel() : eps.size() + " episodes";
-            if (got > 0) sub += (sub.isEmpty() ? "" : " · ") + got + " on the phone";
-            LinearLayout it = Ui.item(this, en.getKey(), sub, v -> { Ui.dismiss(d[0]); pcEpisodes(pc, en.getKey(), eps, vs); });
-            Ui.add(l, it, 6);
-        }
-        d[0] = Ui.sheet(this, "Videos on the PC (" + app.lang().toUpperCase(Locale.ROOT) + ")", Ui.scroll(this, l), true);
-    }
-
-    private void pcEpisodes(PcLink pc, String series, List<Map<String, Object>> eps, List<Object> all) {
-        eps.sort((a, b) -> Long.compare(Shows.of(Json.str(a.get("name"), "")).order(), Shows.of(Json.str(b.get("name"), "")).order()));
-        java.util.Set<String> have = new java.util.HashSet<>();                 // real copies (a streamed one is only a link)
-        File[] mine = app.videoDir().listFiles((d, n) -> Player.isVideo(n) && !n.toLowerCase(Locale.ROOT).endsWith(".vlink"));
-        if (mine != null) for (File f : mine) have.add(Player.videoName(f).toLowerCase(Locale.ROOT));
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 14));
-        android.app.Dialog[] d = new android.app.Dialog[1];
-        l.addView(Ui.small(this, "‹ All series", v -> { Ui.dismiss(d[0]); pcLibrary(pc, all); }));
-        // offline: the next episodes you have not finished, or every one not on the phone yet (8 Dec 2026)
-        List<Map<String, Object>> missing = new ArrayList<>(), next = new ArrayList<>();
-        int lastDone = -1;
-        for (int k = 0; k < eps.size(); k++) if (Json.bool(eps.get(k).get("done"), false) || Json.num(eps.get(k).get("pos"), 0) > 5) lastDone = k;
-        for (int k = 0; k < eps.size(); k++) {
-            Map<String, Object> v = eps.get(k);
-            if (have.contains(Json.str(v.get("name"), "").toLowerCase(Locale.ROOT))) continue;
-            missing.add(v);
-            if (k >= Math.max(0, lastDone) && !Json.bool(v.get("done"), false) && next.size() < 3) next.add(v);
-        }
-        if (!missing.isEmpty()) {
-            Flow acts = new Flow(this, 8);
-            if (!next.isEmpty() && next.size() < missing.size()) acts.addView(Kit.textButton(this, "⬇ Next " + next.size() + " for offline", "Copy the next episodes to the phone", false, v -> { Ui.dismiss(d[0]); Stream.copyMany(this, next, this::show); }));
-            long sz = 0;
-            for (Map<String, Object> v : missing) sz += (long) Json.num(v.get("size"), 0);
-            acts.addView(Kit.textButton(this, "⬇ All " + missing.size() + " (" + Ui.size(sz) + ")", "Copy every episode not on the phone yet", false, v -> { Ui.dismiss(d[0]); Stream.copyMany(this, missing, this::show); }));
-            Ui.add(l, acts, 10);
-        }
-        for (Map<String, Object> v : eps) {
-            String name = Json.str(v.get("name"), "?");
-            Shows.Ep e = Shows.of(name);
-            boolean there = have.contains(name.toLowerCase(Locale.ROOT));
-            int subs = Json.arr(v.get("subs")).size();
-            String own = Json.str(v.get("title"), "");
-            String head = (e.episode >= 0 ? e.longLabel() : Shows.pretty(name)) + (own.isEmpty() ? "" : " · " + own);
-            double pos = Json.num(v.get("pos"), 0);
-            String sub = Ui.size((long) Json.num(v.get("size"), 0)) + " · " + (subs == 0 ? "no subtitles" : subs + " subtitle file" + (subs > 1 ? "s" : ""))
-                    + (Json.bool(v.get("done"), false) ? " · watched" : pos > 5 ? " · at " + Ui.time(pos) : "") + (there ? " · on the phone" : "");
-            LinearLayout it = Ui.item(this, (there ? "✓  " : Json.bool(v.get("done"), false) ? "◉  " : "") + head, sub, x -> {
-                if (there) { Ui.dismiss(d[0]); Stream.play(this, v, -1, null, null); return; }
-                Ui.choose(this, head, new String[]{"▶  Watch now, from the PC", "⬇  Copy to the phone (plays without the PC)"}, -1, i -> {
-                    Ui.dismiss(d[0]);
-                    if (i == 0) Stream.play(this, v, -1, null, null); else copyVideo(pc, v);
-                });
-            });
-            Ui.add(l, it, 6);
-        }
-        d[0] = Ui.sheet(this, series, Ui.scroll(this, l), true);
-    }
-
-    private void copyVideo(PcLink pc, Map<String, Object> v) {
-        String name = Json.str(v.get("name"), "video.mp4").replaceAll("[\\\\/:*?\"<>|]", "_");
-        File dest = new File(app.videoDir(), name);
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        TextView msg = Ui.text(this, "Copying " + name, 14, Ui.TEXT);
-        LinearLayout box = Ui.col(this);
-        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), 0);
-        box.addView(msg);
-        box.addView(bar);
-        final boolean[] cancel = {false};
-        AlertDialog dlg = Ui.dialog(this).setTitle("Copying from the PC").setView(box).setCancelable(false)
-                .setNegativeButton("Stop (kept: it continues next time)", (d, w) -> cancel[0] = true).show();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);      // a sleeping phone drops the Wi-Fi
-        app.bg(() -> {
-            try {
-                for (Object s : Json.arr(v.get("subs"))) {
-                    Map<String, Object> sm = Json.obj(s);
-                    pc.download("/api/pocket/file?id=" + Json.str(sm.get("id"), ""), new File(app.videoDir(), Json.str(sm.get("name"), "sub.srt").replaceAll("[\\\\/:*?\"<>|]", "_")), null);
-                }
-                pc.download("/api/pocket/file?id=" + Json.str(v.get("id"), ""), dest, new PcLink.Bytes() {
-                    @Override public void progress(long done, long total) { app.post(() -> bar.setProgress(total > 0 ? (int) (done * 1000 / total) : 0)); }
-                    @Override public boolean cancelled() { return cancel[0]; }
-                });
-                app.prefs().edit().putString("vlang_" + name, app.lang()).apply();
-                app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.toast(this, name + " copied"); show(); });
-            } catch (IOException e) {
-                app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (!cancel[0]) Ui.alert(this, "Could not copy", explain(e)); show(); });
-            }
-        });
     }
 
     // ================================================================ words
@@ -2573,7 +2717,7 @@ public final class MainActivity extends Activity {
         l.addView(Ui.section(this, "Look"));
         g = Ui.group(this);
         String cur = app.prefs().getString("theme", "pc");
-        Ui.pickRow(g, "Theme", "pc".equals(cur) ? "Same as the PC" : Ui.themeName(cur), v -> Pickers.theme(this, this::recreate));
+        Ui.pickRow(g, "Theme", Ui.themeName(cur) + ("dark".equals(Ui.mode(this)) ? " · always dark" : "system".equals(Ui.mode(this)) ? " · follows the phone" : ""), v -> Pickers.theme(this, this::recreate));
         String[] bsK = {"glow", "glass", "pill", "plain"}, bsN = {"Glow", "Glass", "Pill", "Plain ▶"};
         int bsI = Math.max(0, java.util.Arrays.asList(bsK).indexOf(app.prefs().getString("banner_btn", "glow")));
         Ui.pickRow(g, "Banner buttons", bsN[bsI], v -> Ui.choose(this, "Banner buttons (as the PC's)", bsN, bsI, i -> { app.prefs().edit().putString("banner_btn", bsK[i]).apply(); show(); }));
@@ -2690,6 +2834,13 @@ public final class MainActivity extends Activity {
                         rm / 60, rm % 60, true).show());
         Ui.add(l, g, 0);
 
+        l.addView(Ui.section(this, "Transcription"));
+        g = Ui.group(this);
+        for (String k : new String[]{"groq", "azure"}) Ui.pickRow(g, Transcribe.name(k), Transcribe.state(k), v -> Transcribe.ask(this, k, this::show));
+        if (app.pc() != null) Ui.pickRow(g, "Take the keys from the PC", "the ones of its Transcribe page", v -> Transcribe.fromPc(this, this::show));
+        Ui.add(l, g, 0);
+        l.addView(Ui.hint(this, "With a key the phone makes subtitles by itself, also with the PC off: Watch → a video without subtitles → Make subtitles. Only the sound is sent. The keys stay on this phone and are left out of backups."));
+
         l.addView(Ui.section(this, "Backup"));
         g = Ui.group(this);
         Ui.pickRow(g, "Make a backup", "words, details, settings, books, tray", v -> {
@@ -2777,7 +2928,7 @@ public final class MainActivity extends Activity {
                 pc == null ? "Link" : "Sync", v -> { if (pc == null) { settingsSec = "THE PC"; show(); } else sync(); }));
 
         // groups named and ordered as on the PC; a section nobody placed still shows, in the last one
-        String[][] order = {{"Look and phone", "LOOK", "THE PC", "REMINDER"}, {"Reading, watching and words", "WATCHING AND READING", "DICTIONARIES"},
+        String[][] order = {{"Look and phone", "LOOK", "THE PC", "REMINDER"}, {"Reading, watching and words", "WATCHING AND READING", "TRANSCRIPTION", "DICTIONARIES"},
                 {"Cards and sound", "CARDS", "SENTENCE AUDIO"}, {"App and files", "BACKUP", "STORAGE", "GAME CONTROLLER", "THIS APP"}};
         Map<String, String> hints = new java.util.HashMap<>();
         hints.put("LOOK", Ui.themeName(app.prefs().getString("theme", "pc")));

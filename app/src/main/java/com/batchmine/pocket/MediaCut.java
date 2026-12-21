@@ -221,6 +221,39 @@ public final class MediaCut {
         }
     }
 
+    /** The length of a sound file in seconds (0 when it cannot be read). */
+    static double seconds(File f) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try { r.setDataSource(f.getPath()); return Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0; }
+        catch (RuntimeException e) { return 0; }
+        finally { try { r.release(); } catch (Exception ignored) { } }
+    }
+
+    /** START to END of an .m4a made by smallAudio (AAC-LC, 16 kHz, mono) as a plain .aac stream: Azure Speech lists AAC, not the .m4a box. */
+    static File adts(File m4a, double start, double end, File out) throws IOException {
+        MediaExtractor ex = new MediaExtractor();
+        try (OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(out))) {
+            ex.setDataSource(m4a.getPath());
+            ex.selectTrack(0);
+            ex.seekTo((long) (start * 1_000_000), MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+            ByteBuffer b = ByteBuffer.allocate(1 << 16);
+            byte[] d = new byte[1 << 16];
+            for (int n; (n = ex.readSampleData(b, 0)) >= 0 && ex.getSampleTime() <= end * 1_000_000; ex.advance()) {
+                o.write(adtsHead(n));
+                b.position(0); b.get(d, 0, n); b.clear();
+                o.write(d, 0, n);
+            }
+            return out;
+        } catch (RuntimeException e) { throw new IOException("could not cut the sound: " + e.getMessage()); }
+        finally { ex.release(); }
+    }
+
+    /** The 7 bytes in front of every AAC-LC frame of N bytes (16 kHz, one channel). */
+    static byte[] adtsHead(int n) {
+        int len = n + 7, rate = 8, ch = 1;
+        return new byte[]{(byte) 0xFF, (byte) 0xF1, (byte) ((1 << 6) | (rate << 2) | (ch >> 2)), (byte) (((ch & 3) << 6) | (len >> 11)), (byte) (len >> 3), (byte) (((len & 7) << 5) | 0x1F), (byte) 0xFC};
+    }
+
     public interface Progress { void at(double fraction); }
 
     /**

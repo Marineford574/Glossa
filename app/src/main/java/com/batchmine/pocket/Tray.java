@@ -152,7 +152,7 @@ final class Tray {
         List<Cards.Request> l = all();
         if (l.isEmpty()) return;
         save(new ArrayList<>());
-        for (Cards.Request r : l) Cards.keepForPc(a, r, null, null, false);
+        for (Cards.Request r : l) Cards.keepForPc(a, r, null, null);
         Ui.toast(a, l.size() + " card(s) sent to the PC");
         if (changed != null) changed.run();
         if (a instanceof MainActivity) ((MainActivity) a).syncNow();

@@ -27,31 +27,59 @@ public final class Ui {
     public static final int BAD = 0xFFE5534B, GOOD = 0xFF33D17A;
     public static boolean LIGHT = false;
 
-    /** id, name, background, surface, card, text, dim text, accent, text on the accent, light (1/0): the same themes as the PC. */
+    /** id, name, background, surface, card, text, dim text, accent, text on the accent, light (1/0), group, its dark variant ("" = none):
+     *  the same themes as the PC (mine_gui_look.js), language and seasonal ones too. */
     public static final String[][] THEMES = {
-            {"midnight", "Midnight", "#0f1014", "#181a20", "#22252e", "#f2f3f5", "#a3a7b3", "#5b9cf0", "#0f1014", "0"},
-            {"daylight", "Daylight", "#f5f6f8", "#ffffff", "#eceef2", "#16181d", "#575c69", "#2563d9", "#ffffff", "1"},
-            {"paper", "Paper", "#f3ead6", "#fbf5e7", "#eadcbd", "#3a2e21", "#6a5843", "#a8501a", "#fff8ee", "1"},
-            {"arctic", "Arctic", "#2e3440", "#353c4a", "#3f4757", "#eceff4", "#b3bccc", "#88c0d0", "#1f242d", "0"},
-            {"forest", "Forest", "#0e1915", "#14231d", "#1c3029", "#e7f1ec", "#9db3a8", "#4cc38a", "#0b1511", "0"},
-            {"oled", "Pure black", "#000000", "#0c0c0e", "#18181c", "#ffffff", "#a0a0aa", "#a78bfa", "#0c0a14", "0"},
-            {"mocha", "Mocha", "#1a1512", "#231c18", "#30261f", "#f3ebe3", "#b9a898", "#e0b07a", "#1c130b", "0"},
-            {"mist", "Mist", "#e9eef3", "#f7f9fb", "#d9e1ea", "#1b2430", "#52606f", "#3d7a9c", "#ffffff", "1"},
-            {"synthwave", "Synthwave", "#130a22", "#1c1033", "#2a1748", "#fbefff", "#c3aedd", "#ff4fd8", "#1a0820", "0"},
-            {"ember", "Ember", "#1a0f0b", "#25150f", "#361f16", "#fff1e8", "#d1ad9b", "#ff7a3d", "#1c0d06", "0"},
-            {"aurora", "Aurora", "#061a24", "#0b2532", "#123341", "#e6f8fb", "#a0c6cf", "#2ee6c5", "#03140f", "0"},
-            {"sakura", "Sakura", "#fff4f6", "#ffffff", "#fbe3ea", "#2b1820", "#6f5260", "#d63b73", "#ffffff", "1"},
-            {"matcha", "Matcha", "#eef2e4", "#f8faf2", "#dde5cb", "#1f2a17", "#55623f", "#4f7a28", "#ffffff", "1"},
-            {"arcade", "Arcade", "#0b0f0b", "#111811", "#1a251a", "#d9ffd4", "#8fbf88", "#39ff6a", "#031006", "0"},
-            {"cosmic", "Cosmic", "#0a0e24", "#111735", "#1b2349", "#f1f0ff", "#a9add6", "#ffc94d", "#1a1203", "0"},
-            {"tropic", "Tropic", "#06211f", "#0b2e2b", "#123f3a", "#effbf6", "#a3cdc3", "#ff6f61", "#210806", "0"},
-            {"dark", "Classic dark", "#0f0f11", "#1a1a1e", "#26262b", "#e7e7ea", "#9a9aa3", "#3d7bd6", "#ffffff", "0"},
-            {"black", "Classic OLED", "#000000", "#121214", "#1e1e22", "#e7e7ea", "#9a9aa3", "#3d7bd6", "#ffffff", "0"},
-            {"dim", "Classic dim", "#1c1c1f", "#26262b", "#303036", "#e7e7ea", "#9a9aa3", "#3d7bd6", "#ffffff", "0"},
-            {"light", "Classic light", "#fbfbfc", "#ffffff", "#ececef", "#1e1f24", "#5d5f66", "#2f6fcb", "#ffffff", "1"}};
+            {"midnight", "Midnight", "#0f1014", "#181a20", "#22252e", "#f2f3f5", "#a3a7b3", "#5b9cf0", "#0f1014", "0", "calm", ""},
+            {"daylight", "Daylight", "#f5f6f8", "#ffffff", "#eceef2", "#16181d", "#575c69", "#2563d9", "#ffffff", "1", "calm", "daylight-dark"},
+            {"paper", "Paper", "#f3ead6", "#fbf5e7", "#eadcbd", "#3a2e21", "#6a5843", "#a8501a", "#fff8ee", "1", "calm", "paper-dark"},
+            {"arctic", "Arctic", "#2e3440", "#353c4a", "#3f4757", "#eceff4", "#b3bccc", "#88c0d0", "#1f242d", "0", "calm", ""},
+            {"forest", "Forest", "#0e1915", "#14231d", "#1c3029", "#e7f1ec", "#9db3a8", "#4cc38a", "#0b1511", "0", "calm", ""},
+            {"oled", "Pure black", "#000000", "#0c0c0e", "#18181c", "#ffffff", "#a0a0aa", "#a78bfa", "#0c0a14", "0", "calm", ""},
+            {"mocha", "Mocha", "#1a1512", "#231c18", "#30261f", "#f3ebe3", "#b9a898", "#e0b07a", "#1c130b", "0", "calm", ""},
+            {"mist", "Mist", "#e9eef3", "#f7f9fb", "#d9e1ea", "#1b2430", "#52606f", "#3d7a9c", "#ffffff", "1", "calm", "mist-dark"},
+            {"synthwave", "Synthwave", "#130a22", "#1c1033", "#2a1748", "#fbefff", "#c3aedd", "#ff4fd8", "#1a0820", "0", "bold", ""},
+            {"ember", "Ember", "#1a0f0b", "#25150f", "#361f16", "#fff1e8", "#d1ad9b", "#ff7a3d", "#1c0d06", "0", "bold", ""},
+            {"aurora", "Aurora", "#061a24", "#0b2532", "#123341", "#e6f8fb", "#a0c6cf", "#2ee6c5", "#03140f", "0", "bold", ""},
+            {"sakura", "Sakura", "#fff4f6", "#ffffff", "#fbe3ea", "#2b1820", "#6f5260", "#d63b73", "#ffffff", "1", "bold", "sakura-dark"},
+            {"matcha", "Matcha", "#eef2e4", "#f8faf2", "#dde5cb", "#1f2a17", "#55623f", "#4f7a28", "#ffffff", "1", "bold", "matcha-dark"},
+            {"arcade", "Arcade", "#0b0f0b", "#111811", "#1a251a", "#d9ffd4", "#8fbf88", "#39ff6a", "#031006", "0", "bold", ""},
+            {"cosmic", "Cosmic", "#0a0e24", "#111735", "#1b2349", "#f1f0ff", "#a9add6", "#ffc94d", "#1a1203", "0", "bold", ""},
+            {"tropic", "Tropic", "#06211f", "#0b2e2b", "#123f3a", "#effbf6", "#a3cdc3", "#ff6f61", "#210806", "0", "bold", ""},
+            {"lang-de", "Bauhaus", "#eeeeeb", "#f9f9f8", "#e4e4e2", "#1a1a1a", "#575757", "#d02c26", "#ffffff", "1", "lang", "lang-de-dark"},
+            {"lang-fr", "Lavande", "#f6f3fa", "#fcfbfd", "#ede9f1", "#241f33", "#615c6d", "#6b4fc0", "#ffffff", "1", "lang", "lang-fr-dark"},
+            {"lang-it", "Toscana", "#f6e8d6", "#fcf7f1", "#eddfcd", "#2e2219", "#685b50", "#b2482a", "#ffffff", "1", "lang", "lang-it-dark"},
+            {"lang-es", "Azafrán", "#fdf2dc", "#fefbf3", "#f4e8d3", "#2b1a12", "#68594d", "#a35f00", "#ffffff", "1", "lang", "lang-es-dark"},
+            {"lang-la", "Pompeii", "#f1e3d8", "#faf6f2", "#e8dacf", "#2a1d18", "#645650", "#8e2620", "#ffffff", "1", "lang", "lang-la-dark"},
+            {"lang-grc", "Aegean", "#ecf3fb", "#f9fbfe", "#e2eaf2", "#14233a", "#535f72", "#1d5fae", "#ffffff", "1", "lang", "lang-grc-dark"},
+            {"lang-ru", "Gzhel", "#f2f4fc", "#fbfbfe", "#e8eaf3", "#151b33", "#555a6d", "#2340a8", "#ffffff", "1", "lang", "lang-ru-dark"},
+            {"lang-ja", "Washi", "#f6f2e9", "#fcfbf8", "#ece8e0", "#1d1b18", "#5c5955", "#c8382a", "#ffffff", "1", "lang", "lang-ja-dark"},
+            {"lang-hr", "Adriatic", "#e6f3f3", "#f7fbfb", "#dceaea", "#0f2a30", "#4d6469", "#0e7686", "#ffffff", "1", "lang", "lang-hr-dark"},
+            {"lang-en", "Library", "#ecefe6", "#f9faf7", "#e3e6dd", "#1a231f", "#575e59", "#1f5c46", "#ffffff", "1", "lang", "lang-en-dark"},
+            {"christmas", "Christmas", "#f7f3ec", "#fffdf9", "#efe6d8", "#2a1a17", "#6b5650", "#b3202f", "#ffffff", "1", "season", "christmas-dark"},
+            {"dark", "Classic dark", "#0f0f11", "#1a1a1e", "#26262b", "#e7e7ea", "#9a9aa3", "#3d7bd6", "#ffffff", "0", "classic", ""},
+            {"black", "Classic OLED", "#000000", "#121214", "#1e1e22", "#e7e7ea", "#9a9aa3", "#3d7bd6", "#ffffff", "0", "classic", ""},
+            {"dim", "Classic dim", "#1c1c1f", "#26262b", "#303036", "#e7e7ea", "#9a9aa3", "#3d7bd6", "#ffffff", "0", "classic", ""},
+            {"light", "Classic light", "#fbfbfc", "#ffffff", "#ececef", "#1e1f24", "#5d5f66", "#2f6fcb", "#ffffff", "1", "classic", "dark"},
+            {"lang-de-dark", "Bauhaus night", "#141414", "#1e1e1e", "#282827", "#f2efe8", "#a7a5a0", "#f2c230", "#101010", "0", "variant", ""},
+            {"lang-fr-dark", "Lavande nuit", "#15122a", "#1f1c33", "#29253d", "#eeeaf8", "#a4a1b2", "#b49cff", "#110e22", "0", "variant", ""},
+            {"lang-it-dark", "Toscana notte", "#17170d", "#212116", "#2b2a20", "#f3ece0", "#a8a498", "#e3804f", "#12120a", "0", "variant", ""},
+            {"lang-es-dark", "Azafrán noche", "#1d0f13", "#27191c", "#312326", "#f8ece6", "#aea19e", "#f0b429", "#170c0f", "0", "variant", ""},
+            {"lang-la-dark", "Vesuvius", "#170e0d", "#211816", "#2b2220", "#f2e8df", "#a89e98", "#d6a648", "#120b0a", "0", "variant", ""},
+            {"lang-grc-dark", "Black-figure", "#120f0d", "#1c1916", "#262320", "#f3e9dc", "#a69f96", "#d9773a", "#0e0c0a", "0", "variant", ""},
+            {"lang-ru-dark", "Khokhloma", "#0f0b09", "#191513", "#241f1c", "#f6ece0", "#a7a097", "#e2a62a", "#0c0907", "0", "variant", ""},
+            {"lang-ja-dark", "Sumi", "#111112", "#1b1b1c", "#252525", "#efece6", "#a4a29e", "#e5553f", "#ffffff", "0", "variant", ""},
+            {"lang-hr-dark", "Adriatic night", "#061a1e", "#102428", "#1a2e31", "#e4f4f6", "#99aaad", "#3cc7d6", "#051518", "0", "variant", ""},
+            {"lang-en-dark", "Library night", "#0f1613", "#19201d", "#232a26", "#ebefe9", "#a0a5a0", "#c9a54a", "#0c120f", "0", "variant", ""},
+            {"daylight-dark", "Dusk", "#15171d", "#1f2127", "#292b30", "#eef0f4", "#a4a6ab", "#6a9ef2", "#111217", "0", "variant", ""},
+            {"paper-dark", "Lamplight", "#1c1812", "#25211b", "#2f2a23", "#efe4cf", "#a79f8f", "#d98a4a", "#16130e", "0", "variant", ""},
+            {"mist-dark", "Fog", "#141a20", "#1d2329", "#272d33", "#e3eaf0", "#9da3a9", "#6fa9c9", "#10151a", "0", "variant", ""},
+            {"sakura-dark", "Yozakura", "#1b1116", "#251b20", "#2f242a", "#fbe9ef", "#afa0a5", "#f06a9b", "#160e12", "0", "variant", ""},
+            {"matcha-dark", "Matcha night", "#12160d", "#1c2016", "#252a20", "#e9efdc", "#a0a596", "#8fbf55", "#0e120a", "0", "variant", ""},
+            {"christmas-dark", "Christmas Eve", "#0c1712", "#13241c", "#1b3127", "#f4efe4", "#b5ad9a", "#e3b34c", "#1a1205", "0", "variant", ""}};
 
     /** The accent colours that can be put over any theme (the same as on the PC); "" = the theme's own. */
-    public static final String[][] ACCENTS = {{"Theme colour", ""}, {"Blue", "#4f8ff7"}, {"Violet", "#9b7bff"}, {"Pink", "#f0509a"}, {"Coral", "#ff6b5a"}, {"Amber", "#f2a516"}, {"Green", "#2fbf71"}, {"Teal", "#14b8c4"}};
+    public static final String[][] ACCENTS = {{"Theme colour", ""}, {"Blue", "#4f8ff7"}, {"Sky", "#38bdf8"}, {"Indigo", "#6d7cff"}, {"Violet", "#9b7bff"}, {"Purple", "#c06cf0"}, {"Magenta", "#e052c8"}, {"Pink", "#f0509a"}, {"Rose", "#f43f5e"}, {"Red", "#e5484d"}, {"Coral", "#ff6b5a"}, {"Orange", "#f97316"}, {"Amber", "#f2a516"}, {"Yellow", "#e8c51a"}, {"Lime", "#84cc16"}, {"Green", "#2fbf71"}, {"Emerald", "#10b981"}, {"Mint", "#3dd6a8"}, {"Teal", "#14b8c4"}, {"Cyan", "#06b6d4"}, {"Slate", "#8b9bb4"}, {"Sand", "#c8a97e"}};
 
     public static String accentName(String hex) {
         for (String[] a : ACCENTS) if (a[1].equalsIgnoreCase(hex == null ? "" : hex)) return a[0];
@@ -59,36 +87,69 @@ public final class Ui {
     }
 
     public static String themeName(String id) {
-        if ("phone".equals(id)) return "Follow the phone";
         if ("pc".equals(id) || id == null || id.isEmpty()) return "Same as the PC";
         for (String[] t : THEMES) if (t[0].equals(id)) return t[1];
         return id;
     }
 
-    /** Reads the chosen theme ("pc" = the one picked on the PC, kept from the last sync) and sets the colours. */
     /** The colours now (to see whether a change of language changes the look). */
     public static String signature() { return BG + "," + CARD + "," + TEXT + "," + ACCENT; }
 
+    /** A theme's row by its id (null: not one of ours). */
+    static String[] themeRow(String id) {
+        for (String[] t : THEMES) if (t[0].equals(id)) return t;
+        return null;
+    }
+
+    /** The light theme a dark variant belongs to, or the theme itself. */
+    static String themeBase(String id) {
+        for (String[] t : THEMES) if (t[11].equals(id) && !t[0].equals(id)) return t[0];
+        return id;
+    }
+
+    /** Light or dark, as on the PC: "" = as the theme is, "dark" = always its dark variant, "system" = as the phone is set. */
+    static String mode(Context c) { return c.getSharedPreferences("pocket", Context.MODE_PRIVATE).getString("dmode", ""); }
+
+    /** The theme painted for ID in MODE ("system": PHONEDARK decides); a theme without a dark variant stays as it is. */
+    static String shown(String id, String mode, boolean phoneDark) {
+        if (mode.isEmpty() || themeRow(id) == null) return id;
+        String base = themeBase(id), dark = themeRow(base)[11];
+        return ("dark".equals(mode) || phoneDark) && !dark.isEmpty() ? dark : base;
+    }
+
+    /** The PC's look for the language now, from the last sync ({} = none yet). */
+    static java.util.Map<String, Object> pcLook(android.content.SharedPreferences sp) {
+        String own = sp.getString("pc_look_" + sp.getString("lang", "it"), "");     // the language's own look on the PC (8 Dec 2026), else the PC's look
+        return com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(own.isEmpty() ? sp.getString("pc_look", "{}") : own));
+    }
+
+    /** The theme on the screen now (its id; "" = colours of the PC that are not one of our themes). */
+    public static String NOW = "midnight";
+
+    /** Reads the chosen theme ("pc" = the one picked on the PC, kept from the last sync) and sets the colours. */
     public static void load(Context c) {
         android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
-        String want = sp.getString("theme", "pc");
+        if ("phone".equals(sp.getString("theme", "pc"))) sp.edit().putString("theme", "pc").putString("dmode", "system").apply();     // "Follow the phone" was a theme; it is now a mode of every theme
+        String want = sp.getString("theme", "pc"), mode = sp.getString("dmode", "");
         String[] t = null;
         boolean phoneDark = (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if ("phone".equals(want)) {                                  // dark mode that follows the phone (8 Dec 2026): the PC's look when it is the same kind (dark/light), else Midnight / Daylight
-            String own = sp.getString("pc_look_" + sp.getString("lang", "it"), "");
-            java.util.Map<String, Object> l = com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(own.isEmpty() ? sp.getString("pc_look", "{}") : own));
-            boolean pcLight = Boolean.TRUE.equals(l.get("light"));
-            want = !com.batchmine.pocket.core.Json.obj(l.get("colors")).isEmpty() && pcLight != phoneDark ? "pc" : phoneDark ? "midnight" : "daylight";
-        }
         if ("pc".equals(want)) {
-            String own = sp.getString("pc_look_" + sp.getString("lang", "it"), "");     // the language's own look on the PC (8 Dec 2026), else the PC's look
-            java.util.Map<String, Object> l = com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.parse(own.isEmpty() ? sp.getString("pc_look", "{}") : own));
-            java.util.Map<String, Object> k = com.batchmine.pocket.core.Json.obj(l.get("colors"));
-            if (!k.isEmpty()) t = new String[]{"pc", "", s(k, "bg"), s(k, "surface"), s(k, "card"), s(k, "fg"), s(k, "dim"), s(k, "acc"), s(k, "on"), Boolean.TRUE.equals(l.get("light")) ? "1" : "0"};
-            else want = "midnight";
+            java.util.Map<String, Object> l = pcLook(sp), k = com.batchmine.pocket.core.Json.obj(l.get("colors"));
+            String th = com.batchmine.pocket.core.Json.str(l.get("theme"), "");
+            if (mode.isEmpty() && "system".equals(com.batchmine.pocket.core.Json.str(l.get("dmode"), ""))) mode = "system";      // the PC follows its system: here the phone's
+            if (k.isEmpty()) want = phoneDark || mode.isEmpty() ? "midnight" : "daylight";
+            else {
+                t = new String[]{th, "", s(k, "bg"), s(k, "surface"), s(k, "card"), s(k, "fg"), s(k, "dim"), s(k, "acc"), s(k, "on"), Boolean.TRUE.equals(l.get("light")) ? "1" : "0"};
+                String[] own = themeRow(th), to = themeRow(shown(th, mode, phoneDark));
+                if (own != null && to != null && own != to) {        // the other half of the PC's theme; an accent picked there stays
+                    boolean accent = !own[7].equalsIgnoreCase(t[7]);
+                    t = new String[]{to[0], "", to[2], to[3], to[4], to[5], to[6], accent ? t[7] : to[7], accent ? t[8] : to[8], to[9]};
+                }
+            }
         }
-        if (t == null) for (String[] x : THEMES) if (x[0].equals(want)) t = x;
+        if (t == null) t = themeRow(shown(want, mode, phoneDark));
         if (t == null) t = THEMES[0];
+        NOW = t[0];
         try {
             BG = col(t[2]); CARD = col(t[3]); CARD2 = col(t[4]); TEXT = col(t[5]); DIM = col(t[6]); ACCENT = col(t[7]); ON_ACC = col(t[8]); LIGHT = "1".equals(t[9]);
             LINE = mix(TEXT, BG, 0.86f);
@@ -116,7 +177,7 @@ public final class Ui {
     public static boolean setPcLook(Context c, java.util.Map<String, Object> look) {
         if (look == null || look.isEmpty()) return false;
         android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
-        String js = com.batchmine.pocket.core.Json.write(look.get("colors") == null ? look : new java.util.LinkedHashMap<String, Object>() {{ put("colors", look.get("colors")); put("light", look.get("light")); put("theme", look.get("theme")); }});
+        String js = com.batchmine.pocket.core.Json.write(look.get("colors") == null ? look : new java.util.LinkedHashMap<String, Object>() {{ put("colors", look.get("colors")); put("light", look.get("light")); put("theme", look.get("theme")); put("dmode", look.get("dmode")); }});
         String key = "pc_look_" + sp.getString("lang", "it");       // per language: the PC gives each language its own theme / accent when it has one
         if (js.equals(sp.getString(key, ""))) return false;
         sp.edit().putString("pc_look", js).putString(key, js).apply();
