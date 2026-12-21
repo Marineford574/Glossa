@@ -40,14 +40,15 @@ public final class MainActivity extends Activity {
     static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14;
     private App app;
     private FrameLayout body;
-    private TextView langBtn, status, pageTitle, kicker;
-    private String tab = "home";
+    private TextView langBtn, status, pageTitle;
+    private String tab = "books";
     private static volatile boolean syncing;
     private final List<View> tabs = new ArrayList<>();
     private TextView syncBtn;
+    private PcBar pcBar;                                      // what plays on the PC, above the tabs
     private String syncErr = "";                              // the last quiet sync's trouble ("" = none)
     private android.widget.ImageView gear;
-    private String before = "home";
+    private String before = "books";
     private String openShow, openBookId, openList, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
 
     @Override protected void onCreate(Bundle b) {
@@ -58,15 +59,16 @@ public final class MainActivity extends Activity {
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
         int p = Ui.dp(this, 12);
-        // Material 3 top app bar (14 Dec 2026): a slim row of actions (language, sync, settings), the page's large title under it
+        // top bar: the page's title, then language, sync and settings; one quiet line about the page under it
         LinearLayout top = Ui.row(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 4), 0);
         Extras.register();
-        kicker = Ui.text(this, "", 14, Ui.DIM);
-        kicker.setSingleLine(true);
-        kicker.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        top.addView(kicker, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pageTitle = Ui.text(this, "Read", 26, Ui.TEXT);                         // (21 Dec 2026) the title shares the row with the actions: more room for the page
+        pageTitle.setTypeface(Ui.bold());
+        pageTitle.setSingleLine(true);
+        pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(pageTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout langPill = Ui.row(this);                                     // ‹ DE ›: one outlined pill, the arrows step the language, the name opens the list
         langPill.setGravity(Gravity.CENTER_VERTICAL);
         android.graphics.drawable.GradientDrawable lpb = Ui.round(0x00000000, Ui.dp(this, 99));
@@ -103,11 +105,6 @@ public final class MainActivity extends Activity {
         gear.setOnClickListener(v -> openSettings());
         top.addView(gear, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         root.addView(top);
-        pageTitle = Ui.text(this, "Today", 30, Ui.TEXT);                        // Material 3 large title
-        pageTitle.setTypeface(Ui.medium());
-        pageTitle.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 2));
-        root.addView(pageTitle);
-
         status = Ui.text(this, "", 13, Ui.DIM);
         status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 10));
         root.addView(status);
@@ -117,8 +114,9 @@ public final class MainActivity extends Activity {
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(Ui.mix(Ui.BG, Ui.CARD, 0.65f));                 // the bottom bar: a step off the page, no line over it
         // three tabs (13 Dec 2026): Today, Library (Watch and Read in one, a switch at its top), Words
-        int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
-        String[][] names = {{"home", "Today"}, {"library", "Library"}, {"words", "Words"}};
+        // four tabs (21 Dec 2026), reading first, named as on the PC: Read, Today, Watch, Words; the app opens on Read
+        int[] icons = {R.drawable.ic_nav_book, R.drawable.ic_nav_home, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
+        String[][] names = {{"books", "Read"}, {"home", "Today"}, {"videos", "Watch"}, {"words", "Words"}};
         for (int k = 0; k < names.length; k++) {
             String[] t = names[k];
             LinearLayout v = Ui.col(this);
@@ -135,7 +133,7 @@ public final class MainActivity extends Activity {
             lb.setPadding(0, Ui.dp(this, 4), 0, 0);
             v.addView(lb);
             v.setOnClickListener(x -> {
-                String to = "library".equals(t[0]) ? libTab() : t[0];
+                String to = t[0];
                 if (to.equals(tab)) { openShow = null; openBookId = null; }                 // the tab again: back to its list
                 if ("settings".equals(t[0])) settingsSec = "";
                 tab = to; show();
@@ -144,9 +142,11 @@ public final class MainActivity extends Activity {
             bar.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             tabs.add(v);
         }
+        pcBar = new PcBar(this);
+        root.addView(pcBar.view);
         root.addView(bar);
         setContentView(root);
-        if (b != null) { tab = b.getString("tab", "home"); before = b.getString("before", "home"); }
+        if (b != null) { tab = b.getString("tab", "books"); before = b.getString("before", "books"); }
         sharedText(getIntent());
         File crash = new File(getFilesDir(), "crash.txt");
         if (crash.isFile()) {
@@ -168,7 +168,7 @@ public final class MainActivity extends Activity {
             float dx = e.getRawX() - swX, dy = e.getRawY() - swY;
             long dt = e.getEventTime() - swT;
             if (Math.abs(dx) > Ui.dp(this, 110) && Math.abs(dy) < Math.abs(dx) * 0.4f && dt < 600) {
-                String[] order = {"home", "videos", "books", "words"};
+                String[] order = {"books", "home", "videos", "words"};
                 int at = java.util.Arrays.asList(order).indexOf(tab);
                 int to = at + (dx < 0 ? 1 : -1);
                 if (at >= 0 && to >= 0 && to < order.length) {
@@ -429,7 +429,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Close", null).show();
     }
 
-    @Override protected void onPause() { super.onPause(); if (body != null) body.removeCallbacks(autoSync); }
+    @Override protected void onPause() { super.onPause(); if (pcBar != null) pcBar.stop(); if (body != null) body.removeCallbacks(autoSync); }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putString("tab", tab); o.putString("before", before); }
 
@@ -451,7 +451,7 @@ public final class MainActivity extends Activity {
         if ("settings".equals(tab) && !settingsSec.isEmpty()) { settingsSec = ""; show(); return; }   // a group: back to the list of groups
         if ("settings".equals(tab)) { tab = before; show(); return; }
         if (openShow != null || openBookId != null) { openShow = null; openBookId = null; show(); return; }
-        if (!"home".equals(tab)) { tab = "home"; show(); return; }
+        if (!"books".equals(tab)) { tab = "books"; show(); return; }
         super.onBackPressed();
     }
 
@@ -463,6 +463,7 @@ public final class MainActivity extends Activity {
             if (!was.equals(Ui.signature())) { recreate(); return; }
         }
         show();
+        pcBar.start();
         Reminder.touch(this);
         Reminder.schedule(this);
         Stopwatch.tidy();
@@ -474,43 +475,6 @@ public final class MainActivity extends Activity {
         if (app.prefs().getBoolean("auto_sync", true) && app.pc() != null && System.currentTimeMillis() - app.prefs().getLong("synced_at", 0) > 5L * 60 * 1000) sync(false);
         body.removeCallbacks(autoSync);
         body.postDelayed(autoSync, 15L * 60 * 1000);
-    }
-
-    /** The Library tab opens on Watch or Read, whichever you had last. */
-    private String libTab() { return "books".equals(app.prefs().getString("lib_tab", "videos")) ? "books" : "videos"; }
-
-    /** Library = Watch and Read in one tab: a two-way switch at the top (inside a show or a book page it is not shown). */
-    private View library(View page) {
-        if (openShow != null || openBookId != null) return page;
-        LinearLayout box = Ui.col(this);
-        LinearLayout seg = Ui.row(this);
-        int p = Ui.dp(this, 16);
-        seg.setPadding(p, 0, p, Ui.dp(this, 12));
-        LinearLayout pill = Ui.row(this);                                        // Material 3 segmented button: outlined, the chosen half tonal with a tick
-        android.graphics.drawable.GradientDrawable pb = Ui.round(0x00000000, Ui.dp(this, 99));
-        pb.setStroke(Math.max(1, Ui.dp(this, 1)), Ui.outline());
-        pill.setBackground(pb);
-        pill.setClipToOutline(true);
-        String[][] parts = {{"videos", "Watch"}, {"books", "Read"}};
-        for (int k = 0; k < parts.length; k++) {
-            String[] pt = parts[k];
-            boolean on = pt[0].equals(tab);
-            TextView t = Ui.text(this, (on ? "✓  " : "") + pt[1], 14, on ? Ui.onTonal() : Ui.TEXT);
-            t.setTypeface(Ui.medium());
-            t.setGravity(Gravity.CENTER);
-            float r = Ui.dp(this, 99);
-            android.graphics.drawable.GradientDrawable sb = new android.graphics.drawable.GradientDrawable();
-            sb.setColor(on ? Ui.tonal() : 0x00000000);
-            sb.setCornerRadii(k == 0 ? new float[]{r, r, 0, 0, 0, 0, r, r} : new float[]{0, 0, r, r, r, r, 0, 0});
-            t.setBackground(sb);
-            t.setOnClickListener(v -> { if (!pt[0].equals(tab)) { tab = pt[0]; show(); } });
-            if (k > 0) { View line = new View(this); line.setBackgroundColor(Ui.outline()); pill.addView(line, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(this, 1)), ViewGroup.LayoutParams.MATCH_PARENT)); }
-            pill.addView(t, new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f));
-        }
-        seg.addView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        box.addView(seg);
-        box.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        return box;
     }
 
     /** The sync chip (13 Dec 2026): it syncs by itself, so the button now says how fresh things are. */
@@ -539,9 +503,8 @@ public final class MainActivity extends Activity {
     };
 
     private void show() {
-        if ("videos".equals(tab) || "books".equals(tab)) app.prefs().edit().putString("lib_tab", tab).apply();
         for (View t : tabs) {                   // the chosen tab: accent icon on a soft pill (as the PC side menu marks its page) and a bold name
-            boolean on = t.getTag().equals(tab) || ("library".equals(t.getTag()) && ("videos".equals(tab) || "books".equals(tab)));
+            boolean on = t.getTag().equals(tab);
             LinearLayout c = (LinearLayout) t;
             android.widget.ImageView ic = (android.widget.ImageView) c.getChildAt(0);
             TextView lb = (TextView) c.getChildAt(1);
@@ -554,17 +517,10 @@ public final class MainActivity extends Activity {
         gear.setColorFilter(set ? Ui.onTonal() : Ui.DIM);
         gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
         langBtn.setText(Kit.langName(app.lang()));
-        String[] pt = {"home", "Today", "videos", "Library", "books", "Library", "words", "Words", "settings", "Settings"};
+        String[] pt = {"home", "Today", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
-        kicker.setText("home".equals(tab) ? Kit.greeting() : "");
-        kicker.setVisibility(View.VISIBLE);
-        WordStore ws = app.store();
-        int n = ws.unsentCount();
-        status.setText(String.format(Locale.getDefault(), "%,d", ws.knownCount()) + " known words" + (ws.pulledAt() == 0 ? " · not synced with the PC yet" : "") + (n > 0 ? " · " + n + (n == 1 ? " change to send" : " changes to send") : ""));
-        status.setVisibility("home".equals(tab) || "words".equals(tab) ? View.VISIBLE : View.GONE);
-        if (!"home".equals(tab) && !"words".equals(tab)) pageTitle.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 12));
-        else pageTitle.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 2));
+        status.setText(pageLine());
         String page = tab + "|" + openShow + "|" + openBookId + "|" + openList;
         android.widget.ScrollView was = firstScroll(body);
         int keepY = was != null && page.equals(shownPage) ? was.getScrollY() : -1;   // the same page drawn again (a sync, a change): stay where you were
@@ -573,11 +529,12 @@ public final class MainActivity extends Activity {
         queueSrc = null;
         View v;
         switch (tab) {
-            case "videos": v = library(videos()); break;
+            case "videos": v = videos(); break;
             case "words": v = words(); break;
             case "settings": v = settings(); break;
-            case "books": v = library(books()); break;
-            default: v = home();
+            case "books": v = books(); break;
+            case "home": v = home(); break;
+            default: v = books();
         }
         body.addView(v);
         if (keepY > 0) {
@@ -590,6 +547,39 @@ public final class MainActivity extends Activity {
     }
 
     private String shownPage = "";
+
+    /** The quiet line under the page's title. */
+    private String pageLine() {
+        WordStore ws = app.store();
+        int n = ws.unsentCount();
+        String send = n > 0 ? " · " + n + (n == 1 ? " change to send" : " changes to send") : "";
+        switch (tab) {
+            case "books": {
+                long now = System.currentTimeMillis();
+                int week = 0;
+                for (int d = 0; d < 7; d++) week += Stopwatch.seconds(Stopwatch.day(now - d * 86400000L), "read");
+                return "Read today " + hm(Stopwatch.seconds(Stopwatch.day(now), "read")) + " · last 7 days " + hm(week);
+            }
+            case "videos": return "Watched today " + hm(Stopwatch.seconds(Stopwatch.day(System.currentTimeMillis()), "watch"));
+            case "settings": return "Version " + Updater.myName(app);
+            case "words": return String.format(Locale.getDefault(), "%,d", ws.knownCount()) + " known words" + (ws.pulledAt() == 0 ? " · not synced with the PC yet" : "") + send;
+            default: return Kit.greeting() + send;
+        }
+    }
+
+    /** A row of small buttons that scrolls sideways (one line, however many there are). */
+    private View strip(List<View> items) {
+        LinearLayout row = Ui.row(this);
+        for (View v : items) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
+            lp.rightMargin = Ui.dp(this, 8);
+            row.addView(v, lp);
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(row);
+        return hs;
+    }
 
     /** The scrolling list of a page (the first ScrollView inside it). */
     private static android.widget.ScrollView firstScroll(View v) {
@@ -634,6 +624,9 @@ public final class MainActivity extends Activity {
 
     /** Starts a sync at once (for the tray: its cards go to the PC). */
     void syncNow() { sync(true); }
+
+    /** The same without a word when the PC is not there (a card made from the "On your PC" strip). */
+    void syncQuietly() { sync(false); }
 
     /** quiet: from the start of the app - it says nothing if the PC is not there. */
     private void sync(boolean loud) {
@@ -800,9 +793,8 @@ public final class MainActivity extends Activity {
         int pad = Ui.dp(this, 16);
         l.setPadding(pad, Ui.dp(this, 8), pad, pad);
         android.content.SharedPreferences sp = app.prefs();
-        WordStore ws = app.store();
 
-        // 1. Continue: the video or book touched last as a big card, the next two as rows
+        // 1. Continue: the video or book touched last as a big card, the next one as a row
         List<Object[]> recent = new ArrayList<>();          // {time, kind ("v" / "b"), File or BookInfo}
         File[] vfs = myVideos();
         if (vfs != null) for (File f : vfs) {
@@ -821,7 +813,7 @@ public final class MainActivity extends Activity {
             Kit.add(l, Kit.actionCard(this, "Nothing open yet", "Open a video or a book: it waits here, at the place you stopped.", null, null));
         }
         bannered.clear();
-        for (int i = 0; i < Math.min(3, recent.size()); i++) {
+        for (int i = 0; i < Math.min(2, recent.size()); i++) {          // one next step, and the one after it
             Object[] r = recent.get(i);
             if ("v".equals(r[1])) {
                 File f = (File) r[2];
@@ -845,12 +837,8 @@ public final class MainActivity extends Activity {
         // 1b. Today (13 Dec 2026): short things to do now - the Mining queue to swipe and AnkiDroid's reviews (both filled in when they answer)
         todayFeed(l);
 
-        // 2. three numbers; a tap goes to Words
-        int pend = ws.pending().size();
-        Kit.add(l, Kit.tiles(this,
-                Kit.stat(this, String.format(Locale.getDefault(), "%,d", ws.knownCount()), "known words", false, v -> { tab = "words"; show(); }),
-                Kit.stat(this, String.valueOf(pend), "cards waiting", pend > 0, v -> { tab = "words"; show(); }),
-                Kit.stat(this, String.valueOf(ws.saved().size()), "saved words", false, v -> { tab = "words"; show(); })));
+        // 2. the rings and the week, "Continue from the PC"
+        Extras.addHomeCards(this, l, 0, 300);
 
         // 3. things that ask for you: the card tray, linking the PC
         int tray = Tray.count();
@@ -866,26 +854,8 @@ public final class MainActivity extends Activity {
             Kit.add(l, quick);
         }
 
-        // 4. the blocks registered in Extras: today's rings, this week, review, words that keep coming up (and later ones)
-        Extras.addHomeCards(this, l, 0, 1000);
-
-        // shelves
-        List<BookInfo> books = bookList(app.lang());
-        shelf(l, "Books", books.size(), "books", () -> {
-            List<View> out = new ArrayList<>();
-            for (BookInfo bk : books) out.add(cover(bk.title, Math.round(app.prefs().getFloat("rf_" + bk.id, 0) * 100) + "% · " + bk.chapters + " ch.", v -> openBook(bk), bookCover(bk.id, bk.title, 92, 124)));
-            return out;
-        });
-        File[] vs = vfs == null ? new File[0] : vfs.clone();
-        Arrays.sort(vs, (a, b) -> Long.compare(sp.getLong("vpost_" + b.getName(), b.lastModified()), sp.getLong("vpost_" + a.getName(), a.lastModified())));
-        shelf(l, "Videos", vs.length, "videos", () -> {
-            List<View> out = new ArrayList<>();
-            for (File f : vs) {
-                float at = sp.getFloat("vpos_" + f.getName(), 0);
-                out.add(cover(vtitle(f), (vepisode(f).isEmpty() ? "" : vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ") + " · ") + (at > 5 ? "at " + Ui.time(at) : "not started"), v -> openVideo(f), videoTile(f, 120, 68)));
-            }
-            return out;
-        });
+        // 4. lines to review, words that keep coming up (the shelves are on Read and Watch, the numbers on Words)
+        Extras.addHomeCards(this, l, 300, 1000);
         return Ui.scroll(this, l);
     }
 
@@ -1125,33 +1095,6 @@ public final class MainActivity extends Activity {
         d[0] = Ui.sheet(this, vtitle(f) + (ep.isEmpty() ? "" : " · " + ep.replace("Season ", "S").replace(" · Episode ", " E")), Ui.scroll(this, l), true);
     }
 
-    private interface Covers { List<View> make(); }
-
-    /** A row of covers that scrolls sideways, with "All →" going to the tab. */
-    private void shelf(LinearLayout l, String name, int count, String toTab, Covers covers) {
-        LinearLayout head = Ui.row(this);
-        TextView t = Ui.title(this, name);
-        head.addView(Ui.weight(t, 1));
-        TextView all = Ui.text(this, count == 0 ? "Add →" : "All " + count + " →", 14, Ui.ACCENT);
-        all.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        all.setOnClickListener(v -> { tab = toTab; show(); });
-        head.addView(all);
-        Ui.add(l, head, 0);
-        if (count == 0) { l.addView(Ui.hint(this, "books".equals(toTab) ? "No books in this language yet." : "No videos yet.")); return; }
-        LinearLayout row = Ui.row(this);
-        row.setGravity(Gravity.TOP);
-        List<View> cs = covers.make();
-        for (int i = 0; i < Math.min(10, cs.size()); i++) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 120), ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.rightMargin = Ui.dp(this, 10);
-            row.addView(cs.get(i), p);
-        }
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(row);
-        Ui.add(l, hs, 10);
-    }
-
     /** A book cover: a coloured block with a darker spine and the title on it (the PC shows the cover picture where the book has one). */
     private final java.util.Set<String> coverTried = new java.util.HashSet<>();
 
@@ -1228,20 +1171,6 @@ public final class MainActivity extends Activity {
         return t;
     }
 
-    /** A small cover: a coloured block with the first letters, the title and one line under it. */
-    private View cover(String title, String sub, View.OnClickListener click, View art) {
-        LinearLayout c = Ui.col(this);
-        c.addView(art);
-        TextView tt = Ui.text(this, title, 13, Ui.TEXT);
-        tt.setMaxLines(2);
-        tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tt.setPadding(0, Ui.dp(this, 6), 0, 0);
-        c.addView(tt);
-        c.addView(Ui.text(this, sub, 11, Ui.DIM));
-        c.setOnClickListener(click);
-        return c;
-    }
-
     static String initialsOf(String s) { return initials(s); }
 
     private static String initials(String s) {
@@ -1280,8 +1209,6 @@ public final class MainActivity extends Activity {
         Flow acts = new Flow(this, 8);
         acts.addView(Kit.assist(this, "+ Add a book", "Add a book", true, v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)));
         acts.addView(Kit.assist(this, "From the PC", "From the PC", false, v -> pcBooks()));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "Articles", "New articles from your RSS feeds on the PC", false, v -> PcLists.articles(this)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "Highlights", "Highlights of all your books (phone and PC)", false, v -> PcLists.highlights(this)));
         acts.addView(Kit.assist(this, "Folder", "Add a folder of books", false, v -> foldersMenu("book")));
         acts.addView(Kit.assist(this, "Photo of a page", "Photo of a page, the PC reads it", false, v -> {
             if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings)"); return; }
@@ -1290,7 +1217,7 @@ public final class MainActivity extends Activity {
             i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             startActivityForResult(Intent.createChooser(i, "Photos of the pages"), REQ_PHOTO);
         }));
-        Ui.add(l, acts, 8);
+        // Read home (21 Dec 2026): continue first, then the other books you are reading as a cover row; adding books goes to the bottom
         String lang = app.lang();
         List<BookInfo> books = bookList(lang);
         {   // Continue: the book touched last, as on Home; a tap on the card or on its cover opens it at once
@@ -1305,11 +1232,47 @@ public final class MainActivity extends Activity {
                 int[] pos = Reader.position(bk.id);
                 View pic = bookCover(bk.id, bk.title, 72, 104);
                 pic.setOnClickListener(v -> openBook(bk));
+                int spent = Stopwatch.itemSeconds("b:" + bk.id);               // about how long it still takes, at the pace of this book so far
+                String left = frac > 0.03f && frac < 0.99f && spent > 300 ? " · about " + hm(Math.round(spent / frac * (1 - frac))) + " left" : "";
                 Kit.add(l, Kit.heroSide(this, pic, "Continue reading", bk.title,
                         "Chapter " + (pos[0] + 1) + " of " + bk.chapters + " · " + Math.round(frac * 100) + "%",
-                        Ui.ago(lt * (lt < 100000000000L ? 1000 : 1)), frac, v -> openBook(bk)));
+                        Ui.ago(lt * (lt < 100000000000L ? 1000 : 1)) + left, frac, v -> openBook(bk)));
+                Kit.add(l, Ui.primary(this, "Read on", v -> openBook(bk)));
+            }
+            List<BookInfo> also = new ArrayList<>();
+            for (BookInfo bk : books) if (bk != last && shelfOf(bk.id) == 0 && app.prefs().getLong("rt_" + bk.id, 0) > 0) also.add(bk);
+            java.util.Collections.sort(also, (a, b) -> Long.compare(app.prefs().getLong("rt_" + b.id, 0), app.prefs().getLong("rt_" + a.id, 0)));
+            if (!also.isEmpty()) {
+                TextView h = Ui.text(this, "Also reading", 16, Ui.TEXT);
+                h.setTypeface(Ui.medium());
+                h.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 8));
+                l.addView(h);
+                android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+                hs.setHorizontalScrollBarEnabled(false);
+                LinearLayout row = Ui.row(this);
+                for (int i = 0; i < Math.min(10, also.size()); i++) {
+                    BookInfo bk = also.get(i);
+                    LinearLayout c = Ui.col(this);
+                    View pic = bookCover(bk.id, bk.title, 84, 122);
+                    pic.setOnClickListener(v -> openBook(bk));
+                    c.addView(pic);
+                    TextView t = Ui.text(this, Math.round(app.prefs().getFloat("rf_" + bk.id, 0) * 100) + "%", 12, Ui.DIM);
+                    t.setPadding(0, Ui.dp(this, 4), 0, 0);
+                    c.addView(t);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.rightMargin = Ui.dp(this, 12);
+                    row.addView(c, lp);
+                }
+                hs.addView(row);
+                Ui.add(l, hs, 12);
             }
         }
+        if (app.pc() != null) {                                                 // the other things to read
+            Kit.add(l, Kit.tiles(this,
+                    Kit.stat(this, "Articles", "new ones from your feeds", false, v -> PcLists.articles(this)),
+                    Kit.stat(this, "Highlights", "from all your books", false, v -> PcLists.highlights(this))));
+        }
+        Ui.add(l, Kit.sectionHead(this, "Your books", "+ Add", v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)), 4);
         if (books.isEmpty()) l.addView(Ui.hint(this, "No " + lang.toUpperCase(Locale.ROOT) + " books yet. Add an EPUB or text file (or a whole folder of them) from the phone, or copy a book from the Reader on the PC."));
         else {
             List<String> bkeys = new ArrayList<>();
@@ -1354,8 +1317,15 @@ public final class MainActivity extends Activity {
             pic.setOnClickListener(v -> openBook(bk));               // tap the cover: the book opens at once (the row opens its page)
             Ui.add(l, withPicture(it, pic), 8);
         }
+        TextView ah = Ui.text(this, "Add or find", 16, Ui.TEXT);
+        ah.setTypeface(Ui.medium());
+        ah.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 8));
+        l.addView(ah);
+        Ui.add(l, acts, 8);
         return Ui.scroll(this, l);
     }
+
+    private static String hm(int s) { int m = Math.max(0, s) / 60; return m >= 60 ? (m / 60) + " h " + (m % 60) + " min" : m + " min"; }
 
     // ---- shelves and ratings of books (the PC Reader's, on the phone)
     private int bookShelf;                                           // 0 reading, 1 finished, 2 put away
@@ -1638,23 +1608,23 @@ public final class MainActivity extends Activity {
         if (openShow != null) { View v = showPage(openShow); if (v != null) return v; openShow = null; }
         LinearLayout l = Ui.col(this);
         l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 16));
-        Flow acts = new Flow(this, 8);
-        acts.addView(Kit.assist(this, "+ Add a video", "Add a video", true, v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
-        acts.addView(Kit.assist(this, "From the PC", "From the PC", false, v -> pcVideos()));
-        acts.addView(Kit.assist(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
-        acts.addView(Kit.assist(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "Remote", "Remote for the PC: what plays on the PC", false, v -> Remote.open(this)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "MyAnimeList", "Watching and Plan to watch on MyAnimeList, with how much you understand", false, v -> PcLists.mal(this)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "Saved clips", "The clips you saved on the PC and on the phone", false, v -> PcLists.clips(this)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "To watch", "Your To watch list and Up next from the PC", false, v -> PcLists.toWatch(this)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "🎧 Podcasts", "The PC's podcasts, streamed from it", false, v -> PcMedia.podcasts(this)));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
-        Ui.add(l, acts, 8);
+        // the same four pages as Watch on the PC (21 Dec 2026)
+        Kit.add(l, strip(new ArrayList<>(watchTabs())), 12);
+        if (watchTab == 2) return watchNext(l);
+        if (watchTab == 3) return watchDiscover(l);
         File[] fs = myVideos();
+        if (watchTab == 1 || fs == null || fs.length == 0) {                       // nothing here yet: the ways to add a video at once
+            List<View> acts = new ArrayList<>();
+            acts.add(Kit.assist(this, "+ Add a video", "Add a video", true, v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
+            acts.add(Kit.assist(this, "From the PC", "From the PC", false, v -> pcVideos()));
+            acts.add(Kit.assist(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
+            acts.add(Kit.assist(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
+            Kit.add(l, strip(acts), 12);
+        }
         if (fs == null || fs.length == 0) {
             l.addView(Ui.hint(this, "No videos yet. “Add a video” takes a video from the phone together with its subtitle files (.srt / .vtt / .ass): choose them all in one go. “From the PC” copies an episode and its subtitles over Wi-Fi."));
         } else {
-            {   // Continue watching: the video touched last and not finished, as the big card of Home
+            if (watchTab == 0) {   // Continue watching: the video touched last and not finished, as the big card of Home
                 File last = null; long lt = 0;
                 for (File f : fs) {
                     long t = app.prefs().getLong("vpost_" + f.getName(), 0);
@@ -1672,9 +1642,17 @@ public final class MainActivity extends Activity {
             List<File> singles = new ArrayList<>();
             for (File f : fs) { Shows.Ep e = Player.epOf(f); if (e.show.isEmpty() || !groups.containsKey(Shows.key(e.show))) singles.add(f); }
             Arrays.sort(fs);
-            android.content.SharedPreferences sp = app.prefs();
             List<String> keys = new ArrayList<>(groups.keySet());
             keys.sort((x, y) -> Long.compare(lastTouched(groups.get(y)), lastTouched(groups.get(x))));
+            if (watchTab == 0) {                                                  // Home: the shows you are in, then what there is to hear
+                List<String> in = new ArrayList<>();
+                for (String k : keys) if (lastTouched(groups.get(k)) > 0) in.add(k);
+                if (!in.isEmpty()) Ui.add(l, Kit.sectionHead(this, "Your series", "All " + keys.size(), v -> { watchTab = 1; show(); }), 4);
+                for (int i = 0; i < Math.min(4, in.size()); i++) Ui.add(l, showCard(in.get(i), groups.get(in.get(i))), 8);
+                if (in.isEmpty()) Kit.add(l, Kit.actionCard(this, fs.length + (fs.length == 1 ? " video" : " videos") + " on the phone", "Choose one in the Library.", "Library", v -> { watchTab = 1; show(); }));
+                addListen(l);
+                return Ui.scroll(this, l);
+            }
             List<Lists.PL> pls = Lists.all();
             if (!pls.isEmpty()) {
                 l.addView(Ui.title(this, "Playlists"));
@@ -1693,6 +1671,64 @@ public final class MainActivity extends Activity {
             if (!singles.isEmpty()) l.addView(Ui.title(this, keys.isEmpty() ? "Videos" : "Single videos"));
             for (File f : singles) Ui.add(l, videoItem(f, false), 8);
         }
+        return Ui.scroll(this, l);
+    }
+
+    private int watchTab;                                  // 0 Home, 1 Library, 2 Up next, 3 Discover
+
+    private List<TextView> watchTabs() {
+        String[] names = {"Home", "Library", "Up next", "Discover"};
+        List<TextView> out = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) {
+            final int at = i;
+            TextView t = Kit.chip(this, names[i], i == watchTab, v -> { watchTab = at; show(); });
+            t.setPadding(Ui.dp(this, 11), 0, Ui.dp(this, 11), 0);                // all four fit across a phone
+            out.add(t);
+        }
+        return out;
+    }
+
+    private void addListen(LinearLayout l) {
+        if (app.pc() == null) return;
+        Ui.add(l, Kit.sectionHead(this, "Listen", null, null), 8);
+        Kit.add(l, Kit.actionCard(this, "Podcasts", "From the PC, with their transcripts", "Open", v -> PcMedia.podcasts(this)));
+    }
+
+    /** Up next: the next episode of each series you are in, your playlists, and the PC's To watch list. */
+    private View watchNext(LinearLayout l) {
+        File[] fs = myVideos();
+        int n = 0;
+        if (fs != null) {
+            Map<String, List<File>> groups = showGroups(fs);
+            List<String> keys = new ArrayList<>(groups.keySet());
+            keys.sort((x, y) -> Long.compare(lastTouched(groups.get(y)), lastTouched(groups.get(x))));
+            for (String k : keys) {
+                List<File> eps = groups.get(k);
+                File nx = nextEpisode(eps);
+                if (nx == null || watched(nx) || lastTouched(eps) == 0) continue;
+                if (n++ == 0) Ui.add(l, Kit.sectionHead(this, "Next episodes", null, null), 8);
+                Ui.add(l, Kit.pictureRow(this, videoTile(nx, 104, 58), showName(eps), Player.epOf(nx).longLabel(), null, v -> openVideo(nx), null), 8);
+            }
+        }
+        List<Lists.PL> pls = Lists.all();
+        if (!pls.isEmpty()) Ui.add(l, Kit.sectionHead(this, "Playlists", null, null), 8);
+        for (Lists.PL pl : pls) Ui.add(l, playlistCard(pl), 8);
+        if (app.pc() != null) Kit.add(l, Kit.actionCard(this, "To watch", "Your list on the PC, and its Up next", "Open", v -> PcLists.toWatch(this)));
+        else if (n == 0 && pls.isEmpty()) l.addView(Ui.hint(this, "The next episode of each series you have started waits here."));
+        return Ui.scroll(this, l);
+    }
+
+    /** Discover: what the PC has to offer. */
+    private View watchDiscover(LinearLayout l) {
+        if (app.pc() == null) {
+            Kit.add(l, Kit.actionCard(this, "Link the PC", "Its videos, podcasts, clips and lists then show here.", "Link", v -> toSettings()));
+            return Ui.scroll(this, l);
+        }
+        Kit.add(l, Kit.actionCard(this, "Videos on the PC", "Stream one, or copy it to the phone", "Open", v -> pcVideos()), 8);
+        Kit.add(l, Kit.actionCard(this, "MyAnimeList", "Watching and Plan to watch, with how much you understand", "Open", v -> PcLists.mal(this)), 8);
+        Kit.add(l, Kit.actionCard(this, "Search lines", "In every video and book on the PC", "Open", v -> PcMedia.search(this, null)), 8);
+        Kit.add(l, Kit.actionCard(this, "Saved clips", "From the PC and the phone", "Open", v -> PcLists.clips(this)), 8);
+        Kit.add(l, Kit.actionCard(this, "Remote", "For mpv and the Player on the PC", "Open", v -> Remote.open(this)), 8);
         return Ui.scroll(this, l);
     }
 
@@ -2327,15 +2363,16 @@ public final class MainActivity extends Activity {
         List<Map<String, Object>> pend = ws.pending();
         List<Map<String, Object>> saved = ws.saved();
         int tray = Tray.count();
-        Flow acts = new Flow(this, 8);
-        acts.addView(Kit.assist(this, "Look up a sentence", "Look up a sentence", false, v -> Lookup.open(this, null)));
-        acts.addView(Kit.assist(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
-        if (!pend.isEmpty()) acts.addView(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
-        acts.addView(Kit.assist(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
-        acts.addView(Kit.assist(this, "Statistics", "This week, Next words and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
-        acts.addView(Kit.assist(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
-        if (app.pc() != null) acts.addView(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
-        Kit.add(l, acts, 12);
+        todayFeed(l);                                                           // review first: AnkiDroid's cards and the Mining queue, when there are any
+        List<View> acts = new ArrayList<>();
+        acts.add(Kit.assist(this, "Look up a sentence", "Look up a sentence", true, v -> Lookup.open(this, null)));
+        if (!pend.isEmpty()) acts.add(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
+        acts.add(Kit.assist(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
+        acts.add(Kit.assist(this, "Statistics", "This week, Next words and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
+        acts.add(Kit.assist(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
+        acts.add(Kit.assist(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
+        if (app.pc() != null) acts.add(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
+        Kit.add(l, strip(acts), 12);
         // the tabs: a tab with nothing in it is left out (Saved and Known always stay)
         String[] tabs = {"Saved " + saved.size(), tray > 0 || wordTab == 1 ? "Tray " + tray : null,
                 pend.isEmpty() && wordTab != 2 ? null : "Waiting " + pend.size(), "Known"};
@@ -2739,16 +2776,24 @@ public final class MainActivity extends Activity {
                 pc == null ? "Open “The PC” to paste the link." : (at == 0 ? "Not synced yet" : "Last sync " + Ui.ago(at)),
                 pc == null ? "Link" : "Sync", v -> { if (pc == null) { settingsSec = "THE PC"; show(); } else sync(); }));
 
+        // groups named and ordered as on the PC; a section nobody placed still shows, in the last one
+        String[][] order = {{"Look and phone", "LOOK", "THE PC", "REMINDER"}, {"Reading, watching and words", "WATCHING AND READING", "DICTIONARIES"},
+                {"Cards and sound", "CARDS", "SENTENCE AUDIO"}, {"App and files", "BACKUP", "STORAGE", "GAME CONTROLLER", "THIS APP"}};
         Map<String, String> hints = new java.util.HashMap<>();
         hints.put("LOOK", Ui.themeName(app.prefs().getString("theme", "pc")));
-        hints.put("STORAGE", "");
-        LinearLayout g = Ui.group(this);
-        for (String name : secs.keySet()) {
-            final String key = name;
-            String nice = niceSec(name);
-            Ui.pickRow(g, nice, hints.getOrDefault(name, ""), v -> { settingsSec = key; show(); });
+        hints.put("DICTIONARIES", String.valueOf(app.dicts.list().size()));
+        List<String> left = new ArrayList<>(secs.keySet());
+        for (String[] o : order) left.removeAll(Arrays.asList(o));
+        for (int k = 0; k < order.length; k++) {
+            List<String> names = new ArrayList<>(Arrays.asList(order[k]).subList(1, order[k].length));
+            if (k == order.length - 1) names.addAll(left);
+            names.retainAll(secs.keySet());
+            if (names.isEmpty()) continue;
+            Ui.add(l, Kit.sectionHead(this, order[k][0], null, null), 8);
+            LinearLayout g = Ui.group(this);
+            for (String name : names) Ui.pickRow(g, niceSec(name), hints.getOrDefault(name, ""), v -> { settingsSec = name; show(); });
+            Kit.add(l, g);
         }
-        Ui.add(l, g, 0);
         return Ui.scroll(this, l);
     }
 
