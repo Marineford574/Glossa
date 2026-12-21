@@ -557,7 +557,7 @@ public final class MainActivity extends Activity {
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
         if ("home".equals(tab) && "history".equals(openMore)) pageTitle.setText("History");
-        if (inReaders()) pageTitle.setText("Readers & classics");
+        if (inReaders()) pageTitle.setText("Readers");
         status.setText(pageLine());
         String page = tab + "|" + watchTab + "|" + openPc + "|" + openPod + "|" + openShow + "|" + openBookId + "|" + openList + "|" + openMore;
         android.widget.ScrollView was = firstScroll(body);
