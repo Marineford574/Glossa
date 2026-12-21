@@ -1292,7 +1292,7 @@ public final class MainActivity extends Activity {
             i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             startActivityForResult(Intent.createChooser(i, "Photos of the pages"), REQ_PHOTO);
         }));
-        Ui.add(l, acts, 8);
+        // Read home (21 Dec 2026): continue first, then the other books you are reading as a cover row; adding books goes to the bottom
         String lang = app.lang();
         List<BookInfo> books = bookList(lang);
         {   // Continue: the book touched last, as on Home; a tap on the card or on its cover opens it at once
@@ -1310,6 +1310,33 @@ public final class MainActivity extends Activity {
                 Kit.add(l, Kit.heroSide(this, pic, "Continue reading", bk.title,
                         "Chapter " + (pos[0] + 1) + " of " + bk.chapters + " · " + Math.round(frac * 100) + "%",
                         Ui.ago(lt * (lt < 100000000000L ? 1000 : 1)), frac, v -> openBook(bk)));
+            }
+            List<BookInfo> also = new ArrayList<>();
+            for (BookInfo bk : books) if (bk != last && shelfOf(bk.id) == 0 && app.prefs().getLong("rt_" + bk.id, 0) > 0) also.add(bk);
+            java.util.Collections.sort(also, (a, b) -> Long.compare(app.prefs().getLong("rt_" + b.id, 0), app.prefs().getLong("rt_" + a.id, 0)));
+            if (!also.isEmpty()) {
+                TextView h = Ui.text(this, "Also reading", 16, Ui.TEXT);
+                h.setTypeface(Ui.medium());
+                h.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 8));
+                l.addView(h);
+                android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+                hs.setHorizontalScrollBarEnabled(false);
+                LinearLayout row = Ui.row(this);
+                for (int i = 0; i < Math.min(10, also.size()); i++) {
+                    BookInfo bk = also.get(i);
+                    LinearLayout c = Ui.col(this);
+                    View pic = bookCover(bk.id, bk.title, 84, 122);
+                    pic.setOnClickListener(v -> openBook(bk));
+                    c.addView(pic);
+                    TextView t = Ui.text(this, Math.round(app.prefs().getFloat("rf_" + bk.id, 0) * 100) + "%", 12, Ui.DIM);
+                    t.setPadding(0, Ui.dp(this, 4), 0, 0);
+                    c.addView(t);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.rightMargin = Ui.dp(this, 12);
+                    row.addView(c, lp);
+                }
+                hs.addView(row);
+                Ui.add(l, hs, 12);
             }
         }
         if (books.isEmpty()) l.addView(Ui.hint(this, "No " + lang.toUpperCase(Locale.ROOT) + " books yet. Add an EPUB or text file (or a whole folder of them) from the phone, or copy a book from the Reader on the PC."));
@@ -1356,6 +1383,11 @@ public final class MainActivity extends Activity {
             pic.setOnClickListener(v -> openBook(bk));               // tap the cover: the book opens at once (the row opens its page)
             Ui.add(l, withPicture(it, pic), 8);
         }
+        TextView ah = Ui.text(this, "Add or find", 16, Ui.TEXT);
+        ah.setTypeface(Ui.medium());
+        ah.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 8));
+        l.addView(ah);
+        Ui.add(l, acts, 8);
         return Ui.scroll(this, l);
     }
 
