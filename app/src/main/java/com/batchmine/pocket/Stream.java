@@ -35,6 +35,14 @@ final class Stream {
         } catch (IOException e) { return false; }
     }
 
+    /** The PC's id of a streamed video; "" for one from another address. */
+    static String idOf(File f) {
+        try {
+            String first = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")[0].trim();
+            return first.startsWith(SCHEME) ? first.substring(SCHEME.length()) : "";
+        } catch (IOException e) { return ""; }
+    }
+
     /** "pcfile:ID" -> the PC's address of that file now (null when no PC is linked). */
     static String resolve(String line) {
         if (!line.startsWith(SCHEME)) return line;

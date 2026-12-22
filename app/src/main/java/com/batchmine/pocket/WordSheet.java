@@ -104,6 +104,7 @@ public final class WordSheet {
         box.setBackground(sheetBg);
         int p = Ui.dp(a, 16);
         box.setPadding(p, 0, p, Ui.dp(a, 12));
+        box.setFocusableInTouchMode(true);                                             // the word is not being typed until it is tapped
         android.view.View grab = new android.view.View(a);                              // the little handle at the top of a bottom sheet
         grab.setBackground(Ui.round(Ui.mix(Ui.BG, Ui.TEXT, 0.22f), Ui.dp(a, 3)));
         android.widget.FrameLayout handle = new android.widget.FrameLayout(a);              // a finger-sized strip: drag it up or down, tap it for the whole height
@@ -147,6 +148,7 @@ public final class WordSheet {
         LinearLayout senBox = boxed(a);
         TextView senT = Ui.text(a, "", 15, Ui.TEXT);
         senT.setPadding(0, 0, 0, Ui.dp(a, 2));
+        senT.setMaxLines(4);                                 // a long sentence scrolls in its box: the meanings need the room
         android.widget.EditText senE = Ui.input(a, "", "sentence for the card");
         senE.setSingleLine(false);                           // the whole sentence, wrapped over several lines, not one long line to scroll through
         senE.setHorizontallyScrolling(false);
@@ -300,19 +302,28 @@ public final class WordSheet {
         LinearLayout sites = Ui.row(a);
         sites.setPadding(0, Ui.dp(a, 8), 0, 0);
         sitesScroll.addView(sites);
+        final TextView[] whereBtn = {null};
+        final Runnable[] pcEntry = {() -> { }};
         Runnable drawSites = () -> {
             sites.removeAllViews();
             String w = wIn.getText().toString().trim();
             if (w.isEmpty()) return;
+            if (whereBtn[0] != null) { if (whereBtn[0].getParent() != null) ((ViewGroup) whereBtn[0].getParent()).removeView(whereBtn[0]); }
             java.util.function.Consumer<TextView> put = c -> {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 36));
                 lp.rightMargin = Ui.dp(a, 8);
                 sites.addView(c, lp);
             };
             String lem = res[0] != null && res[0].found() ? res[0].lemma() : w;
+            if (app.pc() != null && res[0] != null && res[0].found()) put.accept(tool(a, "PC's dictionaries", "The entry of the PC's dictionaries", v -> pcEntry[0].run()));
+            if (hasSentence && app.pc() != null) {                                                          // the PC popup's AI translation and AI meaning
+                put.accept(tool(a, "Translate", "Translate the sentence", v -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, w, sentence.get())));
+                put.accept(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> PopInfo.ai(a, "“" + w + "” here", "/api/ai/define", lang, w, sentence.get())));
+            }
             if (hasSentence && app.pc() != null) for (String[] hp : new String[][]{{"Grammar", "grammar"}, {"Examples", "examples"}, {"Simpler", "simplify"}})     // the AI helpers (they run on the PC)
                 put.accept(tool(a, "✨ " + hp[0], hp[0], v -> Ai.study(a, hp[0], hp[1], lang, wIn.getText().toString().trim(), sentence.get(), "")));
             if (Conj.offered(lang, lem)) put.accept(tool(a, "Conjugation", "Conjugation", v -> Conj.show(a, lang, lem)));       // 5  the PC's conjugation table
+            if (whereBtn[0] != null) put.accept(whereBtn[0]);
             for (String[] site : com.batchmine.pocket.core.Sites.urls(lang, w))
                 put.accept(tool(a, site[0] + " ↗", "Look it up on " + site[0], v -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site[1]))); } catch (RuntimeException e) { Ui.toast(a, "No browser to open it"); } }));
         };
@@ -327,7 +338,7 @@ public final class WordSheet {
         btns.setPadding(0, Ui.dp(a, 8), 0, 0);
         WordStore ws = app.store(lang);
         Button known = Ui.button(a, "Known", null), save = Ui.button(a, "Save", null), card = Ui.primary(a, "Make card", null);
-        for (Button b : new Button[]{card, save, known}) { b.setMinHeight(Ui.dp(a, 50)); b.setMinimumHeight(Ui.dp(a, 50)); b.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0); b.setSingleLine(true); }
+        for (Button b : new Button[]{card, save, known}) { b.setMinHeight(Ui.dp(a, 48)); b.setMinimumHeight(Ui.dp(a, 48)); b.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0); b.setSingleLine(true); }
         btns.addView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         sl.leftMargin = Ui.dp(a, 8);
@@ -336,14 +347,12 @@ public final class WordSheet {
         kl.leftMargin = Ui.dp(a, 8);
         btns.addView(known, kl);
         // where the card goes, said before it is made; a tap changes it (a streamed video's card is always the PC's: it has the picture and sound)
-        TextView where = Ui.text(a, "", 12, Ui.DIM);
-        where.setGravity(Gravity.CENTER_HORIZONTAL);
-        where.setPadding(0, Ui.dp(a, 8), 0, 0);
+        TextView where = tool(a, "", "Where the card goes", null);
         boolean fromPc = base != null && base.kind.equals("video") && base.video.startsWith("http");
         Runnable drawWhere = () -> {
             boolean anki = !fromPc && Cards.useAnki();
-            String to = Tray.on() ? "Cards wait in the tray" : anki ? "Card goes to AnkiDroid on this phone" : app.pc() == null ? "Card is kept for the PC (not linked yet)" : "Card goes to the PC, made at once when it is on";
-            where.setText(!fromPc && AnkiDroid.installed(a) && !Tray.on() ? to + "  ·  change" : to);
+            boolean may = !fromPc && AnkiDroid.installed(a) && !Tray.on();
+            where.setText((Tray.on() ? "Card: to the tray" : anki ? "Card: to AnkiDroid" : app.pc() == null ? "Card: kept for the PC" : "Card: to the PC") + (may ? " ▾" : ""));
         };
         where.setOnClickListener(v -> {
             if (fromPc || Tray.on() || !AnkiDroid.installed(a)) return;
@@ -379,17 +388,19 @@ public final class WordSheet {
         });
         drawLv.run();
         meta.addView(stateChip);
-        if (base != null) box.addView(where);
+        if (base != null) { whereBtn[0] = where; drawSites.run(); }
         box.addView(btns);
         d.setContentView(box);
         final boolean wide = a.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         final int tall = (int) (a.getResources().getDisplayMetrics().heightPixels * (wide ? 0.95 : 0.92)), half = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72);
+        final String keep = base != null && base.kind.equals("video") ? "pop_tall_video" : "pop_tall";      // the size you left it at; at first the whole height, over a video less
+        final boolean first = wide || app.prefs().getBoolean(keep, !keep.endsWith("video"));
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));      // the dialog theme's own frame left a strip free on each side
             w.getDecorView().setPadding(0, 0, 0, 0);
             int sw = a.getResources().getDisplayMetrics().widthPixels, cap = Ui.dp(a, 640);    // the whole width, unless that is very wide (a tablet, landscape)
-            w.setLayout(sw > cap * 1.15 ? cap : ViewGroup.LayoutParams.MATCH_PARENT, wide ? tall : half);
+            w.setLayout(sw > cap * 1.15 ? cap : ViewGroup.LayoutParams.MATCH_PARENT, first ? tall : half);
             w.setGravity(Gravity.BOTTOM);
             handle.setOnTouchListener(new android.view.View.OnTouchListener() {
                 float y0; int h0;
@@ -402,12 +413,20 @@ public final class WordSheet {
                         boolean tap = Math.abs(y0 - e.getRawY()) < Ui.dp(a, 6);
                         if (tap) v.performClick();
                         else if (h < Math.min(h0, half) - Ui.dp(a, 90)) d.dismiss();                 // pulled down: away
-                        else w.setLayout(at.width, h > (half + tall) / 2 || wide ? tall : half);
+                        else {
+                            boolean big = h > (half + tall) / 2 || wide;
+                            w.setLayout(at.width, big ? tall : half);
+                            app.prefs().edit().putBoolean(keep, big).apply();
+                        }
                     }
                     return true;
                 }
             });
-            handle.setOnClickListener(v -> w.setLayout(w.getAttributes().width, w.getAttributes().height < tall ? tall : half));
+            handle.setOnClickListener(v -> {
+                boolean big = w.getAttributes().height < tall;
+                w.setLayout(w.getAttributes().width, big ? tall : half);
+                app.prefs().edit().putBoolean(keep, big).apply();
+            });
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -532,6 +551,20 @@ public final class WordSheet {
                         flp.rightMargin = Ui.dp(a, 6);
                         meta.addView(fc, flp);
                     }
+                    PopInfo.chips(a, meta, lang, r.found() ? r.lemma() : wd, wd, hasSentence ? sentence.get() : "", base, () -> wd.equals(word[0]) && d.isShowing());
+                    pcEntry[0] = () -> {
+                        Ui.toast(a, "Asking the PC…");
+                        app.bg(() -> {
+                            String pcHtml = PcDict.above(html, PcDict.ask(app.pc(), lang, wd), lang);
+                            app.post(() -> {
+                                if (!wd.equals(word[0]) || webF == null || !d.isShowing()) return;
+                                if (pcHtml.isEmpty()) { Ui.toast(a, "The PC has nothing for it, or does not answer"); return; }
+                                picks.set = firstDictionary(r);
+                                picks.defs = new java.util.ArrayList<>();
+                                webF.loadDataWithBaseURL(null, pcHtml, "text/html", "utf-8", null);
+                            });
+                        });
+                    };
                     drawLangTabs(a, langTabs, r, lang, webF);
                     drawSites.run();
                     if (!r.found() && app.pc() != null) app.bg(() -> {              // nothing here: the PC's dictionaries are asked
@@ -628,6 +661,7 @@ public final class WordSheet {
           .append("li.gli::after{content:'';display:block;clear:both}li.gli>div:first-of-type,li.gli>span:first-of-type{display:inline}")
           .append("li.gli{border-radius:7px;padding:2px 4px;margin:1px -4px}li.gli.picked{background:").append(Ui.hex(Ui.mix(Ui.CARD, Ui.ACCENT, 0.2f))).append("}")
           .append(".padrow{outline:2px solid ").append(Ui.hex(Ui.ACCENT)).append(";outline-offset:1px;border-radius:7px;background:").append(Ui.hex(Ui.mix(Ui.CARD, Ui.ACCENT, 0.18f))).append("}")
+          .append(".mx{font-size:12.5px;padding:4px 8px;cursor:pointer}")
           .append(".gnote{font-size:12.5px;color:").append(Ui.hex(Ui.DIM)).append(";margin:6px 0 2px}")
           .append(css == null ? "" : css)
           .append("</style><script>")
@@ -639,13 +673,13 @@ public final class WordSheet {
           .append("var x=document.createElement('input');x.type='checkbox';x.className='gpick';x.dataset.e=e;x.dataset.l=l;x.dataset.t=t;li.classList.add('gli');li.insertBefore(x,li.firstChild);n++;")
           .append("x.addEventListener('change',function(){li.classList.toggle('picked',x.checked);if(x.checked){var pk=b.querySelector('input.pk');if(pk&&!pk.checked){pk.checked=true;pick()}}defs()});")
           .append("li.addEventListener('click',function(ev){if(ev.target.closest('a,summary,input,details>:not(summary)'))return;if(ev.target.closest('li')!==li)return;x.checked=!x.checked;x.dispatchEvent(new Event('change'))})})});")
-          .append("if(n){var g=document.createElement('div');g.className='gnote';g.textContent='Tick the meanings you want: they go into the short definition field; the ticked dictionaries still give the full definition.';document.body.insertBefore(g,document.body.firstChild)}}")
+          .append("if(n){var g=document.createElement('div');g.className='gnote';g.textContent='Tick a meaning to put it on the card';document.body.insertBefore(g,document.body.firstChild)}}")
           // game controller: the framed definition (D-pad up / down), A ticks it
           .append("function padDef(d){var xs=Array.prototype.slice.call(document.querySelectorAll('input.gpick'));if(!xs.length)return 0;var cur=document.querySelector('input.gpick.padcur'),i=cur?xs.indexOf(cur):-1;if(cur){cur.classList.remove('padcur');(cur.closest('li')||cur.parentNode).classList.remove('padrow')}i=i<0?(d>0?0:xs.length-1):Math.max(0,Math.min(xs.length-1,i+d));var x=xs[i];x.classList.add('padcur');var r=x.closest('li')||x.parentNode;r.classList.add('padrow');r.scrollIntoView({block:'nearest'});return xs.length}")
           .append("function padSel(){var c=document.querySelector('input.gpick.padcur');if(!c)return 'none';c.click();return 'ok'}")
           .append("function showLang(l){document.querySelectorAll('.blk').forEach(function(b){b.style.display=((!l||b.getAttribute('data-l')===l)&&!b.getAttribute('data-off'))?'':'none'})}")
           // the examples are open under their meaning (as on the PC) without the "1 Beispiel" label; the etymology stays folded
-          .append("function openEx(){document.querySelectorAll('details').forEach(function(d){var c=d.getAttribute('data-sc-content')||'';if(/example/i.test(c)){d.open=true;var s=d.querySelector('summary');if(s)s.style.display='none'}})}")
+          .append("function openEx(){document.querySelectorAll('details').forEach(function(d){var c=d.getAttribute('data-sc-content')||'';if(/example/i.test(c)){d.open=true;var s=d.querySelector('summary');if(s)s.style.display='none';var xs=d.querySelectorAll('[data-sc-content=\"example-sentence\"]');if(xs.length>1){for(var i=1;i<xs.length;i++)xs[i].style.display='none';var m=document.createElement('a');m.className='mx';m.textContent='+ '+(xs.length-1)+' more';m.addEventListener('click',function(ev){ev.stopPropagation();xs.forEach(function(x){x.style.display=''});m.remove()});xs[0].after(m)}}})}")
           .append("document.addEventListener('DOMContentLoaded',function(){openEx();boxes()})")
           .append("</script></head><body>");
         if (!r.found()) {

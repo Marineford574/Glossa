@@ -18,10 +18,20 @@ final class PcDict {
         } catch (IOException e) { return ""; }
     }
 
+    /** The PC's entry above the phone's own ones (their ticks stay possible). */
+    static String above(String page, String entry, String lang) {
+        if (entry.isEmpty()) return "";
+        return page.replaceFirst("<body>", java.util.regex.Matcher.quoteReplacement("<body><div class=gnote>From the dictionaries on the PC</div><div class=blk data-i=-1 data-l='" + lang.replaceAll("[^a-z-]", "") + "'>" + clean(entry) + "</div>"));
+    }
+
+    private static String clean(String entry) {
+        return entry.replaceAll("(?is)<(script|iframe|object)\\b.*?</\\1\\s*>", "").replaceAll("(?i)\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", "");
+    }
+
     /** The popup's page with the PC's entry in the place of "No entry": its meanings can be ticked like the phone's own. "" = nothing to show. */
     static String page(String page, String entry, String lang) {
         if (entry.isEmpty()) return "";
-        String safe = entry.replaceAll("(?is)<(script|iframe|object)\\b.*?</\\1\\s*>", "").replaceAll("(?i)\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", "");
+        String safe = clean(entry);
         return page.replaceFirst("(?s)<div class=none>.*?</div>", java.util.regex.Matcher.quoteReplacement(
                 "<div class=gnote>From the dictionaries on the PC</div><div class=blk data-i=-1 data-l='" + lang.replaceAll("[^a-z-]", "") + "'>" + safe + "</div>"));
     }

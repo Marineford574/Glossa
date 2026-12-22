@@ -88,13 +88,12 @@ public final class MainActivity extends Activity {
         langPill.addView(langBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 36)));
         langPill.addView(nextL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
         top.addView(langPill);
-        syncBtn = Ui.text(this, "Sync", 13, Ui.DIM);                            // the sync state as quiet text; a tap syncs now
+        syncBtn = Ui.text(this, "Sync", 13, Ui.DIM);                            // whether the PC answers: a green dot or an empty ring; a tap tells more and syncs
         syncBtn.setGravity(Gravity.CENTER);
         syncBtn.setSingleLine(true);
         syncBtn.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
         syncBtn.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 99)));
-        syncBtn.setContentDescription("Sync with the PC (it also syncs by itself)");
-        syncBtn.setOnClickListener(v -> sync());
+        syncBtn.setOnClickListener(v -> pcSheet());
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
         slp.leftMargin = Ui.dp(this, 4);
         top.addView(syncBtn, slp);
@@ -142,6 +141,7 @@ public final class MainActivity extends Activity {
             tabs.add(v);
         }
         pcBar = new PcBar(this);
+        pcBar.changed = this::pcChanged;
         root.addView(pcBar.view);
         root.addView(bar);
         FrameLayout whole = new FrameLayout(this);
@@ -513,21 +513,58 @@ public final class MainActivity extends Activity {
         body.postDelayed(autoSync, 15L * 60 * 1000);
     }
 
-    /** The sync chip (13 Dec 2026): it syncs by itself, so the button now says how fresh things are. */
+    /** The PC sign at the top (22 Dec 2026): a green dot while the PC answers, an empty ring while it does not. */
     private void paintSync() {
         if (syncBtn == null) return;
-        long at = app.prefs().getLong("synced_at", 0);
-        String s;
-        if (app.pc() == null) s = "Link PC";
-        else if (syncing) s = "Syncing…";
-        else if (!syncErr.isEmpty()) s = "Offline";
-        else if (at == 0) s = "Sync";
-        else {
-            long min = (System.currentTimeMillis() - at) / 60000;
-            s = "✓ " + (min < 1 ? "now" : min < 60 ? min + " min" : min < 48 * 60 ? (min / 60) + " h" : (min / 1440) + " d");
+        int is = PcBar.reach;
+        boolean here = is == PcBar.HERE;
+        String dot = app.pc() == null ? "" : here ? "● " : "○ ";
+        String s = app.pc() == null ? "Link PC" : syncing && here ? "Syncing…" : here ? "PC on" : is == PcBar.GONE ? "PC off" : is == PcBar.REFUSED ? "Link again" : "PC…";
+        android.text.SpannableString t = new android.text.SpannableString(dot + s);
+        if (here && !dot.isEmpty()) t.setSpan(new android.text.style.ForegroundColorSpan(Ui.good()), 0, 1, 0);
+        syncBtn.setText(t);
+        syncBtn.setTextColor(here || app.pc() == null ? Ui.TEXT : Ui.DIM);
+        syncBtn.setContentDescription(app.pc() == null ? "Not linked to the PC" : pcSays() + ". Tap for more");
+    }
+
+    private static String pcSays() {
+        switch (PcBar.reach) {
+            case PcBar.HERE: return "Connected to the PC";
+            case PcBar.GONE: return "The PC does not answer";
+            case PcBar.REFUSED: return "The PC did not accept the link";
+            default: return "Looking for the PC…";
         }
-        syncBtn.setText(s);
-        syncBtn.setTextColor(!syncErr.isEmpty() && app.pc() != null ? Ui.DIM : Ui.TEXT);
+    }
+
+    /** The PC came or went: the sign changes at once; when it is back, what waited for it goes on. */
+    private void pcChanged() {
+        paintSync();
+        if (PcBar.reach != PcBar.HERE || app.pc() == null) return;
+        if (!syncErr.isEmpty() && !syncing && app.prefs().getBoolean("auto_sync", true)) sync(false);
+        if (PcVideos.offline) PcVideos.refresh(app.lang(), true, () -> { if (!isFinishing() && ("videos".equals(tab) || "home".equals(tab))) show(); });
+    }
+
+    /** A tap on the sign: connected or not, since when things are synced, and what to do about it. */
+    private void pcSheet() {
+        PcLink pc = app.pc();
+        if (pc == null) { sync(); return; }
+        android.app.Dialog[] d = new android.app.Dialog[1];
+        LinearLayout l = Ui.col(this);
+        l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 20));
+        long at = app.prefs().getLong("synced_at", 0);
+        l.addView(Ui.text(this, at == 0 ? "Not synced yet" : "Last sync " + Ui.ago(at), 15, Ui.TEXT));
+        l.addView(Ui.hint(this, pc.base.replaceFirst("^https?://", "")));
+        if (PcBar.reach == PcBar.GONE) l.addView(Ui.hint(this, "Is the PC on, with Glossa running and Phone access switched on? Is the phone on the same Wi-Fi, or on Tailscale? What you do here meanwhile is kept and goes over with the next sync."));
+        if (PcBar.reach == PcBar.REFUSED) l.addView(Ui.hint(this, "Copy the link again on the PC: Settings → Phone access."));
+        Flow f = new Flow(this, 8);
+        f.setPadding(0, Ui.dp(this, 12), 0, 0);
+        if (PcBar.reach == PcBar.HERE) {
+            f.addView(Kit.assist(this, "Sync now", "Sync with the PC (it also syncs by itself)", true, v -> { Ui.dismiss(d[0]); sync(); }));
+            f.addView(Kit.assist(this, "Remote", "The remote for the PC's player", false, v -> { Ui.dismiss(d[0]); Remote.open(this); }));
+        } else f.addView(Kit.assist(this, "Look again", "Ask the PC again now", true, v -> { Ui.dismiss(d[0]); PcBar.reach = PcBar.ASKING; paintSync(); pcBar.again(); }));
+        f.addView(Kit.assist(this, "Link settings", "The settings of the link to the PC", false, v -> { Ui.dismiss(d[0]); openSettings(); settingsSec = "THE PC"; show(); }));
+        l.addView(f);
+        d[0] = Ui.sheet(this, pcSays(), Ui.scroll(this, l), false);
     }
 
     /** While the app is open it syncs every 15 minutes by itself (and when it is opened after 5 minutes away). */
@@ -686,6 +723,7 @@ public final class MainActivity extends Activity {
                 app.post(() -> { show(); if (loud) Ui.alert(this, "Could not sync", explain(e)); });
             } finally {
                 syncing = false;
+                app.post(this::paintSync);
             }
         });
     }
@@ -1697,6 +1735,7 @@ public final class MainActivity extends Activity {
             fs = own.toArray(new File[0]);
         }
         jobsCard(l);
+        if (watchTab == 1) lostCard(l, fs);
         if (watchTab == 0) {
             watchContinue(l, pcs, fs);
             pcShelf(l, pcs, 6);
@@ -1756,7 +1795,9 @@ public final class MainActivity extends Activity {
     private List<PcVideos.Series> pcSeries() {
         if (app.pc() == null) return new ArrayList<>();
         PcVideos.refresh(app.lang(), false, () -> { if (isFinishing()) return; keepSeries(); if ("videos".equals(tab) || "home".equals(tab)) show(); });
-        return PcVideos.series(app.lang());
+        List<PcVideos.Series> all = PcVideos.series(app.lang());
+        PcPics.keep(app.lang(), all, PcVideos.asked(app.lang()) && !PcVideos.offline && !PcPods.metered(this));
+        return all;
     }
 
     /** The series that keep their next episodes on the phone: watched copies go, the next ones come (only over Wi-Fi, while the PC answers). */
@@ -1883,9 +1924,9 @@ public final class MainActivity extends Activity {
                 for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
                 Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); keepSeries(); show(); });
             }));
-            if (s.copies() > 0) acts.add(Kit.assist(this, "Tidy up", "Take watched copies off the phone", false, v -> tidyPc(s)));
+            if (s.copies() > 0) acts.addAll(copyActs(s));
             Kit.add(l, strip(acts), 12);
-        }
+        } else if (s.copies() > 0) Kit.add(l, strip(copyActs(s)), 12);
         for (PcVideos.Item i : s.eps) {
             float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
             View pic = Kit.sized(pcPicture(0, i.label(), i.done ? 1f : dur > 30 ? (float) (i.pos / dur) : 0f, "poster:" + i.id), 104, 58);
@@ -2106,10 +2147,73 @@ public final class MainActivity extends Activity {
     }
 
     private void dropCopy(PcVideos.Item i) {
-        if (i.here == null || !i.copy) return;
-        for (File s : Player.subsOf(i.here)) s.delete();
-        Convert.forget(i.here);
-        i.here.delete();
+        if (i.here != null && i.copy) dropFile(i.here);
+    }
+
+    /** Takes a video off the phone: its file (or its link), its subtitles, its picture. Where you stopped is kept. */
+    private void dropFile(File f) {
+        Jobs.cancel(Transcribe.job(f));
+        for (File s : Player.subsOf(f)) s.delete();
+        Convert.forget(f);
+        Thumbs.file(f).delete();
+        f.delete();
+    }
+
+    /** Asks, then takes these videos off the phone. */
+    private void removeVideos(String what, List<File> fs, Runnable then) {
+        long size = 0;
+        int links = 0, streams = 0;
+        for (File f : fs) { if (!f.getName().endsWith(".vlink")) size += f.length(); else if (Stream.isStream(f)) streams++; else links++; }
+        String msg = (size > 0 ? Ui.size(size) + " gets free. " : "") + "Their subtitles here go, too."
+                + (links > 0 ? "\n\n" + (links == fs.size() ? "They are" : links + " of them are") + " only linked: a video file in a folder of your phone stays there." : "")
+                + (streams > 0 || size > 0 && app.pc() != null ? "\n\nNothing is deleted on the PC." : "");
+        Ui.dialog(this).setTitle("Remove " + what + " from the phone?").setMessage(msg).setNegativeButton("Keep", null)
+                .setPositiveButton("Remove", (d, w) -> { for (File f : fs) dropFile(f); lost = null; if (then != null) then.run(); show(); Ui.toast(this, fs.size() == 1 ? "Removed" : fs.size() + " videos removed"); }).show();
+    }
+
+    /** Every copy of a PC series; it also stops keeping its next episodes here, or they would come back. */
+    private void removeCopies(PcVideos.Series s) {
+        List<File> fs = new ArrayList<>();
+        for (PcVideos.Item i : s.eps) if (i.copy) fs.add(i.here);
+        removeVideos(fs.size() == 1 ? "“" + s.name + "”" : "all " + fs.size() + " copies of “" + s.name + "”", fs, () -> { for (PcVideos.Item i : s.eps) Jobs.cancel(i.job()); Convert.keep(s.key, 0); });
+    }
+
+    // the videos whose file is gone (a link to a file that was deleted, a streamed one the PC does not list any more); looked for in the background
+    private volatile List<File> lost;
+    private long lostAt;
+
+    private boolean isLost(File f) {
+        if (!f.getName().endsWith(".vlink")) return false;
+        if (!Stream.isStream(f)) return linkSize(f) < 0;
+        String l = vlang(f), id = Stream.idOf(f);
+        return !id.isEmpty() && l.equals(app.lang()) && !PcVideos.has(l, id);
+    }
+
+    private void lostCard(LinearLayout l, File[] fs) {
+        long now = System.currentTimeMillis();
+        if (fs != null && (lost == null || now - lostAt > 60000)) {
+            lostAt = now;
+            List<File> was = lost;
+            java.util.Set<File> streams = new java.util.HashSet<>();
+            for (File f : fs) if (Stream.isStream(f) && isLost(f)) streams.add(f);                 // (the PC's list is read on the screen's thread)
+            app.bg(() -> {
+                List<File> out = new ArrayList<>(streams);
+                for (File f : fs) if (!Stream.isStream(f) && isLost(f)) out.add(f);
+                app.post(() -> { lost = out; if (!isFinishing() && "videos".equals(tab) && !out.equals(was == null ? new ArrayList<File>() : was)) show(); });
+            });
+        }
+        List<File> gone = new ArrayList<>();
+        if (lost != null) for (File f : lost) if (f.isFile()) gone.add(f);
+        if (gone.isEmpty()) return;
+        Kit.add(l, Kit.actionCard(this, gone.size() + (gone.size() == 1 ? " video has" : " videos have") + " no file any more", "The file was deleted or moved, on the phone or on the PC. (Is it on a memory card that is out? Then keep them.)", "Remove",
+                v -> removeVideos(gone.size() == 1 ? "“" + vtitle(gone.get(0)) + "”" : gone.size() + " videos without a file", gone, null)), 12);
+    }
+
+    private List<View> copyActs(PcVideos.Series s) {
+        List<View> acts = new ArrayList<>();
+        if (s.eps.size() > 1) acts.add(Kit.assist(this, "Tidy up", "Take watched copies off the phone", false, v -> tidyPc(s)));
+        acts.add(Kit.assist(this, "Remove from the phone", "Take every copy of this series off the phone", false, v -> removeCopies(s)));
+        return acts;
     }
 
     private void tidyPc(PcVideos.Series s) {
@@ -2141,7 +2245,17 @@ public final class MainActivity extends Activity {
     private void jobsCard(LinearLayout l) {
         for (Jobs.Job j : Jobs.all()) {
             if (j.state.equals("failed"))
-                Ui.add(l, Kit.actionCard(this, "Not finished: " + j.title, j.error, "Close", v -> { Jobs.cancel(j.id); show(); }), 10);
+                {
+                LinearLayout c = Kit.card(this, null);
+                c.addView(Ui.text(this, "Not finished: " + j.title, 15, Ui.TEXT));
+                c.addView(Ui.text(this, j.error, 13, Ui.DIM));
+                Flow fl = new Flow(this, 8);
+                fl.setPadding(0, Ui.dp(this, 10), 0, 0);
+                fl.addView(Kit.assist(this, "Try again", "Try again: " + j.title, true, v -> { Jobs.again(this, j); show(); }));
+                fl.addView(Kit.assist(this, "Close", "Close this message", false, v -> { Jobs.cancel(j.id); show(); }));
+                c.addView(fl);
+                Ui.add(l, c, 10);
+            }
         }
         int n = Jobs.active();
         if (n == 0) return;
@@ -2541,7 +2655,21 @@ public final class MainActivity extends Activity {
         it.addView(pr);
         View t = Thumbs.tile(this, nx0, showName(eps), 0f);
         t.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 58)));
-        return withPicture(it, t);
+        Runnable remove = () -> removeVideos("“" + showName(eps) + "” (" + eps.size() + " videos)", new ArrayList<>(eps), null);
+        View.OnClickListener menu = v -> Ui.choose(this, showName(eps), new String[]{"Open", "Remove this series from the phone…"}, -1, k -> { if (k == 1) remove.run(); else { openShow = key; show(); } });
+        it.setOnLongClickListener(v -> { menu.onClick(v); return true; });
+        return withMore(withPicture(it, t), "More for " + showName(eps), menu);
+    }
+
+    /** ROW with a ⋯ at its end: what a long press on it offers, in sight. */
+    private View withMore(View row, String label, View.OnClickListener menu) {
+        TextView m = Ui.text(this, "⋯", 20, Ui.DIM);
+        m.setGravity(Gravity.CENTER);
+        m.setContentDescription(label);
+        m.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 20)));
+        m.setOnClickListener(menu);
+        ((LinearLayout) row).addView(m, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 48)));
+        return row;
     }
 
     /** The page of one show: its episodes in order, the one to continue with, which are watched (like the PC's series page). */
@@ -2573,6 +2701,7 @@ public final class MainActivity extends Activity {
         String what = Player.epOf(nx).label();
         Ui.add(l, Ui.primary(this, done == eps.size() ? "Watch again · " + what : (at > 5 && !watched(nx) ? "Continue · " + what + " at " + Ui.time(at) : "Play · " + what), v -> openVideo(nx)), 12);
         Ui.add(l, Ui.button(this, "☰  Save these episodes as a playlist", v -> { List<String> nm = new ArrayList<>(); for (File f : eps) nm.add(f.getName()); newPlaylist(nm, showName(eps)); }), 12);
+        Ui.add(l, Ui.button(this, "Remove this series from the phone…", v -> removeVideos("“" + showName(eps) + "” (" + eps.size() + " videos)", new ArrayList<>(eps), () -> openShow = null)), 12);
         for (File f : eps) Ui.add(l, videoItem(f, true), 8);
         return Ui.scroll(this, l);
     }
@@ -2718,7 +2847,7 @@ public final class MainActivity extends Activity {
             it.addView(mk, mp);
         }
         it.setOnLongClickListener(v -> {
-            String[] acts = {done ? "Mark as not watched" : "Mark as watched", linked ? "Remove from the app (the video itself stays)" : "Delete this video and its subtitles", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles (Whisper on the PC, Groq or Azure)…",
+            String[] acts = {done ? "Mark as not watched" : "Mark as watched", "Remove from the phone…", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles (Whisper on the PC, Groq or Azure)…",
                     streamed ? "Copy to the phone (plays without the PC)" : null};
             if (acts[6] == null) acts = java.util.Arrays.copyOf(acts, 6);
             Ui.choose(this, vtitle(f), acts, -1, w -> {
@@ -2730,15 +2859,14 @@ public final class MainActivity extends Activity {
                 if (w == 0) {
                     markWatched(f, !done);
                 } else {
-                    for (File s : Player.subsOf(f)) s.delete();
-                    Convert.forget(f);
-                    f.delete();
+                    removeVideos("“" + vtitle(f) + "”", java.util.Collections.singletonList(f), null);
+                    return;
                 }
                 show();
             });
             return true;
         });
-        return withPicture(it, videoTile(f, 104, 58));
+        return withMore(withPicture(it, videoTile(f, 104, 58)), "More for " + head, v -> it.performLongClick());
     }
 
     /** Size of a video that is only linked; -1 when it is gone. */
@@ -3262,7 +3390,10 @@ public final class MainActivity extends Activity {
                 app.post(() -> {
                     if (!Updater.install(this, apk)) Ui.alert(this, "One switch first", "Android asks you to allow this app to install apps. Switch it on, go back, and press “Check for a new version” again.");
                 });
-            } catch (IOException e) { app.post(() -> Ui.alert(this, "Download failed", String.valueOf(e.getMessage()))); }
+            } catch (IOException e) { app.post(() -> { if (!isFinishing()) Ui.dialog(this).setTitle("Download failed")
+                    .setMessage(explain(e) + "\n\nIt was tried four times. The browser can fetch the same file: tap GlossaPocket.apk on the page, then open it.")
+                    .setPositiveButton("Try again", (d, w) -> downloadUpdate(f)).setNegativeButton("Close", null)
+                    .setNeutralButton("Open in the browser", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.page(f)))); } catch (android.content.ActivityNotFoundException x) { Ui.toast(this, "No browser found"); } }).show(); }); }
         });
     }
 

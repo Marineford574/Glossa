@@ -25,6 +25,8 @@ public final class Ui {
     public static int BG = 0xFF0F1014, CARD = 0xFF181A20, CARD2 = 0xFF22252E, TEXT = 0xFFF2F3F5, DIM = 0xFFA3A7B3,
             ACCENT = 0xFF5B9CF0, ON_ACC = 0xFF0F1014, LINE = 0xFF2A2C33;
     public static final int BAD = 0xFFE5534B, GOOD = 0xFF33D17A;
+    /** Green that is seen on the page of a light theme as well. */
+    static int good() { return android.graphics.Color.luminance(BG) > 0.4f ? 0xFF1A7F43 : GOOD; }
     public static boolean LIGHT = false;
 
     /** id, name, background, surface, card, text, dim text, accent, text on the accent, light (1/0), group, its dark variant ("" = none):
