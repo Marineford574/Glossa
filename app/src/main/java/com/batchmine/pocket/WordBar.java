@@ -89,7 +89,7 @@ final class WordBar {
         final int me = ++ask;
         App app = App.get();
         app.bg(() -> {
-            Dictionaries.Result r = app.dicts.lookup(w, lang);
+            Dictionaries.Result r = app.dicts.lookup(w, lang, base == null ? "" : base.sentence);
             app.store(lang).lookedUp(r.found() ? r.lemma() : w);
             app.post(() -> {
                 if (me != ask) return;

@@ -147,6 +147,15 @@ public final class Dict implements Closeable {
         return dest;
     }
 
+    /** A dictionary that does not say which language it is for (a frequency list) is for LANG. */
+    public static void setLang(File dir, String lang) throws IOException {
+        File mf = new File(dir, "meta.json");
+        Map<String, Object> mm = Json.obj(Json.parse(new String(Files.readAllBytes(mf.toPath()), StandardCharsets.UTF_8)));
+        if (!Json.str(mm.get("lang"), "").isEmpty()) return;
+        mm.put("lang", lang);
+        Files.write(mf.toPath(), Json.write(mm).getBytes(StandardCharsets.UTF_8));
+    }
+
     static final String[][] LANG_NAMES = {
         {"it", "italian", "italiano"}, {"de", "german", "deutsch"}, {"hr", "croatian", "hrvatski"}, {"en", "english"}, {"fr", "french", "français", "francais"},
         {"es", "spanish", "español", "espanol"}, {"pt", "portuguese", "português", "portugues"}, {"nl", "dutch", "nederlands"}, {"ru", "russian"},
