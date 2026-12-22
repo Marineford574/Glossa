@@ -211,6 +211,12 @@ final class PcMore {
     /** The ones being made on the PC for this phone: id → what it does now. */
     private static final Map<String, String> MAKING = new LinkedHashMap<>();
 
+    /** Asks the PC for its readers now and then, so "What to read next" on Home has them before the page was ever opened. */
+    static void askReaders(MainActivity a) {
+        String lang = App.get().lang();
+        refresh("readers_" + lang, "/api/pocket/readers?lang=" + PcLink.enc(lang), 6 * 3600000L, redraw(a));
+    }
+
     static View readers(MainActivity a, LinearLayout l) {
         App app = App.get();
         String lang = app.lang(), key = "readers_" + lang;
@@ -352,7 +358,7 @@ final class PcMore {
     }
 
     /** What it is, why it matters, how hard it looks; and the button. */
-    private static void about(MainActivity a, Map<String, Object> x) {
+    static void about(MainActivity a, Map<String, Object> x) {
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 20));
         List<String> f = new ArrayList<>();

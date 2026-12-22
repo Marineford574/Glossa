@@ -473,6 +473,8 @@ public final class MainActivity extends Activity {
         toSettings();
     }
 
+    void toReaders() { tab = "books"; openMore = "readers"; show(); }
+
     private void toSettings() {
         if (!"settings".equals(tab)) { before = tab; settingsSec = ""; }      // Settings always opens on its list of groups
         tab = "settings"; show();
@@ -1304,7 +1306,7 @@ public final class MainActivity extends Activity {
         }
         startActivity(i);
     }
-    private void openBook(BookInfo bk) { Intent i = new Intent(this, Reader.class); i.putExtra("id", bk.id); startActivity(i); }
+    void openBook(BookInfo bk) { Intent i = new Intent(this, Reader.class); i.putExtra("id", bk.id); startActivity(i); }
 
     // ================================================================ books
     private View books() {
@@ -1481,7 +1483,7 @@ public final class MainActivity extends Activity {
         Lists.save(keep);
     }
 
-    private int shelfOf(String id) { return app.prefs().getInt("bshelf_" + id, 0); }
+    int shelfOf(String id) { return app.prefs().getInt("bshelf_" + id, 0); }
 
     /** The two counts the person has switched on ("rate_words", "rate_sents", both on by default). */
     private String rateLine(com.batchmine.pocket.core.Rating.Row r) {
@@ -1499,7 +1501,7 @@ public final class MainActivity extends Activity {
     }
 
     /** The rows of a book (whole + chapters); worked out again when the known words or the book change. */
-    private List<com.batchmine.pocket.core.Rating.Row> rateRows(BookInfo bk, Book b) {
+    List<com.batchmine.pocket.core.Rating.Row> rateRows(BookInfo bk, Book b) {
         String lang = bk.lang.isEmpty() ? app.lang() : bk.lang;
         WordStore ws = app.store(lang);
         Object stamp = ws.knownCount() + ":" + bk.stamp + ":" + app.dicts.list().size();
@@ -1819,7 +1821,7 @@ public final class MainActivity extends Activity {
     /** Copies and transcriptions move on: the page is drawn again when one starts or ends, the numbers on it change by themselves. */
     private final Jobs.Listener jobs = state -> { if (state && !isFinishing() && ("videos".equals(tab) || "settings".equals(tab) && "DICTIONARIES".equals(this.settingsSec))) show(); };
 
-    private void playPc(PcVideos.Series s, PcVideos.Item i) {
+    void playPc(PcVideos.Series s, PcVideos.Item i) {
         List<Map<String, Object>> rest = new ArrayList<>();
         for (int k = s.eps.indexOf(i) + 1; k < s.eps.size() && rest.size() < 3; k++) if (s.eps.get(k).ep.episode >= 0) rest.add(s.eps.get(k).raw);
         Stream.play(this, i.raw, i.done ? 0 : -1, null, null, rest);
@@ -2895,7 +2897,8 @@ public final class MainActivity extends Activity {
         acts.add(Kit.assist(this, "Look up a sentence", "Look up a sentence", true, v -> Lookup.open(this, null)));
         if (!pend.isEmpty()) acts.add(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
         acts.add(Kit.assist(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
-        acts.add(Kit.assist(this, "Statistics", "This week, Next words and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
+        if (app.pc() != null) acts.add(Kit.assist(this, "Next to mine", "Videos and books with many sentences of one new word", false, v -> NextUp.mine(this)));
+        acts.add(Kit.assist(this, "Statistics", "This week and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
         acts.add(Kit.assist(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
         acts.add(Kit.assist(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
         if (app.pc() != null) acts.add(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
