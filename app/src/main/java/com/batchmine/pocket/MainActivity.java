@@ -717,6 +717,7 @@ public final class MainActivity extends Activity {
                 String msg = pc.sync(app.store(lang), positions());
                 app.prefs().edit().putLong("synced_at", System.currentTimeMillis()).apply();
                 syncErr = "";
+                PcDicts.forms(app, pc, lang);
                 app.post(() -> { if (loud) Ui.toast(this, "Synced: " + msg); show(); });
             } catch (IOException e) {
                 syncErr = String.valueOf(e.getMessage());
@@ -1816,7 +1817,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Copies and transcriptions move on: the page is drawn again when one starts or ends, the numbers on it change by themselves. */
-    private final Jobs.Listener jobs = state -> { if (state && !isFinishing() && "videos".equals(tab)) show(); };
+    private final Jobs.Listener jobs = state -> { if (state && !isFinishing() && ("videos".equals(tab) || "settings".equals(tab) && "DICTIONARIES".equals(this.settingsSec))) show(); };
 
     private void playPc(PcVideos.Series s, PcVideos.Item i) {
         List<Map<String, Object>> rest = new ArrayList<>();
@@ -3153,14 +3154,21 @@ public final class MainActivity extends Activity {
         l.addView(Ui.section(this, "Dictionaries"));
         g = Ui.group(this);
         for (Dict d : app.dicts.list()) {
-            Ui.srow(g, d.title + " [" + d.lang + "]", d.summary(), null, v ->
-                    Ui.choose(this, d.title, new String[]{"Delete this dictionary"}, -1, i -> { app.dicts.remove(d); show(); }));
+            boolean no = app.dicts.isOff(d);
+            android.widget.LinearLayout row = Ui.srow(g, d.title + " [" + d.lang + "]", (no ? "Off · " : "") + d.summary(), null, v ->
+                    Ui.choose(this, d.title, new String[]{"To the top", "Up", "Down", no ? "Switch on" : "Switch off (it stays on the phone)", "Delete this dictionary"}, -1, i -> {
+                        if (i == 4) app.dicts.remove(d); else if (i == 3) app.dicts.setOff(d, !no); else app.dicts.move(d, i == 0 ? 0 : i == 1 ? -1 : 1);
+                        show();
+                    }));
+            if (no) row.setAlpha(0.55f);
         }
+        if (g.getChildCount() > 1) Ui.srow(g, "The first one's meanings come first", "Tap a dictionary to move it, switch it off or delete it.", null, null);
+        if (app.pc() != null) Ui.add(l, pcDicts(), 0);
         LinearLayout imp = Ui.col(this);
         imp.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
         imp.addView(Ui.hint(this, "The same wty zip files the PC uses (wty-it-it.zip, and the -ipa one for pronunciation), or a frequency list (Leipzig). A minute or two; then it works offline."));
         imp.addView(Ui.primary(this, "Import a dictionary (.zip)", v -> pick(REQ_DICT, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"}, false)));
-        imp.addView(Ui.hint(this, "dict.cc: its vocabulary file (the .txt with two languages, e.g. “dict.cc de en …”). It is shown folded under the dictionaries in the word card, with the translations to tick for the card."), 0);
+        imp.addView(Ui.hint(this, "dict.cc: its vocabulary file (the .txt with two languages, e.g. “dict.cc de en …”). It is shown folded under the dictionaries in the word card, with the translations to tick for the card."));
         View ddc = Ui.button(this, "Import a dict.cc file (.txt)", v -> pick(REQ_DICTCC, new String[]{"text/plain", "application/octet-stream", "*/*"}, false));
         Ui.add(imp, ddc, 10);
         File[] dccFiles = app.dir("dictcc").listFiles((d, n) -> n.endsWith(".dcc"));
@@ -3170,7 +3178,7 @@ public final class MainActivity extends Activity {
         }
         if (g.getChildCount() > 0) { View line = new View(this); line.setBackgroundColor(Ui.LINE); g.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
         g.addView(imp);
-        Ui.add(l, g, 0);
+        Ui.add(l, g, app.pc() != null ? 12 : 0);
 
         // ---- cards
         l.addView(Ui.section(this, "Cards"));
@@ -3789,6 +3797,43 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** The dictionaries of the PC for this language: what is not on the phone yet comes with a tap. */
+    private View pcDicts() {
+        LinearLayout c = Kit.card(this, null);
+        TextView h = Ui.text(this, "On your PC, " + Kit.langName(app.lang()), 16, Ui.TEXT);
+        h.setTypeface(Ui.medium());
+        c.addView(h);
+        String lang = app.lang();
+        List<Object> all = PcDicts.list(lang, () -> { if (!isFinishing() && "settings".equals(tab)) show(); });
+        if (all == null || all.isEmpty()) {
+            String err = PcDicts.error(lang);
+            c.addView(Ui.hint(this, all != null ? "The PC has no dictionary files for this language." : err.isEmpty() ? "Looking at the PC's dictionaries…" : err));
+            if (all != null || !err.isEmpty()) { Flow f = new Flow(this, 8); f.addView(Kit.assist(this, "Look again", "Ask the PC again", false, v -> { PcDicts.forget(); show(); })); c.addView(f); }
+            return c;
+        }
+        List<Map<String, Object>> want = new ArrayList<>();
+        long sum = 0;
+        for (Object o : all) {
+            Map<String, Object> x = Json.obj(o);
+            String have = PcDicts.have(x, lang);
+            Jobs.Job j = Jobs.get(PcDicts.jobId(x));
+            boolean busy = j != null && j.active();
+            String s = busy ? (j.note.isEmpty() ? "Waiting" : j.note) + " · " + j.percent + "%" : j != null && j.state.equals("failed") ? "Not copied: " + j.error : have.equals("here") ? "✓ on the phone"
+                    : (have.equals("old") ? "another version is on the phone · " : "") + Json.str(x.get("kind"), "") + " · " + Ui.size((long) Json.num(x.get("size"), 0));
+            boolean can = !busy && !have.equals("here");
+            Ui.srow(c, Json.str(x.get("title"), ""), s, can ? Kit.textButton(this, have.equals("old") ? "Update" : "Copy", "Copy " + Json.str(x.get("title"), "") + " to the phone", false,
+                    v -> PcDicts.get(this, java.util.Collections.singletonList(x), lang, this::show)) : null, null);
+            if (can && have.isEmpty()) { want.add(x); sum += (long) Json.num(x.get("size"), 0); }
+        }
+        if (want.size() > 1) {
+            Flow f = new Flow(this, 8);
+            f.setPadding(0, Ui.dp(this, 10), 0, 0);
+            f.addView(Kit.assist(this, "Copy all " + want.size() + " (" + Ui.size(sum) + ")", "Copy all dictionaries of the PC to the phone", true, v -> PcDicts.get(this, want, lang, this::show)));
+            c.addView(f);
+        }
+        return c;
+    }
+
     private void importDict(Uri u) {
         TextView msg = Ui.text(this, "Reading the dictionary…", 14, Ui.TEXT);
         LinearLayout box = Ui.col(this);
@@ -3799,11 +3844,7 @@ public final class MainActivity extends Activity {
         app.bg(() -> {
             try (InputStream in = getContentResolver().openInputStream(u)) {
                 File d = Dict.importZip(new java.io.BufferedInputStream(in, 1 << 16), app.dicts.root, (what, n) -> app.post(() -> msg.setText(what.equals("sorting") ? "Sorting… (nearly done)" : n + " entries read…")));
-                try {                                       // a dictionary that does not say which language it is for (a frequency list) is for this one
-                    File mf = new File(d, "meta.json");
-                    Map<String, Object> mm = Json.obj(Json.parse(new String(java.nio.file.Files.readAllBytes(mf.toPath()), java.nio.charset.StandardCharsets.UTF_8)));
-                    if (Json.str(mm.get("lang"), "").isEmpty()) { mm.put("lang", app.lang()); java.nio.file.Files.write(mf.toPath(), Json.write(mm).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
-                } catch (IOException | RuntimeException ignored) { }
+                Dict.setLang(d, app.lang());
                 app.dicts.reload();
                 app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.toast(this, "Imported " + d.getName()); show(); });
             } catch (IOException | RuntimeException e) {

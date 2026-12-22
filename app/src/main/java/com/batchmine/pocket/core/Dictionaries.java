@@ -36,6 +36,8 @@ public final class Dictionaries {
         lemmaCache.clear();
         jaCache.clear();
         readCache.clear();
+        extra.clear();
+        readOrder();
         File[] kids = root.listFiles();
         if (kids == null) { Ja.LISTED = null; return; }
         java.util.Arrays.sort(kids);
@@ -47,6 +49,7 @@ public final class Dictionaries {
             if (!new File(k, "meta.json").isFile()) continue;
             try { dicts.add(new Dict(k)); } catch (IOException | RuntimeException ignored) { }
         }
+        dicts.sort((a, b) -> Integer.compare(place(a), place(b)));                    // your order; a new one comes last
         Ja.LISTED = hasTerms("ja") ? this::listedJa : null;           // Japanese text is cut into words only when a Japanese dictionary is there
     }
 
@@ -54,8 +57,158 @@ public final class Dictionaries {
 
     public synchronized List<Dict> forLang(String lang) {
         List<Dict> out = new ArrayList<>();
-        for (Dict d : dicts) if (lang == null || lang.isEmpty() || d.lang.isEmpty() || d.lang.equals(lang)) out.add(d);
+        for (Dict d : dicts) if (!off.contains(d.dir.getName()) && (lang == null || lang.isEmpty() || d.lang.isEmpty() || d.lang.equals(lang))) out.add(d);
         return out;
+    }
+
+    // ---------------------------------------------------------------- their order, and the ones that are switched off
+    private final List<String> order = new ArrayList<>();
+    private final Set<String> off = new HashSet<>();
+
+    private int place(Dict d) { int i = order.indexOf(d.dir.getName()); return i < 0 ? 9999 : i; }
+
+    private void readOrder() {
+        order.clear();
+        off.clear();
+        Map<String, Object> m = readMap("order.json");
+        for (Object o : Json.arr(m.get("order"))) order.add(Json.str(o, ""));
+        for (Object o : Json.arr(m.get("off"))) off.add(Json.str(o, ""));
+    }
+
+    private void saveOrder() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("order", new ArrayList<Object>(order));
+        m.put("off", new ArrayList<Object>(off));
+        writeMap("order.json", m);
+        reload();
+    }
+
+    public synchronized boolean isOff(Dict d) { return off.contains(d.dir.getName()); }
+
+    public synchronized void setOff(Dict d, boolean no) { if (no) off.add(d.dir.getName()); else off.remove(d.dir.getName()); saveOrder(); }
+
+    /** D up (-1) or down (1) among the dictionaries of its language, or to the top (0). */
+    public synchronized void move(Dict d, int by) {
+        List<Dict> all = list();
+        int at = -1, to = -1;
+        for (int i = 0; i < all.size(); i++) if (all.get(i).dir.equals(d.dir)) at = i;
+        if (at < 0) return;
+        for (int i = 0; i < all.size(); i++) {
+            if (!all.get(i).lang.equals(d.lang) || i == at) continue;
+            if (by == 0 && i < at && to < 0 || by < 0 && i < at || by > 0 && i > at && to < 0) to = i;
+        }
+        if (to < 0) return;
+        all.add(to, all.remove(at));
+        order.clear();
+        for (Dict x : all) order.add(x.dir.getName());
+        saveOrder();
+    }
+
+    private Map<String, Object> readMap(String name) {
+        try { return Json.obj(Json.parse(new String(java.nio.file.Files.readAllBytes(new File(root, name).toPath()), java.nio.charset.StandardCharsets.UTF_8))); }
+        catch (IOException | RuntimeException e) { return new LinkedHashMap<>(); }
+    }
+
+    private void writeMap(String name, Map<String, Object> m) {
+        try {
+            File t = new File(root, name + ".tmp");
+            java.nio.file.Files.write(t.toPath(), Json.write(m).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            java.nio.file.Files.move(t.toPath(), new File(root, name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ignored) { }
+    }
+
+    // ---------------------------------------------------------------- base forms from outside the dictionaries: your own corrections, and the PC's word analysis
+    private final Map<String, Map<String, Object>> extra = new HashMap<>();              // "fix_de" / "pc_de" -> {word: base} / {word: [bases]}
+    private final Map<String, Set<String>> open = new HashMap<>();                      // words met here that nothing knows a base form of: the PC is asked at the next sync
+
+    private Map<String, Object> table(String kind, String lang) {
+        synchronized (extra) {
+            Map<String, Object> m = extra.get(kind + "_" + lang);
+            if (m == null) extra.put(kind + "_" + lang, m = Collections.synchronizedMap(readMap(kind + "_" + lang + ".json")));
+            return m;
+        }
+    }
+
+    /** Your base form for WORD, or "". */
+    public String fixOf(String word, String lang) { return Json.str(table("fix", lang).get(word.trim().toLowerCase()), ""); }
+
+    /** WORD belongs to BASE ("" = no correction any more). */
+    public void fix(String word, String lang, String base) {
+        String w = word.trim().toLowerCase();
+        Map<String, Object> m = table("fix", lang);
+        if (base.trim().isEmpty()) m.remove(w); else m.put(w, base.trim());
+        writeMap("fix_" + lang + ".json", new LinkedHashMap<>(m));
+        lemmaCache.clear();
+    }
+
+    /** All corrections of LANG as the PC has them (they replace the ones here). */
+    public void fixes(String lang, Map<String, Object> all) {
+        Map<String, Object> m = table("fix", lang);
+        if (m.equals(all)) return;
+        m.clear();
+        m.putAll(all);
+        writeMap("fix_" + lang + ".json", new LinkedHashMap<>(m));
+        lemmaCache.clear();
+    }
+
+    public List<String> openWords(String lang, int max) {
+        synchronized (open) {
+            Set<String> s = open.get(lang);
+            List<String> l = s == null ? new ArrayList<>() : new ArrayList<>(s);
+            return l.size() > max ? new ArrayList<>(l.subList(0, max)) : l;
+        }
+    }
+
+    /** The PC's answer for open words: {word: [base, …]}; a word it knows nothing of is kept as [word], so it is not asked again. */
+    public void learned(String lang, Map<String, Object> forms) {
+        if (forms.isEmpty()) return;
+        Map<String, Object> m = table("pc", lang);
+        m.putAll(forms);
+        writeMap("pc_" + lang + ".json", new LinkedHashMap<>(m));
+        synchronized (open) { Set<String> s = open.get(lang); if (s != null) s.removeAll(forms.keySet()); }
+        lemmaCache.clear();
+    }
+
+    private boolean isHead(String w, List<Dict> ds) throws IOException {
+        for (Dict d : ds) if (d.terms != null && !d.terms.get(w).isEmpty()) return true;
+        return false;
+    }
+
+    /** The dictionary forms of WORD with the reason of each ("Partizip Perfekt" …, "" when there is none to give), the surest source first. */
+    private Map<String, String> bases(String word, String lang, List<Dict> ds) throws IOException {
+        Map<String, String> out = new LinkedHashMap<>();
+        String mine = fixOf(word, lang);
+        if (!mine.isEmpty()) { out.put(mine, "your base form"); return out; }
+        List<String> vs = variants(word);
+        for (String v : vs) for (Dict d : ds) if (d.forms != null) for (String f : d.forms.get(v)) {
+            int i = f.indexOf('\u0001');
+            String lemma = i < 0 ? f : f.substring(0, i);
+            if (!out.containsKey(lemma) || out.get(lemma).isEmpty()) out.put(lemma, i < 0 ? "" : f.substring(i + 1));
+        }
+        for (String l : new ArrayList<>(out.keySet())) if (!isHead(l, ds))              // a form of a form: one step more
+            for (Dict d : ds) if (d.forms != null) for (String f : d.forms.get(l)) {
+                int i = f.indexOf('\u0001');
+                String l2 = i < 0 ? f : f.substring(0, i);
+                if (!l2.equalsIgnoreCase(word) && !out.containsKey(l2)) out.put(l2, "through " + l);
+            }
+        if (!out.isEmpty() || Ja.isJa(word)) return out;
+        for (String v : vs) if (isHead(v, ds)) return out;
+        String low = word.trim().toLowerCase();
+        for (Object o : Json.arr(table("pc", lang).get(low))) { String b = Json.str(o, ""); if (!b.isEmpty() && !b.equalsIgnoreCase(low)) out.put(b, "from the PC"); }
+        if (!out.isEmpty()) return out;
+        for (String g : Morph.guesses(low, lang)) {
+            String cap = Character.toUpperCase(g.charAt(0)) + g.substring(1);
+            boolean noun = "de".equals(lang) && Character.isUpperCase(word.charAt(0));
+            for (String x : noun ? new String[]{cap, g} : "de".equals(lang) ? new String[]{g, cap} : new String[]{g}) if (out.size() < 3 && isHead(x, ds)) { out.put(x, ""); break; }
+        }
+        return out;
+    }
+
+    /** Whether FORM looks like a real word of LANG here (for asking the PC about the ones that do not). */
+    private void leaveOpen(String low, String lang) {
+        if (low.length() < 3 || low.length() > 40 || lang.isEmpty() || Ja.isJa(low) || table("pc", lang).containsKey(low)) return;
+        for (int i = 0; i < low.length(); i++) if (!Character.isLetter(low.charAt(i)) && "'-’".indexOf(low.charAt(i)) < 0) return;
+        synchronized (open) { Set<String> s = open.computeIfAbsent(lang, x -> new LinkedHashSet<>()); if (s.size() < 3000) s.add(low); }
     }
 
     public synchronized void remove(Dict d) {
@@ -86,10 +239,16 @@ public final class Dictionaries {
         public final List<Hit> hits = new ArrayList<>();
         public final Map<String, String> ipa = new LinkedHashMap<>();   // term -> "/ipa/  /ipa/"
         public long freq = -1;                                           // best (lowest) frequency rank over the dictionaries, -1: none
+        /** The word for a card when it is not the first headword (a compound shown by its parts). */
+        public String base = "";
+        /** Expressions of the sentence the word is part of ("in gamba"); headwords spelt almost like it when there is no entry. */
+        public final List<String> phrases = new ArrayList<>(), near = new ArrayList<>();
+        /** The entries are those of its parts: it has none of its own. */
+        public boolean parts;
         Result(String word) { this.word = word; }
         public boolean found() { return !hits.isEmpty(); }
         /** The dictionary form to make a card for: the first headword found, else the word itself. */
-        public String lemma() { return hits.isEmpty() ? word : hits.get(0).term; }
+        public String lemma() { return !base.isEmpty() ? base : hits.isEmpty() ? word : hits.get(0).term; }
     }
 
     /** The meanings of every dictionary that has the word, one block per dictionary: "Dictionary: 1. … 2. …" (HTML). */
@@ -152,14 +311,16 @@ public final class Dictionaries {
         w = w.trim().replace('’', '\'');
         if (w.isEmpty()) return new ArrayList<>(v);
         v.add(w);
+        w = Morph.noStress(w);
+        v.add(w);
         String low = w.toLowerCase();
         v.add(low);
         v.add(Character.toUpperCase(low.charAt(0)) + low.substring(1));
         int ap = w.indexOf('\'');
         if (ap > 0 && ap < w.length() - 1) {                           // l'acqua, dell'anno, c'era -> the part after it
             String after = w.substring(ap + 1);
-            v.add(after);
-            v.add(after.toLowerCase());
+            if (after.length() == 1) { v.add(w.substring(0, ap)); v.add(low.substring(0, ap)); }       // geht's, dog's -> the part before it
+            else { v.add(after); v.add(after.toLowerCase()); }
         }
         if (w.endsWith("'")) v.add(low.substring(0, low.length() - 1));
         return new ArrayList<>(v);
@@ -190,15 +351,170 @@ public final class Dictionaries {
         return out;
     }
 
-    public Result lookup(String word, String lang) {
+    public Result lookup(String word, String lang) { return lookup(word, lang, ""); }
+
+    /** WORD as it stands in SENTENCE ("" = no sentence): a German verb gets its particle back, and the expressions around the word are named. */
+    public Result lookup(String word, String lang, String sentence) {
         Result r = lookupOnce(word, lang);
-        if (!r.found()) {
-            for (String v : withoutClitics(word, lang)) {
-                Result r2 = lookupOnce(v, lang);
-                if (r2.found()) { Result o = new Result(word); o.hits.addAll(r2.hits); o.ipa.putAll(r2.ipa); o.freq = r2.freq; return o; }
+        if (!r.found()) for (String v : withoutClitics(word, lang)) {
+            Result r2 = lookupOnce(v, lang);
+            if (r2.found()) { take(r, r2, null); break; }
+        }
+        try {
+            List<Dict> ds = forLang(lang);
+            if ("de".equals(lang) && !sentence.isEmpty() && fixOf(word, lang).isEmpty()) separable(r, word, lang, sentence, ds);
+            if (!r.found()) {
+                if (!Ja.isJa(word)) spelling(r, word, lang, ds);
+                if (!r.found() && "de".equals(lang)) compound(r, word, lang, ds);
+                if (r.found()) r.near.clear();
+            } else if (fixOf(word, lang).isEmpty() && !Ja.isJa(word)) {                          // perche is a form of perca, but perché may be meant: offered
+                boolean head = false;
+                for (Hit h : r.hits) head |= h.term.equalsIgnoreCase(word.trim());
+                Result o = new Result(word);
+                if (!head) spelling(o, word, lang, ds);
+                for (Hit h : o.hits) { boolean there = false; for (Hit x : r.hits) there |= x.term.equals(h.term); if (!there && Morph.fold(h.term).equals(Morph.fold(word.trim())) && !r.near.contains(h.term)) r.near.add(h.term); }
+            }
+            if (!sentence.isEmpty()) phrases(r, word, lang, sentence, ds);
+        } catch (IOException ignored) { }
+        return r;
+    }
+
+    private static void take(Result to, Result from, String via) {
+        for (Hit h : from.hits) {
+            Hit x = via == null ? h : new Hit(h.dict, h.term, h.pos, h.html, h.glosses, via);
+            x.reading = h.reading;
+            to.hits.add(x);
+        }
+        for (Map.Entry<String, String> e : from.ipa.entrySet()) if (!to.ipa.containsKey(e.getKey())) to.ipa.put(e.getKey(), e.getValue());
+        if (to.freq < 0) to.freq = from.freq;
+    }
+
+    /** The entries of the headword W alone, not those it could be a form of. */
+    private Result only(String w, String lang) {
+        Result r = lookupOnce(w, lang);
+        r.hits.removeIf(h -> !h.term.equals(w));
+        return r;
+    }
+
+    /** "Er ruft dich morgen an": ruft (or an) is anrufen. Its entry comes first, the plain verb's after it. */
+    private void separable(Result r, String word, String lang, String sentence, List<Dict> ds) throws IOException {
+        for (String[] p : Morph.separated(sentence, word)) {
+            LinkedHashSet<String> verbs = new LinkedHashSet<>(bases(p[0], lang, ds).keySet());
+            verbs.add(p[0].toLowerCase());
+            for (String v : verbs) {
+                if (!v.endsWith("n") || !isHead(p[1] + v, ds)) continue;
+                Result whole = only(p[1] + v, lang), old = new Result(word);
+                old.hits.addAll(r.hits); old.ipa.putAll(r.ipa); old.freq = r.freq;
+                r.hits.clear(); r.ipa.clear(); r.freq = -1;
+                take(r, whole, p[0] + " … " + p[1] + " → " + p[1] + v);
+                take(r, old, null);
+                return;
             }
         }
-        return r;
+    }
+
+    /** No entry: the same letters with other accents (perche → perché) are the word; almost the same letters are offered. */
+    private void spelling(Result r, String word, String lang, List<Dict> ds) throws IOException {
+        String w = word.trim(), f = Morph.fold(w);
+        if (f.length() < 3 || f.length() > 30) return;
+        int pre = Math.min(w.length(), w.length() < 6 ? 2 : 3), max = f.length() < 5 ? 1 : f.length() < 9 ? 1 : 2;
+        LinkedHashSet<String> starts = new LinkedHashSet<>();
+        String low = w.toLowerCase();
+        for (String s : new String[]{low.substring(0, pre), Morph.fold(low.substring(0, pre))}) { starts.add(s); starts.add(Character.toUpperCase(s.charAt(0)) + s.substring(1)); }
+        LinkedHashSet<String> same = new LinkedHashSet<>();
+        Map<String, Integer> close = new LinkedHashMap<>();
+        long until = System.currentTimeMillis() + 700;
+        for (Dict d : ds) for (String s : starts) {
+            if (d.terms == null || System.currentTimeMillis() > until) continue;
+            for (String k : d.terms.keysWithPrefix(s, 12000)) {
+                if (Math.abs(k.length() - w.length()) > 2) continue;
+                String kf = Morph.fold(k);
+                if (kf.equals(f)) { same.add(k); continue; }
+                int n = Morph.distance(f, kf, max);
+                if (n <= max) close.put(k, n);
+            }
+        }
+        for (String k : same) { take(r, lookupOnce(k, lang), w + " → " + k); if (r.hits.size() > 12) break; }
+        List<String> l = new ArrayList<>(close.keySet());
+        l.sort((a, b) -> !close.get(a).equals(close.get(b)) ? close.get(a) - close.get(b) : Integer.compare(Math.abs(a.length() - w.length()), Math.abs(b.length() - w.length())));
+        r.near.addAll(l.size() > 5 ? l.subList(0, 5) : l);
+    }
+
+    /** {first part, last part} of a German compound, as headwords (Haustürschlüssel -> Haustür, Schlüssel), or null. */
+    private String[] split(String word, String lang, List<Dict> ds) throws IOException {
+        String w = word.trim();
+        if (w.length() < 7 || w.indexOf(' ') >= 0 || w.indexOf('\'') >= 0) return null;
+        for (int i = 3; i <= w.length() - 3; i++) {                                              // the longest last part first
+            if (i < 4 && w.length() - i < 4) continue;
+            String tail = headOf(w.substring(i), lang, ds);
+            if (tail == null) continue;
+            String a = w.substring(0, i).replaceAll("-$", "");
+            for (String link : new String[]{"", "s", "es", "n", "en", "er", "e"}) {
+                if (!a.endsWith(link) || a.length() - link.length() < 3) continue;
+                String x = a.substring(0, a.length() - link.length());
+                String head = headOf(x, lang, ds);
+                if (head == null && link.isEmpty()) head = headOf(x + "e", lang, ds);              // Schulhof -> Schule
+                if (head == null && link.isEmpty() && isHead(x.toLowerCase() + "en", ds)) head = x.toLowerCase() + "en";      // Schreibtisch -> schreiben
+                if (head != null) return new String[]{head, tail};
+            }
+        }
+        return null;
+    }
+
+    private String headOf(String s, String lang, List<Dict> ds) throws IOException {
+        String low = s.toLowerCase(), cap = Character.toUpperCase(low.charAt(0)) + low.substring(1);
+        if (isHead(cap, ds)) return cap;
+        if (s.length() >= 4 && isHead(low, ds)) return low;
+        if (s.length() >= 4) for (Dict d : ds) if (d.forms != null) for (String f : d.forms.get(cap)) {
+            String l = f.indexOf('\u0001') < 0 ? f : f.substring(0, f.indexOf('\u0001'));
+            if (Character.isUpperCase(l.charAt(0)) && isHead(l, ds)) return l;
+        }
+        return null;
+    }
+
+    private void compound(Result r, String word, String lang, List<Dict> ds) throws IOException {
+        String[] p = split(word, lang, ds);
+        if (p == null) return;
+        for (int k = 1; k >= 0; k--) take(r, only(p[k], lang), word + " = " + p[0] + " + " + p[1]);
+        r.parts = r.found();
+        r.base = r.found() ? word.trim() : "";
+    }
+
+    /** Headwords of several words around WORD in SENTENCE, the longest first; one of their words may be inflected (prende in giro → prendere in giro). */
+    private void phrases(Result r, String word, String lang, String sentence, List<Dict> ds) throws IOException {
+        if (Ja.isJa(sentence)) return;
+        List<int[]> ws = Subs.words(sentence);
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        long until = System.currentTimeMillis() + 500;
+        Map<Integer, List<String>> base = new HashMap<>();
+        for (int n = 6; n >= 2; n--) for (int from = 0; from + n <= ws.size(); from++) {
+            int to = from + n - 1;
+            boolean has = false, joined = true;
+            for (int k = from; k <= to; k++) {
+                has |= sentence.substring(ws.get(k)[0], ws.get(k)[1]).equalsIgnoreCase(word);
+                if (k > from) joined &= sentence.substring(ws.get(k - 1)[1], ws.get(k)[0]).trim().isEmpty();
+            }
+            if (!has || !joined || out.size() >= 3 || System.currentTimeMillis() > until) continue;
+            String[] t = new String[n];
+            for (int k = 0; k < n; k++) t[k] = sentence.substring(ws.get(from + k)[0], ws.get(from + k)[1]);
+            String plain = String.join(" ", t), low = plain.toLowerCase();
+            String hit = isHead(plain, ds) ? plain : isHead(low, ds) ? low : null;
+            for (int k = 0; k < n && hit == null; k++) {
+                List<String> bs = base.get(from + k);
+                if (bs == null) {
+                    bs = new ArrayList<>(bases(t[k], lang, ds).keySet());
+                    base.put(from + k, bs);
+                }
+                for (String b : bs.size() > 4 ? bs.subList(0, 4) : bs) {
+                    String[] u = low.split(" ");
+                    u[k] = b;
+                    String x = String.join(" ", u);
+                    if (isHead(x, ds)) { hit = x; break; }
+                }
+            }
+            if (hit != null && !hit.equalsIgnoreCase(word)) out.add(hit);
+        }
+        r.phrases.addAll(out);
     }
 
     private Result lookupOnce(String word, String lang) {
@@ -206,20 +522,21 @@ public final class Dictionaries {
         Set<String> seen = new LinkedHashSet<>();
         List<Dict> ds = forLang(lang);
         try {
-            for (String v : variants(word)) {
+            Map<String, String> bases = bases(word, lang, ds);
+            String own = word.trim();
+            boolean small = !own.isEmpty() && Character.isLowerCase(own.charAt(0));
+            List<String> names = new ArrayList<>();                       // "liebe" in small letters is a form of lieben before it is die Liebe: the capital ones last
+            if (fixOf(word, lang).isEmpty()) for (String v : variants(word)) {
+                if (small && !v.isEmpty() && Character.isUpperCase(v.charAt(0))) { names.add(v); continue; }
                 for (Dict d : ds) if (d.terms != null) for (String s : d.terms.get(v)) addHit(r, d, s, null, seen);
             }
-            for (String v : variants(word)) {
-                for (Dict d : ds) {
-                    if (d.forms == null) continue;
-                    for (String f : d.forms.get(v)) {
-                        int i = f.indexOf('\u0001');
-                        String lemma = i < 0 ? f : f.substring(0, i), tags = i < 0 ? "" : f.substring(i + 1);
-                        String via = v + " → " + lemma + (tags.isEmpty() ? "" : " (" + tags + ")");
-                        for (Dict d2 : ds) if (d2.terms != null) for (String s : d2.terms.get(lemma)) addHit(r, d2, s, via, seen);
-                    }
-                }
+            for (Map.Entry<String, String> e : bases.entrySet()) {
+                String via = word.trim() + " → " + e.getKey() + (e.getValue().isEmpty() ? "" : " (" + e.getValue() + ")");
+                for (Dict d : ds) if (d.terms != null) for (String s : d.terms.get(e.getKey())) addHit(r, d, s, via, seen);
             }
+            for (String v : names) for (Dict d : ds) if (d.terms != null) for (String s : d.terms.get(v)) addHit(r, d, s, null, seen);
+            String mine = fixOf(word, lang);
+            if (!mine.isEmpty()) r.base = mine;
             if (r.hits.isEmpty() && Ja.isJa(word)) {                       // Japanese: 食べた -> 食べる, by the suffix rules
                 for (String lemma : Ja.deinflect(word)) {
                     for (Dict d : ds) if (d.terms != null) for (String s : d.terms.get(lemma)) addHit(r, d, s, word + " → " + lemma, seen);
@@ -264,16 +581,9 @@ public final class Dictionaries {
         Set<String> out = new LinkedHashSet<>();
         List<Dict> ds = forLang(lang);
         try {
-            for (String v : variants(word)) {
-                out.add(v.toLowerCase());
-                for (Dict d : ds) {
-                    if (d.forms == null) continue;
-                    for (String f : d.forms.get(v)) {
-                        int i = f.indexOf('\u0001');
-                        out.add((i < 0 ? f : f.substring(0, i)).toLowerCase());
-                    }
-                }
-            }
+            for (String v : variants(word)) out.add(v.toLowerCase());
+            int own = out.size();
+            for (String b : bases(word, lang, ds).keySet()) out.add(b.toLowerCase());
             if (Ja.isJa(word)) {
                 for (String lemma : Ja.deinflect(word)) {
                     boolean head = false;
@@ -281,7 +591,7 @@ public final class Dictionaries {
                     if (head) out.add(lemma);
                 }
             }
-            if (out.size() == 1) for (String v : withoutClitics(word, lang)) {
+            if (out.size() == own) for (String v : withoutClitics(word, lang)) {
                 for (Dict d : ds) {
                     if (d.forms == null) continue;
                     for (String f : d.forms.get(v)) {
@@ -290,6 +600,11 @@ public final class Dictionaries {
                     }
                     if (d.terms != null && !d.terms.get(v).isEmpty()) out.add(v);
                 }
+            }
+            if (out.size() == own && !ds.isEmpty()) {
+                boolean head = false;
+                for (String v : variants(word)) head |= isHead(v, ds);
+                if (!head) leaveOpen(word.trim().toLowerCase(), lang);
             }
         } catch (IOException ignored) { }
         lemmaCache.put(key, out);
@@ -307,6 +622,7 @@ public final class Dictionaries {
                     if (!d.terms.get(cap).isEmpty()) return true;
                 }
             }
+            if ("de".equals(lang)) for (String c : cands) if (split(c, lang, forLang(lang)) != null) return true;       // a compound of two words of the dictionary
         } catch (IOException ignored) { }
         return false;
     }

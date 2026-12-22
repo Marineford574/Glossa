@@ -2168,7 +2168,7 @@ public final class Player extends Activity {
         if (k == 0) Ui.toast(this, "Making " + list.size() + " card" + (list.size() == 1 ? "" : "s") + "…");
         app.bg(() -> {
             com.batchmine.pocket.core.Dictionaries.Result res = null;
-            try { res = app.dicts.lookup(c.word, lang); } catch (RuntimeException ignored) { }
+            try { res = app.dicts.lookup(c.word, lang, main.get(c.line).text.replace('\n', ' ')); } catch (RuntimeException ignored) { }
             final com.batchmine.pocket.core.Dictionaries.Result rr = res;
             app.post(() -> {
                 Subs.Cue cue = main.get(c.line);

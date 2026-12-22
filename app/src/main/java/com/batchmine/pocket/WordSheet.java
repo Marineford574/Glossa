@@ -55,6 +55,15 @@ public final class WordSheet {
         return t;
     }
 
+    private static TextView jump(Activity a, String s, String label, Runnable tap) {
+        TextView t = chip(a, s);
+        t.setTextColor(Ui.onTonal());
+        t.setBackground(Ui.press(Ui.tonal(), 0, Ui.dp(a, 10)));
+        t.setContentDescription(label);
+        t.setOnClickListener(v -> tap.run());
+        return t;
+    }
+
     private static TextView chip(Activity a, String s) {
         TextView t = Ui.text(a, s, 12, Ui.TEXT);
         t.setBackground(Ui.round(Ui.mix(Ui.BG, Ui.TEXT, 0.11f), Ui.dp(a, 10)));
@@ -303,6 +312,7 @@ public final class WordSheet {
         sites.setPadding(0, Ui.dp(a, 8), 0, 0);
         sitesScroll.addView(sites);
         final TextView[] whereBtn = {null};
+        final Runnable[] relook = {() -> { }};
         final Runnable[] pcEntry = {() -> { }};
         Runnable drawSites = () -> {
             sites.removeAllViews();
@@ -323,6 +333,7 @@ public final class WordSheet {
             if (hasSentence && app.pc() != null) for (String[] hp : new String[][]{{"Grammar", "grammar"}, {"Examples", "examples"}, {"Simpler", "simplify"}})     // the AI helpers (they run on the PC)
                 put.accept(tool(a, "✨ " + hp[0], hp[0], v -> Ai.study(a, hp[0], hp[1], lang, wIn.getText().toString().trim(), sentence.get(), "")));
             if (Conj.offered(lang, lem)) put.accept(tool(a, "Conjugation", "Conjugation", v -> Conj.show(a, lang, lem)));       // 5  the PC's conjugation table
+            if (res[0] != null) put.accept(tool(a, "Base form", "Which word this is a form of", v -> PcDicts.choose(a, lang, w, hasSentence ? sentence.get() : "", res[0], () -> { if (d.isShowing()) relook[0].run(); })));
             if (whereBtn[0] != null) put.accept(whereBtn[0]);
             for (String[] site : com.batchmine.pocket.core.Sites.urls(lang, w))
                 put.accept(tool(a, site[0] + " ↗", "Look it up on " + site[0], v -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site[1]))); } catch (RuntimeException e) { Ui.toast(a, "No browser to open it"); } }));
@@ -514,8 +525,9 @@ public final class WordSheet {
             if (wd.isEmpty()) return;
             word[0] = wd;
             drawSen[0].run();
+            final String line = hasSentence ? sentence.get() : "";
             app.bg(() -> {
-                Dictionaries.Result r = app.dicts.lookup(wd, lang);
+                Dictionaries.Result r = app.dicts.lookup(wd, lang, line);
                 ws.lookedUp(r.found() ? r.lemma() : wd);
                 String htmlBase = page(r, app.dicts.styles(lang), app.dicts.hasTerms(lang), lang);
                 if (app.hasDictCc()) {                           // dict.cc, folded under the dictionaries; open when they had nothing
@@ -536,7 +548,14 @@ public final class WordSheet {
                     picks.defs = new java.util.ArrayList<>();
                     meta.removeAllViews();
                     meta.addView(stateChip);
-                    if (r.found() && !r.lemma().equalsIgnoreCase(wd)) meta.addView(chip(a, "→ " + r.lemma()));
+                    if (r.found() && !r.lemma().equalsIgnoreCase(wd)) {
+                        TextView to = chip(a, "→ " + r.lemma() + " ▾");
+                        to.setContentDescription("A form of " + r.lemma() + ". Tap to correct it");
+                        to.setOnClickListener(v -> PcDicts.choose(a, lang, wd, line, r, () -> { if (d.isShowing()) lookup[0].run(); }));
+                        meta.addView(to);
+                    }
+                    for (String ph : r.phrases) meta.addView(jump(a, "“" + ph + "”", "The expression " + ph, () -> { wIn.setText(ph); lookup[0].run(); }));
+                    for (String nw : r.near) meta.addView(jump(a, nw + "?", "Did you mean " + nw, () -> { wIn.setText(nw); lookup[0].run(); }));
                     if (r.found()) {                                                 // Japanese: the readings of the hits (はし・きょう)
                         java.util.LinkedHashSet<String> rds = new java.util.LinkedHashSet<>();
                         for (com.batchmine.pocket.core.Dictionaries.Hit h0 : r.hits) if (!h0.reading.isEmpty() && rds.size() < 3) rds.add(h0.reading);
@@ -567,7 +586,7 @@ public final class WordSheet {
                     };
                     drawLangTabs(a, langTabs, r, lang, webF);
                     drawSites.run();
-                    if (!r.found() && app.pc() != null) app.bg(() -> {              // nothing here: the PC's dictionaries are asked
+                    if ((!r.found() || r.parts) && app.pc() != null) app.bg(() -> {              // nothing here: the PC's dictionaries are asked
                         String pcHtml = PcDict.page(html, PcDict.ask(app.pc(), lang, wd), lang);
                         app.post(() -> { if (wd.equals(word[0]) && webF != null && d.isShowing() && !pcHtml.isEmpty()) webF.loadDataWithBaseURL(null, pcHtml, "text/html", "utf-8", null); });
                     });
@@ -578,6 +597,7 @@ public final class WordSheet {
                 });
             });
         };
+        relook[0] = () -> lookup[0].run();
         wIn.setOnEditorActionListener((tv, id, ev) -> { lookup[0].run(); return false; });
         drawSen[0].run();
         lookup[0].run();
@@ -684,8 +704,9 @@ public final class WordSheet {
           .append("</script></head><body>");
         if (!r.found()) {
             sb.append("<div class=none>").append(haveDicts ? "No entry for this word in your dictionaries." :
-                    "No dictionary yet: Settings → Dictionaries → Import a dictionary (the same wty zip files the PC uses).").append("</div>");
+                    "No dictionary yet: Settings → Dictionaries → Copy them from the PC there, or import a wty zip file.").append("</div>");
         }
+        if (r.parts) sb.append("<div class=none>No entry of its own. Its parts:</div>");
         String last = null;
         int i = 0;
         for (Dictionaries.Hit h : r.hits) {
