@@ -217,6 +217,12 @@ final class PcMore {
         refresh("readers_" + lang, "/api/pocket/readers?lang=" + PcLink.enc(lang), 6 * 3600000L, redraw(a));
     }
 
+    /** The words about to be forgotten (the PC's word memory), kept for the review with the PC off. */
+    static void askFading(MainActivity a) {
+        String lang = App.get().lang();
+        refresh("fading_" + lang, "/api/pocket/fading?lang=" + PcLink.enc(lang), 3 * 3600000L, redraw(a));
+    }
+
     static View readers(MainActivity a, LinearLayout l) {
         App app = App.get();
         String lang = app.lang(), key = "readers_" + lang;

@@ -147,6 +147,14 @@ final class PcLists {
         }
         l.addView(row);
         l.addView(Ui.hint(a, ws.knownCount() + " known words in all (with the PC's known-word list)"));
+        l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 14)));
+        long now = System.currentTimeMillis();
+        int[] today = Review.done(ws.lang, 1, now), month = Review.done(ws.lang, 30, now);
+        if (month[0] > 0) {
+            Kit.add(l, Kit.sectionHead(a, "Review", null, null), 8);
+            Kit.add(l, Kit.tiles(a, Kit.stat(a, String.valueOf(today[0]), "today", today[0] > 0, null), Kit.stat(a, String.valueOf(month[0]), "in 30 days", false, null),
+                    Kit.stat(a, Math.round(100f * month[1] / month[0]) + "%", "remembered", false, null)), 18);
+        }
     }
 
     private static void drawStats(MainActivity a, LinearLayout res, Map<String, Object> r) {

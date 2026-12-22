@@ -150,6 +150,22 @@ public final class Player extends Activity {
     }
 
     /** Subtitle files that belong to a video: its name, then a language tag, then .srt / .vtt / .ass / .ssa. */
+    /** The subtitles of V in the language you learn, as the player picks them; null when it has none. */
+    static List<Subs.Cue> cuesOf(File v, String lang) {
+        List<File> subs = subsOf(v);
+        String saved = App.get().prefs().getString("sub_" + v.getName(), "");
+        File a = null, plain = null;
+        for (File f : subs) {
+            String n = f.getName().toLowerCase(Locale.ROOT), stem = n.substring(0, n.lastIndexOf('.'));
+            if (f.getName().equals(saved)) { a = f; break; }
+            if (a == null && stem.substring(stem.lastIndexOf('.') + 1).equals(lang)) a = f;
+            if (plain == null && stem.equals(niceName(v).toLowerCase(Locale.ROOT))) plain = f;
+        }
+        if (a == null) a = plain != null ? plain : subs.isEmpty() ? null : subs.get(0);
+        if (a == null) return null;
+        try { return Subs.parse(Subs.decode(Files.readAllBytes(a.toPath()))); } catch (IOException | RuntimeException e) { return null; }
+    }
+
     static List<File> subsOf(File v) {
         List<File> out = new ArrayList<>();
         String stem = niceName(v).toLowerCase(Locale.ROOT);
