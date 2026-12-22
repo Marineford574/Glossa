@@ -66,6 +66,10 @@ public final class Reader extends Activity {
     private int speakAt = -1;
     private int sayFrom = -1, sayTo = -1;           // read-along (8 Dec 2026): the word being said in paragraph speakAt
     private android.widget.ImageView listenIcon;
+    private Audiobook audio;                        // the narrator's voice, for a book whose audiobook is on the PC (22 Dec 2026)
+    private boolean follow = true, byHand, wordOpen;  // follow: the page goes along with the audiobook; byHand: you scroll; wordOpen: paused for a word
+    private long sawAt;
+    private int drawnAt;                            // where the page was opened (its row in the list)
     private final Map<String, Integer> unknown = new LinkedHashMap<>();   // this chapter's unknown words, most frequent first
 
     private static final String[] FONT_KEYS = {"serif", "sans", "light", "condensed", "mono", "medium", "black", "casual", "cursive", "smallcaps", "serifmono"};
@@ -130,12 +134,16 @@ public final class Reader extends Activity {
         list.setClipToPadding(false);
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             private int state, lastFirst = -1, lastTop, moved;
-            @Override public void onScrollStateChanged(android.widget.AbsListView v, int s) { state = s; moved = 0; }
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int s) {
+                state = s; moved = 0;
+                if (s == SCROLL_STATE_TOUCH_SCROLL) byHand = true;
+                else if (s == SCROLL_STATE_IDLE && byHand) { byHand = false; if (audio != null && audio.open()) followed(voiceSeen()); }
+            }
             @Override public void onScroll(android.widget.AbsListView v, int first, int vis, int total) {
                 progress();
                 View c0 = v.getChildAt(0);
                 int top = c0 == null ? 0 : c0.getTop();
-                if (state != SCROLL_STATE_IDLE && lastFirst >= 0) {
+                if (state != SCROLL_STATE_IDLE && lastFirst >= 0 && (byHand || audio == null || !audio.open())) {      // (not when the audiobook turns the page)
                     int d = first == lastFirst ? lastTop - top : (first > lastFirst ? Ui.dp(Reader.this, 30) : -Ui.dp(Reader.this, 30));
                     moved = (moved > 0) == (d > 0) ? moved + d : d;          // the same direction adds up; a turn starts again
                     if (moved > Ui.dp(Reader.this, 24)) bars(false);
@@ -196,6 +204,8 @@ public final class Reader extends Activity {
         warmBar.setVisibility(View.GONE);
         warmBar.setBackgroundColor(Ui.BG);
         bottom.addView(warmBar);
+        audio = new Audiobook(this, book, voicePage);
+        bottom.addView(audio.view());
         wordBar = new WordBar(this, this::soft);
         bottom.addView(wordBar.view());
         navBarV = navBar();
@@ -206,15 +216,25 @@ public final class Reader extends Activity {
         // the text starts under the top bar and ends above the bottom one (it scrolls under them once they slide away)
         View.OnLayoutChangeListener pads = (v, l1, t1, r1, b1, l0, t0, r0, b0) -> {
             int pt = (book.manga ? 0 : topBox.getHeight()) + Ui.dp(this, 8), pb = bottomBox.getHeight() + Ui.dp(this, 24);
-            if (list.getPaddingTop() != pt || list.getPaddingBottom() != pb) list.post(() -> list.setPadding(0, pt, 0, pb));
+            if (list.getPaddingTop() != pt || list.getPaddingBottom() != pb) list.post(() -> {
+                int was = list.getPaddingTop();
+                View c0 = list.getChildAt(0);
+                list.setPadding(0, pt, 0, pb);
+                if (was != pt) list.setSelectionFromTop(c0 == null ? drawnAt : list.getFirstVisiblePosition(), (c0 == null ? 0 : c0.getTop() - was) + pt - list.getListPaddingTop());    // else a long chapter's first lines stay under the top bar
+            });
         };
         top.addOnLayoutChangeListener(pads);
         bottom.addOnLayoutChangeListener(pads);
         setContentView(frame);
+        int wide = View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels, View.MeasureSpec.EXACTLY);     // right from the start, so the first lines are not laid out under the bar
+        top.measure(wide, View.MeasureSpec.UNSPECIFIED);
+        bottom.measure(wide, View.MeasureSpec.UNSPECIFIED);
+        list.setPadding(0, (book.manga ? 0 : top.getMeasuredHeight()) + Ui.dp(this, 8), 0, bottom.getMeasuredHeight() + Ui.dp(this, 24));
         english = new English(book.id, lang());
         english.findPublished(() -> { if (!isFinishing()) refresh(); });
         draw(false);
         if (base + list.getFirstVisiblePosition() == 0 && firstPara == 0) wordsFirst();
+        if (getIntent().getBooleanExtra("listen", false)) { getIntent().removeExtra("listen"); listen(); }
     }
 
     // ---------------------------------------------------------------- the bars
@@ -589,6 +609,73 @@ public final class Reader extends Activity {
     // ---------------------------------------------------------------- listening (the phone's voice reads from where you are)
     private void listen() {
         if (speaking) { stopListening(); return; }
+        audio.listen(this::phoneVoice);
+    }
+
+    /** The audiobook's word lights up, and the page goes along with it unless you scrolled away. */
+    private final Audiobook.Page voicePage = new Audiobook.Page() {
+        @Override public void light(int c, int p, int from, int to) {
+            sayFrom = from; sayTo = to;
+            if (c != chapter || p < base || p >= base + count) {
+                if (!follow) { if (speakAt >= 0) { speakAt = -1; refresh(); } return; }
+                chapter = c; firstPara = p; speakAt = p;
+                draw(false);
+                return;
+            }
+            boolean other = speakAt != p;
+            speakAt = p;
+            if (other) refresh(); else redrawPara(p);
+            if (follow) list.post(() -> see(p, from));
+        }
+        @Override public void quiet() { speakAt = -1; sayFrom = sayTo = -1; follow = true; listenOn(false); refresh(); }
+        @Override public int[] here() { return new int[]{chapter, base + list.getFirstVisiblePosition()}; }
+        @Override public void phoneVoice() { Reader.this.phoneVoice(); }
+        @Override public void toVoice() { followed(true); audio.again(); }
+        @Override public void bookChanged() {
+            sp.edit().putInt("rp_" + book.id, base + list.getFirstVisiblePosition()).apply();
+            getIntent().putExtra("listen", true);
+            recreate();
+        }
+    };
+
+    private void followed(boolean on) { follow = on; audio.away(!on); }
+
+    /** Where the line that is read stands: {top, bottom} on the screen, or null when its paragraph is not on it. */
+    private int[] lineOf(int p, int from) {
+        for (int c = 0; c < list.getChildCount(); c++) {
+            View v = list.getChildAt(c);
+            if (!(v instanceof TextView) || !Integer.valueOf(p).equals(v.getTag())) continue;
+            android.text.Layout lay = ((TextView) v).getLayout();
+            if (lay == null) return null;
+            int ln = lay.getLineForOffset(Math.max(0, Math.min(from, lay.getText().length()))), y = v.getTop() + ((TextView) v).getTotalPaddingTop();
+            return new int[]{y + lay.getLineTop(ln), y + lay.getLineBottom(ln)};
+        }
+        return null;
+    }
+
+    private int seeTop() { return barsShown && !book.manga ? topBox.getHeight() : 0; }
+
+    private int seeBottom() { return list.getHeight() - (barsShown ? bottomBox.getHeight() : 0); }
+
+    private boolean voiceSeen() {
+        int[] y = speakAt < 0 ? null : lineOf(speakAt, sayFrom);
+        return y != null && y[1] > seeTop() && y[0] < seeBottom();
+    }
+
+    /** Scrolls so that the line being read is on the screen, with room to read on below it. */
+    private void see(int p, int from) {
+        if (byHand || android.os.SystemClock.uptimeMillis() - sawAt < 700) return;
+        int[] y = lineOf(p, from);
+        int top = seeTop(), bottom = seeBottom();
+        if (y != null && y[0] >= top && y[1] <= bottom - Ui.dp(this, 36)) return;
+        sawAt = android.os.SystemClock.uptimeMillis();
+        if (y == null) list.smoothScrollToPositionFromTop(p - base, Ui.dp(this, 24));
+        else list.smoothScrollBy(y[0] - top - (bottom - top) / 5, 450);
+    }
+
+    private void phoneVoice() {
+        if (speaking) { stopListening(); return; }
+        audio.close();
         if (tts == null) {
             Ui.toast(this, "Starting the voice…");
             tts = new TextToSpeech(this, st -> {
@@ -636,6 +723,7 @@ public final class Reader extends Activity {
 
     private void stopListening() {
         boolean was = speaking;
+        if (audio != null && audio.open()) { speakAt = -1; followed(false); return; }      // you turned the page: the audiobook goes on
         speaking = false;
         speakAt = -1;
         if (tts != null) tts.stop();
@@ -645,6 +733,7 @@ public final class Reader extends Activity {
 
     private void listenOn(boolean on) {
         if (listenIcon == null) return;
+        on |= audio != null && audio.open();
         listenIcon.setColorFilter(on ? Ui.ON_ACC : Ui.TEXT);
         listenIcon.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 99)) : Ui.press(0x00000000, 0, Ui.dp(this, 99)));
     }
@@ -660,11 +749,16 @@ public final class Reader extends Activity {
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { Stopwatch.active(); return super.dispatchTouchEvent(e); }
 
-    @Override protected void onResume() { super.onResume(); Stopwatch.start("read", book == null ? "" : "b:" + book.id, null); if (pcSign != null) pcSign.start(); }
+    @Override protected void onResume() { super.onResume(); Stopwatch.start("read", book == null ? "" : "b:" + book.id, null); if (pcSign != null) pcSign.start(); if (audio != null) audio.onResume(); }
 
-    @Override protected void onPause() { super.onPause(); if (pcSign != null) pcSign.stop(); Stopwatch.stop(); if (book != null && list != null) save(); }
+    @Override public void onWindowFocusChanged(boolean on) {
+        super.onWindowFocusChanged(on);
+        if (on && wordOpen) { wordOpen = false; if (audio.open() && !audio.playing()) audio.toggle(); }      // the word card is closed: it reads on
+    }
 
-    @Override protected void onDestroy() { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } super.onDestroy(); }
+    @Override protected void onPause() { super.onPause(); if (pcSign != null) pcSign.stop(); if (audio != null) audio.onPause(); Stopwatch.stop(); if (book != null && list != null) save(); }
+
+    @Override protected void onDestroy() { if (audio != null) audio.onDestroy(); if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } super.onDestroy(); }
 
     private void draw(boolean keep) {
         Book.Chapter ch = book.chapters.get(chapter);
@@ -764,7 +858,8 @@ public final class Reader extends Activity {
                 countUnknown();
             });
         });
-        list.setSelection(Math.max(0, Math.min(at - base, count - 1)));
+        drawnAt = Math.max(0, Math.min(at - base, count - 1));
+        list.setSelectionFromTop(drawnAt, list.getPaddingTop() - list.getListPaddingTop());      // (the list knows its new padding only once it is measured)
         list.post(this::progress);
         countUnknown();
         save();
@@ -939,7 +1034,8 @@ public final class Reader extends Activity {
 
     /** One sentence with the phone's voice. */
     private void sayLine(String s) {
-        stopListening();
+        if (audio.playing()) audio.pause();
+        if (speaking) stopListening();
         if (tts != null) { tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "line"); return; }
         tts = new TextToSpeech(this, st -> app.post(() -> {
             if (tts == null) return;
@@ -956,10 +1052,11 @@ public final class Reader extends Activity {
     private CharSequence deco(int k, CharSequence cs) {
         if (cs == null) return "";
         List<String> hs = highlightsIn(chapter, k);
-        boolean say = speaking && k == speakAt && sayFrom >= 0 && sayTo <= cs.length() && sayFrom < sayTo;
-        CharSequence en = englishTail(k);
-        if (hs.isEmpty() && !say && en == null) return cs;
+        boolean say = (speaking || audio != null && audio.open()) && k == speakAt && sayFrom >= 0 && sayTo <= cs.length() && sayFrom < sayTo;
+        CharSequence en = englishTail(k), heart = heartTail(k);
+        if (hs.isEmpty() && !say && en == null && heart == null) return cs;
         android.text.SpannableStringBuilder sp2 = new android.text.SpannableStringBuilder(cs);
+        if (heart != null) sp2.append(heart);
         if (en != null) sp2.append(en);
         String plain = cs.toString();
         for (String h : hs) {
@@ -992,6 +1089,22 @@ public final class Reader extends Activity {
         return out;
     }
 
+    /** After a stanza: a small "by heart" to tap (with a tick once you know it). Null: this is prose. */
+    private CharSequence heartTail(int k) {
+        List<String> ps = book.chapters.get(chapter).paras;
+        if (k >= ps.size() || !ByHeart.verse(ps.get(k))) return null;
+        String t = "\n" + (ByHeart.knows(book.id, chapter, k) ? "✓ " : "") + "by heart ›\u00A0";
+        android.text.SpannableString s = new android.text.SpannableString(t);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.62f), 1, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new android.text.style.ClickableSpan() {
+            @Override public void onClick(View v) { byHeart(k); }
+            @Override public void updateDrawState(android.text.TextPaint p) { p.setColor(Ui.mix(Ui.BG, Ui.ACCENT, 0.75f)); p.setUnderlineText(false); }
+        }, 1, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private void byHeart(int k) { ByHeart.show(this, book, chapter, k, this::sayLine, this::refresh); }
+
     /** Long press on a paragraph: highlight one of its sentences (or all of it), or take a highlight off. Kept on the phone; a book from the PC
      *  also gets it in its quotes there (Read → Highlights on the PC). */
     private void highlightAsk(int k) {
@@ -1003,10 +1116,14 @@ public final class Reader extends Activity {
         if (sents.length > 1) for (String x : sents) if (!x.trim().isEmpty() && !have.contains(x.trim())) { items.add("Highlight: " + cut(x.trim())); vals.add("+" + x.trim()); }
         if (!have.contains(text.trim())) { items.add("Highlight the whole paragraph"); vals.add("+" + text.trim()); }
         if (!"en".equals(lang())) { items.add(0, enOpen.contains(k) ? "Hide the English" : "Show the English"); vals.add(0, "english"); }
+        items.add("Learn it by heart"); vals.add("heart");
+        if (audio.knows()) { items.add(0, "Listen from here"); vals.add(0, "voice"); }
         items.add("Copy the paragraph"); vals.add("copy");
         Ui.choose(this, "This paragraph", items.toArray(new String[0]), -1, w -> {
             String v = vals.get(w);
             if (v.equals("english")) { englishTap(k); return; }
+            if (v.equals("heart")) { byHeart(k); return; }
+            if (v.equals("voice")) { audio.from(k, chapter, 0); return; }
             if (v.equals("copy")) {
                 ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Glossa", text));
                 Ui.toast(this, "Copied");
@@ -1066,7 +1183,8 @@ public final class Reader extends Activity {
         Cards.Request r = new Cards.Request();
         r.lang = lang();
         r.kind = "text";
-        r.sentence = Colourer.sentenceAt(text, at);
+        r.sentence = Colourer.sentenceAt(text.replace('\n', '\u2028'), at).replace("\u2028", ByHeart.verse(text) ? " / " : " ");
+        voiceOf(r, text, at);
         String[] sents = text.split("(?<=[.!?…])\\s+");
         int si = -1, pos = 0;
         for (int k = 0; k < sents.length; k++) {
@@ -1081,7 +1199,20 @@ public final class Reader extends Activity {
         }
         r.title = book.title;
         if (!app.flag("rd_popup", true)) { bars(true); wordBar.show(lang(), word, r); }   // a bar at the bottom first; its ⌃ opens the whole sheet
-        else WordSheet.show(this, lang(), word, r, this::soft);                          // Settings: the word card opens at once
+        else {
+            if (audio.playing()) { audio.pause(); wordOpen = true; }                      // the audiobook waits while you look at the word
+            WordSheet.show(this, lang(), word, r, this::soft);                            // Settings: the word card opens at once
+        }
+    }
+
+    /** The narrator's own voice for the card's sentence, when the audiobook is on the phone. */
+    private void voiceOf(Cards.Request r, String text, int at) {
+        int p = book.chapters.get(chapter).paras.indexOf(text);
+        String s = Colourer.sentenceAt(text.replace('\n', '\u2028'), at);
+        int from = p < 0 || !audio.open() ? -1 : text.replace('\n', '\u2028').lastIndexOf(s, at);
+        double[] c = from < 0 ? null : audio.clip(chapter, p, from, from + s.length());
+        if (c == null) return;
+        r.kind = "video"; r.video = audio.soundUri().toString(); r.start = c[0]; r.end = c[1];
     }
 
     /** Marks the unknown words of this chapter as known (after you have read it), with the list to untick first. */

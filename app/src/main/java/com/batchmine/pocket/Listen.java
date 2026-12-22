@@ -35,16 +35,19 @@ public final class Listen extends Service {
     private MediaSession session;
     private AudioManager am;
     private AudioFocusRequest focus;
-    private String path = "", title = "";
+    private String path = "", title = "", book = "";
     private double[] starts = new double[0], ends = new double[0];
     private float speed = 1f;
     private boolean prepared;
 
     /** Hands the sound of a video over (from Player.onPause). */
-    static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends, String[] queue) {
+    static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends, String[] queue) { start(c, path, uri, posMs, speed, title, starts, ends, queue, ""); }
+
+    /** BOOK: the sound is that book's audiobook (the notification leads back to the reader). */
+    static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends, String[] queue, String book) {
         Intent i = new Intent(c, Listen.class);
         i.putExtra("path", path).putExtra("uri", uri).putExtra("pos", posMs).putExtra("speed", speed).putExtra("title", title)
-                .putExtra("starts", starts).putExtra("ends", ends).putExtra("queue", queue == null ? new String[0] : queue);
+                .putExtra("starts", starts).putExtra("ends", ends).putExtra("queue", queue == null ? new String[0] : queue).putExtra("book", book);
         try { c.startForegroundService(i); } catch (RuntimeException e) { App.get().report("Headphone mode could not start", e); }
     }
 
@@ -87,6 +90,7 @@ public final class Listen extends Service {
         }
         if (next == null) { stopSelf(); return; }
         path = next.getPath();
+        book = "";
         starts = ends = new double[0];
         String own = App.get().prefs().getString("vtitle_" + next.getName(), "");
         title = own.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(Player.videoName(next)) : own;
@@ -109,6 +113,7 @@ public final class Listen extends Service {
         now = this;
         path = str(i.getStringExtra("path"));
         title = str(i.getStringExtra("title"));
+        book = str(i.getStringExtra("book"));
         speed = i.getFloatExtra("speed", 1f);
         queue = i.getStringArrayExtra("queue") == null ? new String[0] : i.getStringArrayExtra("queue");
         passed.clear();
@@ -240,7 +245,7 @@ public final class Listen extends Service {
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Headphone mode", NotificationManager.IMPORTANCE_LOW));
         boolean on = false;
         try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
-        Intent back = new Intent(this, Player.class).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent back = (book.isEmpty() ? new Intent(this, Player.class).putExtra("path", path) : new Intent(this, Reader.class).putExtra("id", book)).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_pl_play)
                 .setContentTitle(title.isEmpty() ? "Glossa Pocket" : title)

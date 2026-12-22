@@ -324,7 +324,7 @@ public final class MainActivity extends Activity {
             try {
                 Book bk = null;
                 for (int tries = 0; tries < 45 && bk == null; tries++) {
-                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key, 60000)); }
+                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key + "&verse=1", 60000)); }
                     catch (IOException e) { if (tries == 44) throw e; try { Thread.sleep(2000); } catch (InterruptedException ie) { return; } }
                 }
                 bk.id = "pc" + key;
@@ -1593,7 +1593,7 @@ public final class MainActivity extends Activity {
             else if (w == 2) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
             else if (w == 3) ratingsDialog(bk);
             else Ui.dialog(this).setTitle("Delete “" + bk.title + "”?").setMessage("The book is removed from the phone (the PC keeps its copy).")
-                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
+                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
         });
     }
 
@@ -1731,13 +1731,13 @@ public final class MainActivity extends Activity {
                 app.post(() -> {
                     if (bs.isEmpty()) { Ui.alert(this, "Books on the PC", "The Reader on the PC has no " + lang.toUpperCase(Locale.ROOT) + " books."); return; }
                     String[] names = new String[bs.size()];
-                    for (int i = 0; i < names.length; i++) names[i] = (Boolean.TRUE.equals(Json.obj(bs.get(i)).get("manga")) ? "Manga · " : "") + Json.str(Json.obj(bs.get(i)).get("title"), "?");
+                    for (int i = 0; i < names.length; i++) names[i] = (Boolean.TRUE.equals(Json.obj(bs.get(i)).get("manga")) ? "Manga · " : "") + Json.str(Json.obj(bs.get(i)).get("title"), "?") + (Json.str(Json.obj(bs.get(i)).get("audio"), "").isEmpty() ? "" : " · audiobook");
                     Ui.choose(this, "Copy a book from the PC", names, -1, i -> {
                         String key = Json.str(Json.obj(bs.get(i)).get("key"), "");
                         Ui.toast(this, "Copying…");
                         app.bg(() -> {
                             try {
-                                Book bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key, 120000));
+                                Book bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key + "&verse=1", 120000));
                                 bk.id = "pc" + key;
                                 if (bk.lang.isEmpty()) bk.lang = lang;
                                 bk.write(new File(app.dir("books"), bk.id + ".json"));
@@ -3729,7 +3729,7 @@ public final class MainActivity extends Activity {
                 if (key.isEmpty()) throw new IOException("The PC could not read the text from the picture");
                 Book bk = null;
                 for (int tries = 0; tries < 45 && bk == null; tries++) {           // the PC builds the book from the text: a few seconds
-                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key, 60000)); }
+                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key + "&verse=1", 60000)); }
                     catch (IOException e) { if (tries == 44) throw e; try { Thread.sleep(2000); } catch (InterruptedException ie) { return; } }
                 }
                 bk.id = "pc" + key;
