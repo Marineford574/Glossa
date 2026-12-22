@@ -87,6 +87,8 @@ public final class MainActivity extends Activity {
         langPill.addView(prevL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
         langPill.addView(langBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 36)));
         langPill.addView(nextL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
+        android.content.res.Configuration conf = getResources().getConfiguration();
+        if (conf.screenWidthDp / Math.max(1f, conf.fontScale) < 340) { prevL.setVisibility(View.GONE); nextL.setVisibility(View.GONE); langBtn.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0); }   // large letters: no room for the arrows, a tap still lists the languages
         top.addView(langPill);
         syncBtn = Ui.text(this, "Sync", 13, Ui.DIM);                            // whether the PC answers: a green dot or an empty ring; a tap tells more and syncs
         syncBtn.setGravity(Gravity.CENTER);
@@ -97,6 +99,12 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
         slp.leftMargin = Ui.dp(this, 4);
         top.addView(syncBtn, slp);
+        View find = Ui.icon(this, R.drawable.ic_mn_search, 24, Ui.DIM);        // one search for everything
+        find.setContentDescription("Search");
+        int fp = Ui.dp(this, 8);
+        find.setPadding(fp, fp, fp, fp);
+        find.setOnClickListener(v -> Finder.open(this));
+        top.addView(find, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         gear = Ui.icon(this, R.drawable.ic_nav_gear, 24, Ui.DIM);               // Settings is not a tab: a round icon button in the corner
         gear.setContentDescription("Settings");
         int gp = Ui.dp(this, 8);
@@ -474,6 +482,33 @@ public final class MainActivity extends Activity {
     }
 
     void toReaders() { tab = "books"; openMore = "readers"; show(); }
+
+    void toPcSeries(String key) { tab = "videos"; openPc = key; show(); }
+
+    /** The settings with the group SEC open. */
+    void toSettings(String sec) { toSettings(); settingsSec = sec; show(); }
+
+    private List<String[]> settingIx;
+
+    /** Every row of the settings: {name, its group, the group's name as shown}. */
+    List<String[]> settingNames() {
+        if (settingIx != null) return settingIx;
+        List<String[]> out = new ArrayList<>();
+        View v = settings(true);
+        LinearLayout all = (LinearLayout) v;
+        String sec = "";
+        for (int i = 0; i < all.getChildCount(); i++) {
+            View c = all.getChildAt(i);
+            if ("section".equals(c.getTag())) { sec = ((TextView) c).getText().toString(); out.add(new String[]{niceSec(sec), sec, "Settings"}); }
+            else if (!sec.isEmpty()) rowNames(c, sec, out);
+        }
+        return settingIx = out;
+    }
+
+    private static void rowNames(View v, String sec, List<String[]> out) {
+        if (v.getTag() instanceof String && ((String) v.getTag()).startsWith("row:")) out.add(new String[]{((String) v.getTag()).substring(4), sec, niceSec(sec)});
+        else if (v instanceof ViewGroup) for (int k = 0; k < ((ViewGroup) v).getChildCount(); k++) rowNames(((ViewGroup) v).getChildAt(k), sec, out);
+    }
 
     private void toSettings() {
         if (!"settings".equals(tab)) { before = tab; settingsSec = ""; }      // Settings always opens on its list of groups
@@ -1293,7 +1328,7 @@ public final class MainActivity extends Activity {
 
     private List<File> queueSrc;                           // the list a video was chosen from (a series, a playlist): the ones after it play next
 
-    private void openVideo(File f) {
+    void openVideo(File f) {
         Intent i = new Intent(this, Player.class);
         i.putExtra("path", f.getPath());
         if (queueSrc != null && app.flag("autonext", true)) {
@@ -2408,7 +2443,7 @@ public final class MainActivity extends Activity {
     }
 
     /** The videos for the language on show (podcast episodes have their own page); videos whose language is not known yet appear everywhere (long-press → Set language). */
-    private File[] myVideos() {
+    File[] myVideos() {
         File[] all = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
         if (all == null) return new File[0];
         List<File> out = new ArrayList<>();
@@ -2621,7 +2656,7 @@ public final class MainActivity extends Activity {
     private void setVideoLang(File f, String lang) { app.prefs().edit().putString("vlang_" + f.getName(), lang).apply(); }
 
     /** What to call a video: the series name for an episode, a cleaned-up name for a film. */
-    private String vtitle(File f) {
+    String vtitle(File f) {
         Shows.Ep e = Player.epOf(f);
         return !e.show.isEmpty() ? e.show : Shows.pretty(Player.videoName(f));
     }
@@ -2897,6 +2932,7 @@ public final class MainActivity extends Activity {
         acts.add(Kit.assist(this, "Look up a sentence", "Look up a sentence", true, v -> Lookup.open(this, null)));
         if (!pend.isEmpty()) acts.add(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
         acts.add(Kit.assist(this, "Grammar", "The grammar points, with what you are learning (from the PC)", false, v -> Grammar.page(this)));
+        acts.add(Kit.assist(this, "Review", "Lines and words that are due: hear, guess, see the answer", false, v -> Review.open(this)));
         if (app.pc() != null) acts.add(Kit.assist(this, "Next to mine", "Videos and books with many sentences of one new word", false, v -> NextUp.mine(this)));
         acts.add(Kit.assist(this, "Statistics", "This week and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
         acts.add(Kit.assist(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
@@ -3065,7 +3101,10 @@ public final class MainActivity extends Activity {
     }
 
     // ================================================================ settings
-    private View settings() {
+    private View settings() { return settings(false); }
+
+    /** All the settings, one under the other (BARE), or as the page shows them. */
+    private View settings(boolean bare) {
         LinearLayout l = Ui.col(this);
         int pad = Ui.dp(this, 16);
         l.setPadding(pad, 0, pad, pad * 2);
@@ -3290,7 +3329,7 @@ public final class MainActivity extends Activity {
         Ui.srow(g, "Problem report", last.isFile() ? "Something went wrong last time: copy the report and send it" : "Nothing has gone wrong so far",
                 last.isFile() ? Ui.small(this, "Show", v -> problemReport("Problem report", last)) : null, null);
         Ui.add(l, g, 0);
-        return settingsPage(l);
+        return bare ? l : settingsPage(l);
     }
 
     /** "THE PC" → "The PC" (a settings group's name as a title). */
@@ -3324,6 +3363,29 @@ public final class MainActivity extends Activity {
             for (View v : secs.get(settingsSec)) l.addView(v);
             return Ui.scroll(this, l);
         }
+        // a search over every setting
+        android.widget.EditText find = Ui.input(this, "", "Search the settings");
+        find.setSingleLine(true);
+        Kit.add(l, find, 8);
+        LinearLayout hits = Ui.group(this), page = Ui.col(this);
+        hits.setVisibility(View.GONE);
+        l.addView(hits);
+        l.addView(page);
+        LinearLayout whole = l;
+        find.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int i, int n, int m) { }
+            @Override public void onTextChanged(CharSequence c, int i, int n, int m) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                String q = Finder.plain(e.toString().trim());
+                hits.removeAllViews();
+                hits.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                page.setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
+                if (q.isEmpty()) return;
+                for (String[] s : settingNames()) if (Finder.plain(s[0]).contains(q)) Ui.srow(hits, s[0], s[2], null, v -> { settingsSec = s[1]; show(); });
+                if (hits.getChildCount() == 0) hits.addView(Ui.hint(MainActivity.this, "No setting is called that."));
+            }
+        });
+        l = page;
         // the PC at a glance, then one row per group
         PcLink pc = app.pc();
         long at = app.store().pulledAt();
@@ -3349,7 +3411,7 @@ public final class MainActivity extends Activity {
             for (String name : names) Ui.pickRow(g, niceSec(name), hints.getOrDefault(name, ""), v -> { settingsSec = name; show(); });
             Kit.add(l, g);
         }
-        return Ui.scroll(this, l);
+        return Ui.scroll(this, whole);
     }
 
     /** Where V is in N (0 when it is not there): the choice to mark in a list. */

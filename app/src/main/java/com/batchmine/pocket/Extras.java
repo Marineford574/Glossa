@@ -113,6 +113,7 @@ final class Extras {
         Genders.register();                                // 4  noun gender from the wty files on the PC
         PcMedia.register();                                // 8 Dec 2026: Continue from the PC, podcast positions
         NextUp.register();                                // What to read next (22 Dec 2026)
+        Review.register();                                // a round of lines to review (22 Dec 2026)
         Grammar.register();                                // grammar points from the PC, found in lines on the phone
         Study.register();                                  // warm-up before an episode, wrap-up after it
     }

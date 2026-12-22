@@ -450,6 +450,7 @@ public final class Ui {
         LinearLayout tx = col(c);
         TextView n = text(c, name, 15, TEXT);
         n.setTypeface(Ui.medium());
+        n.setTag("row:" + name);                                                // the search of the settings finds the row by this
         tx.addView(n);
         if (hint != null && hint.length() > 0) { TextView h = text(c, hint, 12.5f, DIM); h.setPadding(0, dp(c, 2), 0, 0); tx.addView(h); }
         r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
