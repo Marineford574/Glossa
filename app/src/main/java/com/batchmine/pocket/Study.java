@@ -123,14 +123,39 @@ final class Study {
                 if (words.size() < 2) { then.run(); return; }
                 if (mode("warmup").equals("ask")) {
                     Ui.dialog(p).setTitle("Warm up first?").setMessage(words.size() + " words you don't know yet come up most in this episode. A minute with them makes it easier to follow.")
-                            .setPositiveButton("Warm up", (d, w) -> warmCards(p, lang, cues, title, words, hear, then))
+                            .setPositiveButton("Warm up", (d, w) -> warmCards(p, lang, cues, title, words, hear, EPISODE, then))
                             .setNegativeButton("Just watch", (d, w) -> then.run()).setOnCancelListener(d -> then.run()).show();
-                } else warmCards(p, lang, cues, title, words, hear, then);
+                } else warmCards(p, lang, cues, title, words, hear, EPISODE, then);
             });
         });
     }
 
-    private static void warmCards(Player p, String lang, List<Subs.Cue> cues, String title, List<Word> words, Hear hear, Runnable then) {
+    /** What the cards say: how often (in this …), at the end, the last button, where to look a word up later. */
+    static final String[] EPISODE = {"in this episode", "Ready. The words you marked keep their colour in the subtitles.", "▶ Start watching", "tap the word in the subtitles later", "Skip the warm-up"},
+            CHAPTER = {"in this chapter", "Ready. The words you marked keep their colour in the text.", "Start reading", "tap the word in the text later", "Skip, just read"};
+
+    /** Before a chapter of a book ("Words first", as in the PC's Reader): its sentences are the lines the words are shown in. */
+    static void chapter(android.app.Activity a, String lang, Colourer col, List<String> paras, String title, java.util.function.Consumer<String> say, boolean tell, Runnable then) {
+        App app = App.get();
+        int n = Math.max(3, Math.min(20, app.prefs().getInt("warm_n", 8)));
+        app.bg(() -> {
+            List<Subs.Cue> cues = sentences(paras);
+            List<Word> words = newWords(lang, col, cues, n);
+            app.post(() -> {
+                if (Ui.gone(a)) return;
+                if (words.size() < 2) { if (tell) Ui.toast(a, "Nearly nothing new in this chapter: just read"); then.run(); return; }
+                warmCards(a, lang, cues, title, words, i -> say.accept(cues.get(i).text), CHAPTER, then);
+            });
+        });
+    }
+
+    static List<Subs.Cue> sentences(List<String> paras) {
+        List<Subs.Cue> out = new ArrayList<>();
+        for (String p : paras) for (String x : p.split("(?<=[.!?…。！？])\\s*")) if (!x.trim().isEmpty()) out.add(new Subs.Cue(0, 0, x.trim()));
+        return out;
+    }
+
+    private static void warmCards(android.app.Activity p, String lang, List<Subs.Cue> cues, String title, List<Word> words, Hear hear, String[] say, Runnable then) {
         WordStore ws = App.get().store(lang);
         LinearLayout box = Ui.col(p);
         int pad = Ui.dp(p, 18);
@@ -143,8 +168,8 @@ final class Study {
         draw[0] = () -> {
             box.removeAllViews();
             if (k[0] >= words.size()) {
-                Ui.add(box, Ui.text(p, "Ready. The words you marked keep their colour in the subtitles.", 16, Ui.TEXT), 14);
-                box.addView(Ui.primary(p, "▶ Start watching", v -> end.run()));
+                Ui.add(box, Ui.text(p, say[1], 16, Ui.TEXT), 14);
+                box.addView(Ui.primary(p, say[2], v -> end.run()));
                 return;
             }
             Word w = words.get(k[0]);
@@ -155,10 +180,10 @@ final class Study {
             TextView head = Ui.text(p, w.res != null && w.res.found() ? w.res.lemma() : w.surface, 26, Ui.TEXT);
             head.setTypeface(Ui.bold());
             box.addView(head);
-            Ui.add(box, Ui.text(p, w.n + "× in this episode", 13, Ui.DIM), 10);
+            Ui.add(box, Ui.text(p, w.n + "× " + say[0], 13, Ui.DIM), 10);
             Ui.add(box, Ui.text(p, marked(cues.get(li).text.replace('\n', ' '), w.surface), 18, Ui.TEXT), 10);
             String m = meanings(w);
-            Ui.add(box, Ui.text(p, m.isEmpty() ? "(not in your dictionaries: tap the word in the subtitles later)" : m, 15, Ui.DIM), 14);
+            Ui.add(box, Ui.text(p, m.isEmpty() ? "(not in your dictionaries: " + say[3] + ")" : m, 15, Ui.DIM), 14);
             Flow acts = new Flow(p, 8);
             acts.addView(Kit.textButton(p, "▶ Hear", "Hear the line", false, v -> hear.line(li)));
             acts.addView(Kit.textButton(p, "← I know it", "Add to your known words", false, v -> {
@@ -171,10 +196,10 @@ final class Study {
             }));
             acts.addView(Kit.textButton(p, "Next →", "Next word", true, v -> { k[0]++; draw[0].run(); }));
             box.addView(acts);
-            Ui.add(box, Ui.small(p, "Skip the warm-up", v -> end.run()), 0);
+            Ui.add(box, Ui.flat(p, say[4], v -> end.run()), 10);
         };
         draw[0].run();
-        d[0] = Ui.sheet(p, "Warm-up" + (title.isEmpty() ? "" : " · " + title), Ui.scroll(p, box), false);
+        d[0] = Ui.sheet(p, (say == CHAPTER ? "Words first" : "Warm-up") + (title.isEmpty() ? "" : " · " + title), Ui.scroll(p, box), false);
         d[0].setOnDismissListener(x -> end.run());
     }
 
