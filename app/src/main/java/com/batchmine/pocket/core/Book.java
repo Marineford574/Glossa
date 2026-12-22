@@ -60,7 +60,7 @@ public final class Book {
         for (Object c : Json.arr(m.get("chapters"))) {
             Map<String, Object> cm = Json.obj(c);
             Chapter ch = new Chapter(Json.str(cm.get("title"), ""));
-            for (Object p : Json.arr(cm.get("paras"))) ch.paras.add(Json.str(p, ""));
+            for (Object p : Json.arr(cm.get("paras"))) ch.paras.add(Json.str(p, "").replace('\u2028', '\n'));      // a poem from the PC: its line ends
             ch.page = (int) Json.num(cm.get("page"), 0);
             if (!ch.paras.isEmpty() || ch.page > 0) b.chapters.add(ch);         // a manga page without text is still a page
         }

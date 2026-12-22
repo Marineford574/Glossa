@@ -419,7 +419,7 @@ final class PcMore {
             String st = r == null ? "" : Json.str(r.get("state"), "none"), key = r == null ? "" : Json.str(r.get("key"), "");
             if (st.equals("done") && !key.isEmpty()) {
                 try {
-                    com.batchmine.pocket.core.Book bk = com.batchmine.pocket.core.Book.fromJson(pc.get("/api/pocket/book?key=" + key, 120000));
+                    com.batchmine.pocket.core.Book bk = com.batchmine.pocket.core.Book.fromJson(pc.get("/api/pocket/book?key=" + key + "&verse=1", 120000));
                     bk.id = "pc" + key;
                     if (bk.lang.isEmpty()) bk.lang = lang;
                     bk.write(new File(app.dir("books"), bk.id + ".json"));
