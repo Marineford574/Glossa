@@ -116,7 +116,7 @@ final class PcLists {
         LinearLayout res = Ui.col(a);
         l.addView(res);
         Dialog d = Ui.sheet(a, "Statistics", Ui.scroll(a, l), true);
-        if (pc == null) { res.addView(Ui.hint(a, "Link the PC (Settings → The PC) to see this week, Next words and Missing words from it.")); return; }
+        if (pc == null) { res.addView(Ui.hint(a, "Link the PC (Settings → The PC) to see this week and Missing words from it.")); return; }
         res.addView(Ui.hint(a, "asking the PC…"));
         String lang = app.lang();
         app.bg(() -> {
@@ -167,28 +167,7 @@ final class PcLists {
                 res.addView(Ui.hint(a, "▶ " + Json.str(t.get("title"), "?") + " · " + Math.round(Json.num(t.get("minutes"), 0)) + " min · " + (int) Json.num(t.get("cards"), 0) + " cards"));
             }
         }
-        Kit.add(res, Kit.sectionHead(a, "Next words", null, null), 16);
-        List<Object> next = Json.arr(r.get("next"));
-        if (next.isEmpty()) res.addView(Ui.hint(a, Json.str(r.get("next_error"), "Nothing yet.")));
-        for (Object o : next) {
-            Map<String, Object> x = Json.obj(o);
-            LinearLayout it = Ui.col(a);
-            it.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 10));
-            it.setBackground(Ui.round(Ui.CARD, Ui.dp(a, 12)));
-            TextView h = Ui.text(a, ("video".equals(Json.str(x.get("kind"), "")) ? "▶ " : "📖 ") + Json.str(x.get("name"), "?"), 14, Ui.TEXT);
-            h.setTypeface(Ui.bold());
-            it.addView(h);
-            it.addView(Ui.hint(a, Json.num(x.get("coverage"), 0) + " % known · " + (int) Json.num(x.get("to95"), 0) + " words to 95 %" + (Boolean.TRUE.equals(x.get("watching")) ? " · you are watching it" : "")));
-            Flow f = new Flow(a, 6);
-            for (Object p : Json.arr(x.get("learn"))) {
-                List<Object> pair = Json.arr(p);
-                if (pair.isEmpty()) continue;
-                String word = Json.str(pair.get(0), "");
-                f.addView(chip(a, word + (pair.size() > 1 ? " ×" + (int) Json.num(pair.get(1), 0) : ""), word));
-            }
-            it.addView(f);
-            Ui.add(res, it, 8);
-        }
+        Kit.add(res, Kit.actionCard(a, "Next to mine", "Videos and books with many sentences of one new word", "Open", v -> NextUp.mine(a)), 16);
         Kit.add(res, Kit.sectionHead(a, "Missing words", null, null), 16);
         List<Object> miss = Json.arr(r.get("missing"));
         if (miss.isEmpty()) res.addView(Ui.hint(a, Json.str(r.get("missing_error"), "Nothing missing.")));
@@ -207,7 +186,7 @@ final class PcLists {
 
     private static String delta(int now, int before) { int d = now - before; return (d >= 0 ? "+" : "") + d; }
 
-    private static TextView chip(MainActivity a, String label, String word) {
+    static TextView chip(MainActivity a, String label, String word) {
         TextView c = Ui.text(a, label, 13, Ui.TEXT);
         int p = Ui.dp(a, 8);
         c.setPadding(p + 2, p / 2 + 1, p + 2, p / 2 + 1);

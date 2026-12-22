@@ -1364,6 +1364,7 @@ public final class Player extends Activity {
                         Subs.Cue c = main.get(now);
                         PcLists.keepClip(this, file, c.start + delay, c.end + delay, c.text.replace('\n', ' '), niceTitle());
                     }));
+            m.item(R.drawable.ic_mn_mic, "Say it after them", "Record yourself and see how close you are", null, this::chorus);
             m.head("Lines and cards");
             m.item(R.drawable.ic_pl_items, "All lines", null, main.size() + "", this::linesDialog);
             m.item(R.drawable.ic_mn_cards, "Make cards from many lines…", "The marked ones, the new words, or lines with one new word", null, this::cardsMenu);
@@ -1383,6 +1384,14 @@ public final class Player extends Activity {
     private void cardsMenu() {
         Ui.choose(this, "Make cards from", new String[]{"The lines marked with ★", "The unknown words\nEach in the first line it is in", "Lines with exactly one unknown word"}, -1,
                 k -> cardTool(k == 0 ? "marked" : k == 1 ? "words" : "one"));
+    }
+
+    /** Chorus with the line on screen. */
+    private void chorus() {
+        int i = main.isEmpty() ? -1 : Math.max(0, Subs.around(main, video.getCurrentPosition() / 1000.0 - delay));
+        if (i < 0) { Ui.toast(this, "No line here"); return; }
+        video.pause();
+        Chorus.show(this, videoUri(file), main, i, delay);
     }
 
     private void studyMenu() {
