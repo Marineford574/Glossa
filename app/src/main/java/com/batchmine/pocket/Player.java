@@ -64,6 +64,18 @@ public final class Player extends Activity {
     private long lastTouch = System.currentTimeMillis();
     // ---- the portrait layout: video on top, the lines of the subtitles scrolling below (Settings / the ⬒ button)
     private boolean stacked;
+    private boolean side;                                // held sideways with the lines in a panel at the right of the picture
+    private boolean lines() { return stacked || side; }  // is the list of lines on the screen
+    /** How the list of lines looks (the PC's podcast player has the last two): "cards" (the line in a card), "lyrics" (big centred lines, the one
+     *  being said largest and kept in the middle), "times" (every line with its time). */
+    private String look = "cards";
+    private static final String[] LOOKS = {"cards", "lyrics", "times"}, LOOK_NAMES = {"Lines", "Lyrics", "List"};
+    private boolean follow = true;                       // the list keeps the line being said in view
+    private TextView backTo;                             // "Back to the line" when you scrolled away from it
+    private TextView[] lookSeg;
+    private View skipB, skipF;
+    private TextView cLeft, cRight;                      // the times beside the bar over the picture
+    private final List<View> wideOnly = new ArrayList<>();   // buttons there is only room for when the phone is held sideways
     private FrameLayout root, videoBox;
     private LinearLayout ctl, subsBox;
     private android.widget.ListView listView;
@@ -225,18 +237,32 @@ public final class Player extends Activity {
         listView.setSelector(android.R.color.transparent);
         listView.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView v, int st) { if (st != SCROLL_STATE_IDLE) userScrolled = System.currentTimeMillis(); }
-            @Override public void onScroll(android.widget.AbsListView v, int a, int b, int c) { }
+            @Override public void onScroll(android.widget.AbsListView v, int a, int b, int c) { backToSign(); }
         });
+        listView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) listView.post(this::listPad); });
         adapter = new LineAdapter();
         listView.setAdapter(adapter);
         root.addView(listView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        video.setOnClickListener(v -> { if (!stacked && !uiOn) setUi(true); else toggle(); });
+        look = app.prefs().getString("sub_look", isPod() ? "lyrics" : "cards");
+        if (!java.util.Arrays.asList(LOOKS).contains(look)) look = "cards";
+        follow = app.prefs().getBoolean("sub_follow", true);
+        listSp = app.prefs().getFloat("list_sp", 17f);
+        if (isPod()) {                                       // a podcast has no picture: its cover, as on the PC
+            ImageView cover = new ImageView(this);
+            cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            cover.setAlpha(0.85f);
+            cover.setContentDescription("Cover");
+            videoBox.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            PcPics.into(cover, "podcover:" + podShow());
+        }
+        video.setOnClickListener(v -> { if (!stacked && !uiOn) setUi(true); else { toggle(); if (!stacked) hint(video.isPlaying() ? "▶" : "❚❚"); } });
         gestures();
         LinearLayout subs = Ui.col(this);
         subsBox = subs;
         subs.setGravity(Gravity.CENTER_HORIZONTAL);
         subs.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 96));
-        subText = Ui.text(this, "", 22, Ui.TEXT);
+        float ssp = app.prefs().getFloat("sub_sp", 22f);
+        subText = Ui.text(this, "", ssp, 0xFFF4F4F4);                       // white over the picture, also in a light theme
         subText.setGravity(Gravity.CENTER);
         subText.setBackground(app.prefs().getBoolean("fs_bg", true) ? Ui.round(0xAA000000, Ui.dp(this, 8)) : null);   // the black box (Player settings)
         if (!app.prefs().getBoolean("fs_bg", true)) subText.setShadowLayer(6, 0, 0, 0xFF000000);
@@ -252,7 +278,7 @@ public final class Player extends Activity {
         subText.setMovementMethod(LinkMovementMethod.getInstance());
         subText.setHighlightColor(0x553584E4);
         subText.setVisibility(View.GONE);
-        trText = Ui.text(this, "", 15, 0xFFCCCCCC);
+        trText = Ui.text(this, "", Math.max(12, ssp - 6), 0xFFCCCCCC);
         trText.setGravity(Gravity.CENTER);
         trText.setVisibility(View.GONE);
         trText.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), 0);
@@ -276,7 +302,7 @@ public final class Player extends Activity {
         ttl.setSingleLine(true); ttl.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ttl.setShadowLayer(3, 0, 1, 0xFF000000);
         tcol.addView(ttl);
-        if (ep.episode >= 0) { TextView es = Ui.text(this, ep.longLabel(), 12, 0xFFDDDDDD); es.setShadowLayer(3, 0, 1, 0xFF000000); tcol.addView(es); }
+        if (ep.episode >= 0) { TextView es = Ui.text(this, ep.longLabel(), 12, 0xFFDDDDDD); es.setSingleLine(true); es.setEllipsize(android.text.TextUtils.TruncateAt.END); es.setShadowLayer(3, 0, 1, 0xFF000000); tcol.addView(es); }
         topBar.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         statusText = Ui.pill(this, "", 0xFFFFFFFF, 0x66000000);
         statusText.setVisibility(View.GONE);
@@ -300,9 +326,11 @@ public final class Player extends Activity {
         LinearLayout br = Ui.row(this);
         br.setGravity(Gravity.CENTER_VERTICAL);
         br.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 2));
-        int[] ics = {R.drawable.ic_pl_menu, R.drawable.ic_pl_cc, R.drawable.ic_pl_prev, R.drawable.ic_pl_play, R.drawable.ic_pl_next, R.drawable.ic_pl_repeat, 0, R.drawable.ic_pl_fs};
-        String[] acts = {"menu", "subs", "prev", "play", "next", "repeat", "speed", "rotate"};
-        String[] descr = {"Menu", "Subtitles", "Previous line", "Play / pause", "Next line", "Say this line again", "Speed", "Turn the picture"};
+        int[] ics = {R.drawable.ic_pl_menu, R.drawable.ic_pl_cc, 0, R.drawable.ic_pl_rew, R.drawable.ic_pl_prev, R.drawable.ic_pl_play, R.drawable.ic_pl_next, R.drawable.ic_pl_ffw, R.drawable.ic_pl_replay,
+                R.drawable.ic_mn_side, R.drawable.ic_mn_lock, R.drawable.ic_pl_fs};
+        String[] acts = {"menu", "subs", "speed", "back", "prev", "play", "next", "on", "repeat", "side", "lock", "rotate"};
+        String[] descr = {"Menu", "Subtitles", "Speed", "Some seconds back", "Previous line", "Play / pause", "Next line", "Some seconds on", "Say this line again", "The lines beside the picture", "Lock the screen", "Turn the picture"};
+        java.util.List<String> wide = java.util.Arrays.asList("back", "on", "side", "lock");
         for (int k = 0; k < acts.length; k++) {
             final String act = acts[k];
             View bb;
@@ -313,13 +341,13 @@ public final class Player extends Activity {
                 speedLbl.setShadowLayer(2, 0, 0, 0xFF000000);
                 bb = speedLbl;
             } else {
-                android.widget.ImageView iv = Ui.icon(this, ics[k], 24, k == 3 ? Ui.ON_ACC : 0xFFFFFFFF);
+                android.widget.ImageView iv = Ui.icon(this, ics[k], 24, k == 5 ? Ui.ON_ACC : 0xFFFFFFFF);
                 iv.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
-                if (k == 3) { playIcon = iv; iv.setBackground(Ui.press(Ui.ACCENT, 0, Ui.dp(this, 99))); }
-                else if (k == 7) fsIcon = iv;
+                if (k == 5) { playIcon = iv; iv.setBackground(Ui.press(Ui.ACCENT, 0, Ui.dp(this, 99))); }
+                else if (k == 11) fsIcon = iv;
                 bb = iv;
             }
-            if (k != 3) bb.setBackground(Ui.press(0x00000000, 0x00000000, Ui.dp(this, 99)));
+            if (k != 5) bb.setBackground(Ui.press(0x00000000, 0x00000000, Ui.dp(this, 99)));
             bb.setContentDescription(descr[k]);
             bb.setOnClickListener(v -> action(act));
             if (k == 1) {                                        // the subtitle button with the number of subtitle files on it (the PC's badge)
@@ -331,17 +359,35 @@ public final class Player extends Activity {
                     bd.setGravity(Gravity.CENTER);
                     bd.setTypeface(Ui.bold());
                     bd.setBackground(Ui.round(0xFFFFFFFF, Ui.dp(this, 99)));
-                    fl.addView(bd, new FrameLayout.LayoutParams(Ui.dp(this, 15), Ui.dp(this, 15), Gravity.END | Gravity.BOTTOM));
-                    ((FrameLayout.LayoutParams) bd.getLayoutParams()).setMargins(0, 0, Ui.dp(this, 6), Ui.dp(this, 5));
+                    fl.addView(bd, new FrameLayout.LayoutParams(Ui.dp(this, 15), Ui.dp(this, 15), Gravity.CENTER));
+                    bd.setTranslationX(Ui.dp(this, 11)); bd.setTranslationY(Ui.dp(this, 9));
                 }
                 br.addView(fl, new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
-            } else br.addView(bb, new LinearLayout.LayoutParams(0, Ui.dp(this, k == 3 ? 50 : 44), 1f));
+            } else if (k == 5) {                                 // the play button stays a circle whatever the width
+                FrameLayout pf = new FrameLayout(this);
+                pf.addView(bb, new FrameLayout.LayoutParams(Ui.dp(this, 50), Ui.dp(this, 50), Gravity.CENTER));
+                br.addView(pf, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1.25f));
+            } else br.addView(bb, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f));
+            if (wide.contains(act)) wideOnly.add(bb);
+            if ("back".equals(act)) skipB = bb; else if ("on".equals(act)) skipF = bb;
         }
-        ctl.addView(br);
-        tl = new Timeline(this);
+        tl = new Timeline(this).slim(ms -> { if (tl != null && tl.dragging()) timesText(ms); }).over();
         tl.onSeek(ms -> { dragging = false; video.seekTo(ms); shown = -2; primeLine = -1; primePhase = ""; loopUntil = -1; }, () -> dragging = true);
         tl.onScrub(this::scrub);
-        ctl.addView(tl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 40)));
+        LinearLayout tr0 = Ui.row(this);                         // the time, the bar, the time left; the buttons under it
+        tr0.setGravity(Gravity.CENTER_VERTICAL);
+        tr0.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+        cLeft = Ui.text(this, "0:00", 12.5f, 0xFFFFFFFF);
+        cRight = Ui.text(this, "\u22120:00", 12.5f, 0xFFDDDDDD);
+        cLeft.setShadowLayer(3, 0, 1, 0xFF000000); cRight.setShadowLayer(3, 0, 1, 0xFF000000);
+        cLeft.setMinWidth(Ui.dp(this, 44)); cRight.setMinWidth(Ui.dp(this, 48));
+        cRight.setGravity(Gravity.END);
+        tr0.addView(cLeft);
+        tr0.addView(tl, new LinearLayout.LayoutParams(0, Ui.dp(this, 36), 1f));
+        tr0.addView(cRight);
+        ctl.addView(tr0);
+        ctl.addView(br);
+        ctl.addView(new View(this), new LinearLayout.LayoutParams(1, Ui.dp(this, 6)));
         prev = new ImageView(this);
         prev.setScaleType(ImageView.ScaleType.CENTER_CROP);
         prev.setBackground(Ui.round(0xFF000000, Ui.dp(this, 8)));
@@ -349,6 +395,16 @@ public final class Player extends Activity {
         prev.setVisibility(View.GONE);
         buildPocketControls();
         root.addView(ctl, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        backTo = Ui.pill(this, "Back to the line", Ui.ON_ACC, Ui.ACCENT);
+        backTo.setTextSize(13.5f);
+        backTo.setTypeface(Ui.medium());
+        backTo.setPadding(Ui.dp(this, 18), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 10));
+        backTo.setElevation(Ui.dp(this, 4));
+        backTo.setVisibility(View.GONE);
+        backTo.setOnClickListener(v -> { userScrolled = 0; backTo.setVisibility(View.GONE); toLine(true); });
+        FrameLayout.LayoutParams bt = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        bt.bottomMargin = Ui.dp(this, 24);
+        root.addView(backTo, bt);
         root.addView(prev, new FrameLayout.LayoutParams(Ui.dp(this, 176), Ui.dp(this, 99), Gravity.BOTTOM | Gravity.START));
         pck.addOnLayoutChangeListener((vw, l, t, r, b, ol, ot, orr, ob) -> {
             if (!stacked) return;
@@ -364,13 +420,13 @@ public final class Player extends Activity {
         });
 
         setContentView(root);
+        thirdFn = app.prefs().getString("third_fn", "mark");
         arrange();
         delay = app.prefs().getFloat("delay_" + file.getName(), 0f);
         speed = app.prefs().getFloat(lk("speed"), app.prefs().getFloat("speed", 1f));
         pmode = app.prefs().getString(lk("pmode"), app.prefs().getString("pmode", app.prefs().getBoolean("prime", false) ? "primed" : "normal"));
         prime = "primed".equals(pmode);
         subView = app.prefs().getString(lk("subview"), "both");
-        thirdFn = app.prefs().getString("third_fn", "mark");
         applySubView();
         speedLbl.setText(speedLabel(speed)); if (speedChip2 != null) speedChip2.setText(speedLabel(speed));
         loadSubs();
@@ -442,6 +498,7 @@ public final class Player extends Activity {
         int dur = Math.max(1, video.getDuration());
         tLeft.setText(Ui.time(ms / 1000.0));
         tRight.setText(left(ms, dur));
+        if (cLeft != null) { cLeft.setText(tLeft.getText()); cRight.setText(tRight.getText()); }
     }
 
     private android.widget.ImageView roundBtn(int res, String what, int size, int bg, int fg, Runnable r) {
@@ -466,24 +523,21 @@ public final class Player extends Activity {
     /** The three quick switches look on or off like the new design's: soft accent when on, plain when off. */
     private void applySubView() { hideSub = "tr".equals(subView); hideTr = "tl".equals(subView); }
 
-    private void cycleSubView() {
-        subView = "both".equals(subView) ? "tl" : "tl".equals(subView) ? "tr" : "both";
-        app.prefs().edit().putString(lk("subview"), subView).apply();
+    private void setSubView(String v) {
+        subView = v;
+        app.prefs().edit().putString(lk("subview"), v).apply();
         applySubView();
         shown = -2;
         if (adapter != null) adapter.notifyDataSetChanged();
         pillsUpdate();
     }
 
-    private void subViewMenu() {
-        String[] keys = {"both", "tl", "tr"}, names = {"Text + translation", "Text only (the language you learn)", "Translation only"};
-        new android.app.AlertDialog.Builder(this).setTitle("Show").setSingleChoiceItems(names, java.util.Arrays.asList(keys).indexOf(subView), (d, w) -> {
-            subView = keys[w]; app.prefs().edit().putString(lk("subview"), subView).apply(); applySubView(); shown = -2;
-            if (adapter != null) adapter.notifyDataSetChanged(); pillsUpdate(); d.dismiss(); }).show();
-    }
+    private static final String[] SHOW_KEYS = {"both", "tl", "tr"}, SHOW_NAMES = {"Both", "Text", "Translation"};
 
-    /** The middle button: normal → primed listening → hidden → normal (any other mode goes to normal; long-press lists them all). */
-    private void cycleMode() { setMode("normal".equals(pmode) ? "primed" : "primed".equals(pmode) ? "hidden" : "normal"); pillsUpdate(); }
+    private void subViewMenu() {
+        Ui.choose(this, "What the lines show", new String[]{"Text and translation", "Text only\nThe language you learn", "Translation only"},
+                java.util.Arrays.asList(SHOW_KEYS).indexOf(subView), w -> setSubView(SHOW_KEYS[w]));
+    }
 
     private static final String[] THIRD_KEYS = {"mark", "slow", "loop", "pi1"};
     private static final String[] THIRD_NAMES = {"★ Mark line", "Slow down", "Loop line", "Stop at i+1"};
@@ -503,36 +557,19 @@ public final class Player extends Activity {
     }
 
     private void thirdPick() {
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 12));
-        android.app.Dialog[] d = new android.app.Dialog[1];
-        for (int i = 0; i < THIRD_KEYS.length; i++) {
-            final String k = THIRD_KEYS[i];
-            LinearLayout r = Ui.row(this);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
-            r.setBackground(Ui.press(0x00000000, 0x00000000, Ui.dp(this, Ui.RS)));
-            TextView ck = Ui.text(this, k.equals(thirdFn) ? "✓" : "", 15, Ui.ACCENT);
-            ck.setMinWidth(Ui.dp(this, 24));
-            r.addView(ck);
-            LinearLayout c = Ui.col(this);
-            TextView tt = Ui.text(this, THIRD_NAMES[i], 16, Ui.TEXT);
-            if (k.equals(thirdFn)) tt.setTypeface(Ui.bold());
-            c.addView(tt);
-            c.addView(Ui.text(this, THIRD_HINTS[i], 12, Ui.DIM));
-            r.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            r.setOnClickListener(v -> { Ui.dismiss(d[0]); thirdFn = k; app.prefs().edit().putString("third_fn", k).apply(); pillsUpdate(); });
-            l.addView(r);
-        }
-        d[0] = Ui.sheet(this, "The third button", Ui.scroll(this, l), true);
+        String[] n = new String[THIRD_KEYS.length];
+        for (int i = 0; i < n.length; i++) n[i] = THIRD_NAMES[i] + "\n" + THIRD_HINTS[i];
+        Ui.choose(this, "What the third button does", n, java.util.Arrays.asList(THIRD_KEYS).indexOf(thirdFn), i -> {
+            thirdFn = THIRD_KEYS[i]; app.prefs().edit().putString("third_fn", thirdFn).apply(); pillsUpdate(); arrange(); });
     }
 
     private void pillsUpdate() {
         if (pillTr == null) return;
         int onBg = Ui.mix(Ui.BG, Ui.ACCENT, 0.28f);
         TextView[] ps = {pillTr, pillAuto, pillLoop};
-        pillTr.setText("tl".equals(subView) ? "Text only" : "tr".equals(subView) ? "Translation only" : "Text + translation");
-        pillAuto.setText("primed".equals(pmode) ? "Primed listening" : "hidden".equals(pmode) ? "Hidden" : "normal".equals(pmode) ? "Normal" : "Mode: " + modeName().toLowerCase(Locale.ROOT).replace("subtitles only ", "").replace("stop at ", "stop "));
+        pillTr.setText(SHOW_NAMES[Math.max(0, java.util.Arrays.asList(SHOW_KEYS).indexOf(subView))] + " ▾");
+        pillAuto.setText(("normal".equals(pmode) ? "Normal" : "primed".equals(pmode) ? "Primed" : "hidden".equals(pmode) ? "Hidden" : "paused".equals(pmode) ? "When paused" : "i1".equals(pmode) ? "Only i+1"
+                : "pi1".equals(pmode) ? "Stops at i+1" : "punk".equals(pmode) ? "Stops at new" : "Every line") + " ▾");
         boolean slow = Math.abs(speed - 1f) > 0.01f;
         boolean marked = !main.isEmpty() && Marks.isMarked(file.getName(), main.get(Math.max(0, Math.min(main.size() - 1, curLine < 0 ? Math.max(0, lastLine) : curLine))).start);
         switch (thirdFn) {
@@ -603,12 +640,13 @@ public final class Player extends Activity {
         hideable.add(tl2); hideable.add(times); hideable.add(br);
         LinearLayout pills = Ui.row(this);
         pills.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
-        pillTr = quickPill("Text + translation", this::cycleSubView, () -> subViewMenu());
-        pillAuto = quickPill("Normal", this::cycleMode, this::modeMenu);
+        pillTr = quickPill("Both ▾", this::subViewMenu, null);
+        pillAuto = quickPill("Normal ▾", this::modeMenu, null);
         pillLoop = quickPill("☆ Mark line", this::thirdTap, this::thirdPick);
         TextView[] ps = {pillTr, pillAuto, pillLoop};
         for (int i = 0; i < 3; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f);
+            ps[i].setSingleLine(true); ps[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f);
             if (i > 0) lp.leftMargin = Ui.dp(this, 8);
             pills.addView(ps[i], lp);
         }
@@ -627,11 +665,12 @@ public final class Player extends Activity {
         topRound.setCornerRadii(new float[]{rr, rr, rr, rr, 0, 0, 0, 0});
         linesHead.setBackground(topRound);
         linesHead.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 6));
-        TextView lh = Ui.text(this, "Lines", 15, Ui.TEXT);
-        lh.setTypeface(Ui.medium());
-        lh.setOnClickListener(v -> action("lines"));
-        linesHead.addView(lh, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        linesHead.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 6));
+        LinearLayout seg = Menu.segments(this, LOOK_NAMES, java.util.Arrays.asList(LOOKS).indexOf(look), k -> setLook(LOOKS[k]));
+        lookSeg = (TextView[]) seg.getTag();
+        linesHead.addView(seg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         newInView = Ui.text(this, "", 12, Ui.DIM);
+        newInView.setPadding(Ui.dp(this, 12), 0, 0, 0);
         linesHead.addView(newInView);
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         for (int i = 0; i < pck.getChildCount(); i++) {
@@ -647,10 +686,10 @@ public final class Player extends Activity {
 
     /** "3 new words in view": the words you don't know in the lines around the one being said. */
     private void newWordsText() {
-        if (newInView == null || !stacked) return;
+        if (newInView == null || !lines()) return;
         int n = 0, from = Math.max(0, curLine - 1), to = Math.min(main.size() - 1, curLine + 4);
         for (int i = from; i <= to; i++) { Integer u = unkN.get(i); if (u != null) n += u; }
-        newInView.setText(unkN.isEmpty() ? "" : n + (n == 1 ? " new word in view" : " new words in view"));
+        newInView.setText(unkN.isEmpty() ? "" : n + (n == 1 ? " new word" : " new words"));
     }
 
     private void loadSubs() {
@@ -675,6 +714,7 @@ public final class Player extends Activity {
         main = read(a);
         mainFile = a;
         second = t == null ? new ArrayList<>() : read(t);
+        secondFile = t;
         spanCache.clear();
         if (adapter != null) { arrange(); }
     }
@@ -697,25 +737,35 @@ public final class Player extends Activity {
     private void arrange() {
         boolean port = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
         stacked = port && app.prefs().getBoolean("player_stack", true) && !main.isEmpty();
-        int w = getResources().getDisplayMetrics().widthPixels;
+        side = !port && !main.isEmpty() && app.prefs().getBoolean("sub_side", false) && !inPip;
+        int w = getResources().getDisplayMetrics().widthPixels, panel = side ? (int) (w * 0.42f) : 0;
+        FrameLayout.LayoutParams tb = (FrameLayout.LayoutParams) topBar.getLayoutParams();
+        tb.rightMargin = panel;
+        topBar.setLayoutParams(tb);
+        FrameLayout.LayoutParams sbx = (FrameLayout.LayoutParams) subsBox.getLayoutParams();
+        sbx.rightMargin = panel;
+        FrameLayout.LayoutParams bt = (FrameLayout.LayoutParams) backTo.getLayoutParams();
+        bt.gravity = Gravity.BOTTOM | (side ? Gravity.END : Gravity.CENTER_HORIZONTAL);
+        bt.rightMargin = side ? Ui.dp(this, 40) : 0;
+        backTo.setLayoutParams(bt);
+        for (View v : wideOnly) v.setVisibility(port || side && (v == skipB || v == skipF) ? View.GONE : View.VISIBLE);      // beside the lines there is less room: double tap skips too
+        markBtn.setVisibility(stacked && "mark".equals(thirdFn) ? View.GONE : View.VISIBLE);                                  // the third button under the picture does it
         FrameLayout.LayoutParams vb = (FrameLayout.LayoutParams) videoBox.getLayoutParams();
         FrameLayout.LayoutParams cl = (FrameLayout.LayoutParams) ctl.getLayoutParams();
         if (stacked) {
             root.setBackgroundColor(Ui.BG);
-            vb.height = w * 9 / 16; vb.gravity = Gravity.TOP;
+            vb.height = w * 9 / 16; vb.gravity = Gravity.TOP; vb.rightMargin = 0; cl.rightMargin = 0;
             cl.gravity = Gravity.TOP; cl.topMargin = vb.height;
             ctl.setBackgroundColor(0xFF000000);
             ctl.setPadding(0, 0, 0, 0);
             FrameLayout.LayoutParams ll = (FrameLayout.LayoutParams) listView.getLayoutParams();
-            ll.topMargin = vb.height + Math.max(pck.getHeight(), Ui.dp(this, 300));
+            ll.topMargin = vb.height + Math.max(pck.getHeight(), Ui.dp(this, 300)); ll.width = ViewGroup.LayoutParams.MATCH_PARENT; ll.gravity = Gravity.NO_GRAVITY;
             FrameLayout.LayoutParams pl = (FrameLayout.LayoutParams) pck.getLayoutParams();
             pl.gravity = Gravity.TOP; pl.topMargin = vb.height;
             pck.setLayoutParams(pl);
             pck.setVisibility(View.VISIBLE);
             ctl.setVisibility(View.GONE);
             listView.setBackgroundColor(panelColor());
-            listView.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 8));
-            listView.setClipToPadding(false);
             uiOn = true; topBar.setVisibility(View.VISIBLE); topBar.setAlpha(1f);
             for (View hv : hideable) if (hv != studyBar) hv.setVisibility(View.VISIBLE);
             listView.setLayoutParams(ll);
@@ -723,20 +773,26 @@ public final class Player extends Activity {
             subsBox.setVisibility(View.GONE);
         } else {
             root.setBackgroundColor(0xFF000000);
-            vb.height = ViewGroup.LayoutParams.MATCH_PARENT; vb.gravity = Gravity.NO_GRAVITY;
+            vb.height = ViewGroup.LayoutParams.MATCH_PARENT; vb.gravity = Gravity.NO_GRAVITY; vb.rightMargin = panel; cl.rightMargin = panel;
             cl.gravity = Gravity.BOTTOM; cl.topMargin = 0;
             ctl.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xAA000000, 0x00000000}));
             ctl.setPadding(0, Ui.dp(this, 18), 0, 0);
             ctl.setVisibility(uiOn ? View.VISIBLE : View.INVISIBLE);
             pck.setVisibility(View.GONE);
-            listView.setVisibility(View.GONE);
-            subsBox.setVisibility(View.VISIBLE);
+            if (side) {
+                FrameLayout.LayoutParams ll = (FrameLayout.LayoutParams) listView.getLayoutParams();
+                ll.topMargin = 0; ll.width = panel; ll.gravity = Gravity.END;
+                listView.setLayoutParams(ll);
+            }
+            listView.setVisibility(side ? View.VISIBLE : View.GONE);
+            subsBox.setVisibility(side ? View.GONE : View.VISIBLE);
         }
         int vis = stacked ? View.VISIBLE : View.GONE;
         tbCc.setVisibility(vis); tbMenu.setVisibility(vis); tbFs.setVisibility(vis);
         if (fsIcon != null) fsIcon.setImageResource(port ? R.drawable.ic_pl_fs : R.drawable.ic_pl_fs_exit);
         videoBox.setLayoutParams(vb);
         ctl.setLayoutParams(cl);
+        listLook();
         shown = -2;                                          // draw the line where it belongs now
         spanCache.clear();
         if (adapter != null) adapter.notifyDataSetChanged();
@@ -744,37 +800,52 @@ public final class Player extends Activity {
 
     /** The lines of the subtitles as a list: the line being said is highlighted and followed; a tap on a line goes there, a tap on a word opens its card. */
     private final class LineAdapter extends android.widget.BaseAdapter {
-        @Override public int getCount() { return stacked ? main.size() : 0; }
+        @Override public int getCount() { return lines() ? main.size() : 0; }
         @Override public Object getItem(int i) { return main.get(i); }
         @Override public long getItemId(int i) { return i; }
         @Override public View getView(int pos, View v, ViewGroup parent) {
-            LinearLayout row;
-            TextView time, tx, tr;
+            LinearLayout row, body;
+            TextView side0, time, tx, tr;
             if (v == null) {
-                row = Ui.col(Player.this);
-                row.setPadding(Ui.dp(Player.this, 12), Ui.dp(Player.this, 10), Ui.dp(Player.this, 12), Ui.dp(Player.this, 10));
+                row = Ui.row(Player.this);
+                row.setGravity(Gravity.TOP);
+                side0 = Ui.text(Player.this, "", 12, Ui.DIM);           // the time at the left (List)
+                side0.setPadding(0, Ui.dp(Player.this, 4), 0, 0);
+                row.addView(side0, new LinearLayout.LayoutParams(Ui.dp(Player.this, 50), ViewGroup.LayoutParams.WRAP_CONTENT));
+                body = Ui.col(Player.this);
                 time = Ui.text(Player.this, "", 11, Ui.DIM);
                 tx = Ui.text(Player.this, "", listSp, Ui.TEXT);
                 tx.setMovementMethod(LinkMovementMethod.getInstance());
                 tx.setHighlightColor(0x553584E4);
                 tr = Ui.text(Player.this, "", Math.max(12, listSp - 3), Ui.DIM);
-                row.addView(time); row.addView(tx); row.addView(tr);
+                body.addView(time, wide()); body.addView(tx, wide()); body.addView(tr, wide());
+                row.addView(body, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             } else {
                 row = (LinearLayout) v;
-                time = (TextView) row.getChildAt(0); tx = (TextView) row.getChildAt(1); tr = (TextView) row.getChildAt(2);
+                side0 = (TextView) row.getChildAt(0); body = (LinearLayout) row.getChildAt(1);
+                time = (TextView) body.getChildAt(0); tx = (TextView) body.getChildAt(1); tr = (TextView) body.getChildAt(2);
             }
+            boolean lyr = "lyrics".equals(look), lst = "times".equals(look);
+            side0.setVisibility(lst ? View.VISIBLE : View.GONE);
+            int g = lyr ? Gravity.CENTER_HORIZONTAL : Gravity.START, pv = Ui.dp(Player.this, lyr ? 12 : 10), ph = Ui.dp(Player.this, lyr ? 10 : 12);
+            time.setGravity(g); tx.setGravity(g); tr.setGravity(g);
+            row.setPadding(ph, pv, ph, pv);
             Subs.Cue c = main.get(pos);
             boolean cur = pos == curLine;
             boolean masked = pos >= lastLine && !modeShows(pos);
             boolean primed = cur && prime && pos == primeLine && ("read".equals(primePhase) || "listen".equals(primePhase));
-            row.setBackground(cur ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : null);
+            row.setBackground(cur && !lyr ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : null);
+            body.setAlpha(!lyr || cur || curLine < 0 ? 1f : pos < curLine ? 0.38f : 0.55f);        // the PC's lyrics: what was said fades most, what comes a little less
             boolean marked = Marks.isMarked(file.getName(), c.start);
-            time.setVisibility(cur || marked ? View.VISIBLE : View.GONE);
+            time.setVisibility(!lst && (marked || cur && !lyr) ? View.VISIBLE : View.GONE);
+            side0.setText((marked ? "★ " : "") + Ui.time(c.start));
+            side0.setTextColor(cur ? Ui.ACCENT : Ui.DIM);
             time.setText((marked ? "★ " : "") + Ui.time(c.start));
             time.setTextColor(cur ? Ui.ACCENT : Ui.DIM);
-            tx.setTextSize(cur && "line".equals(layout()) ? listSp + 7 : listSp);
+            tx.setTypeface(lyr ? Ui.bold() : android.graphics.Typeface.DEFAULT);
+            tx.setTextSize(lyr ? listSp * (cur ? 1.5f : 1.25f) : cur && "line".equals(layout()) ? listSp + 7 : listSp);
             tx.setTextColor(cur ? Ui.TEXT : Ui.mix(Ui.BG, Ui.TEXT, 0.75f));
-            tr.setTextSize(Math.max(12, listSp - 3));
+            tr.setTextSize(Math.max(12, lyr && cur ? listSp : listSp - 3));
             String t = cur ? withGloss(trFor(c), pos) : trFor(c);
             if (masked && !primed) {
                 tx.setText("· · ·");
@@ -793,7 +864,7 @@ public final class Player extends Activity {
                     app.bg(() -> {
                         CharSequence cs = col.spans(c.text, (word, start, end, text) -> tapped(word, start, text, c));
                         spanCache.put(p, cs);
-                        app.post(() -> { if (stacked && !isFinishing()) adapter.notifyDataSetChanged(); });
+                        app.post(() -> { if (lines() && !isFinishing()) adapter.notifyDataSetChanged(); });
                     });
                 } else tx.setText(sp);
                 tr.setText(t);
@@ -806,7 +877,7 @@ public final class Player extends Activity {
             else if (tx.getPaint().getMaskFilter() != null) tx.getPaint().setMaskFilter(null);
             tx.invalidate();
             View.OnClickListener go = blur ? x -> { unblurred = pos; adapter.notifyDataSetChanged(); } : x -> jump(pos);
-            row.setOnClickListener(go); time.setOnClickListener(go); tr.setOnClickListener(go); tx.setOnClickListener(go);
+            row.setOnClickListener(go); side0.setOnClickListener(go); time.setOnClickListener(go); tr.setOnClickListener(go); tx.setOnClickListener(go);
             return row;
         }
     }
@@ -816,7 +887,76 @@ public final class Player extends Activity {
         curLine = i;
         adapter.notifyDataSetChanged();
         newWordsText();
-        if (i >= 0 && System.currentTimeMillis() - userScrolled > 5000) listView.smoothScrollToPositionFromTop(i, Math.max(0, listView.getHeight() / 4), 250);
+        if (follow && i >= 0 && System.currentTimeMillis() - userScrolled > 5000) toLine(false);
+        backToSign();
+    }
+
+    private static LinearLayout.LayoutParams wide() { return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
+
+    /** Brings the line being said where it belongs: the middle in Lyrics, the upper part otherwise. A long way is a jump, not a ride. */
+    private void toLine(boolean now) {
+        int i = curLine >= 0 ? curLine : lastLine;
+        if (i < 0 || i >= main.size() || listView.getHeight() == 0) return;
+        int first = listView.getFirstVisiblePosition(), last = listView.getLastVisiblePosition(), h0 = listView.getHeight();
+        View row = i >= first && i <= last ? listView.getChildAt(i - first) : null;
+        int off = "lyrics".equals(look) ? (int) ((h0 - (row == null ? Ui.dp(this, 90) : row.getHeight())) * 0.42f) : h0 / 4;
+        off -= listView.getPaddingTop();
+        if (i < first - 12 || i > last + 12) listView.setSelectionFromTop(i, off);
+        else listView.smoothScrollToPositionFromTop(i, off, now ? 180 : 280);
+    }
+
+    /** "Back to the line" shows when you scrolled the line being said out of sight. */
+    private void backToSign() {
+        if (backTo == null) return;
+        int i = curLine >= 0 ? curLine : lastLine;
+        boolean away = lines() && i >= 0 && userScrolled > 0 && listView.getChildCount() > 0 && (i < listView.getFirstVisiblePosition() || i > listView.getLastVisiblePosition());
+        if (away != (backTo.getVisibility() == View.VISIBLE)) backTo.setVisibility(away ? View.VISIBLE : View.GONE);
+    }
+
+    private void setLook(String l) {
+        look = l;
+        app.prefs().edit().putString("sub_look", l).apply();
+        listLook();
+        adapter.notifyDataSetChanged();
+        userScrolled = 0;
+        h.postDelayed(() -> { if (!isFinishing()) toLine(true); }, 60);
+    }
+
+    /** The panel behind the lines: plain, or for Lyrics a glow of the theme's colour at the top. */
+    private void listLook() {
+        if (lookSeg != null) Menu.light(lookSeg, java.util.Arrays.asList(LOOKS).indexOf(look));
+        if (linesHead != null) {
+            android.graphics.drawable.GradientDrawable g = Ui.round("lyrics".equals(look) ? lyricsTop() : panelColor(), 0);
+            float rr = Ui.dp(this, 20);
+            g.setCornerRadii(new float[]{rr, rr, rr, rr, 0, 0, 0, 0});
+            linesHead.setBackground(g);
+        }
+        if ("lyrics".equals(look)) listView.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{lyricsTop(), Ui.BG}));
+        else listView.setBackgroundColor(panelColor());
+        listPad();
+    }
+
+    private int lyricsTop() { return Ui.mix(Ui.BG, Ui.ACCENT, Ui.LIGHT ? 0.16f : 0.22f); }
+
+    /** Room over the first and under the last line, so that these can stand in the middle too (Lyrics). */
+    private void listPad() {
+        int s = Ui.dp(this, 8), h0 = listView.getHeight(), top = 0, bottom = Ui.dp(this, 72);
+        if ("lyrics".equals(look)) { top = (int) (h0 * 0.36f); bottom = (int) (h0 * 0.5f); }
+        else if (side) top = Ui.dp(this, 12);
+        listView.setClipToPadding(false);
+        if (listView.getPaddingTop() != top || listView.getPaddingBottom() != bottom) {
+            listView.setPadding(s, top, s, bottom);
+            if (follow && System.currentTimeMillis() - userScrolled > 5000) listView.post(() -> toLine(true));
+        }
+    }
+
+    /** A podcast copied or streamed from the PC (it has a cover, not a picture). */
+    private boolean isPod() { return !podShow().isEmpty(); }
+
+    private String podShow() {
+        String k = app.prefs().getString("vpod_" + file.getName(), "");
+        int i = k.indexOf('/');
+        return i < 0 ? k : k.substring(0, i);
     }
 
     // ---------------------------------------------------------------- game controller (Pad.java)
@@ -850,7 +990,7 @@ public final class Player extends Activity {
     private void toggle() {
         sheetUp = false;
         if ("read".equals(primePhase)) { primePhase = "listen"; shown = -2; video.start(); return; }       // read enough: play the line
-        if (video.isPlaying()) video.pause(); else video.start();
+        if (video.isPlaying()) video.pause(); else { getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); video.start(); }
     }
 
     /** Does primed listening stop at this line? (Settings: every line, or only lines with an unknown word.) */
@@ -862,7 +1002,7 @@ public final class Player extends Activity {
 
     /** Does the mode need to know how many unknown words the lines have? */
     private boolean needsCounts() {
-        return stacked || "i1".equals(pmode) || "pi1".equals(pmode) || "punk".equals(pmode) || (prime && "unk".equals(app.prefs().getString(lk("prime_when"), app.prefs().getString("prime_when", "all"))));
+        return lines() || "i1".equals(pmode) || "pi1".equals(pmode) || "punk".equals(pmode) || (prime && "unk".equals(app.prefs().getString(lk("prime_when"), app.prefs().getString("prime_when", "all"))));
     }
 
     /** Works out, off the screen's thread, how many unknown words the next lines have (the dictionary is on disk). */
@@ -882,7 +1022,7 @@ public final class Player extends Activity {
                 unkN.put(k, n);
                 got = true;
             }
-            if (got) app.post(() -> { if (!isFinishing()) { shown = -2; if (stacked) adapter.notifyDataSetChanged(); newWordsText(); } });
+            if (got) app.post(() -> { if (!isFinishing()) { shown = -2; if (lines()) adapter.notifyDataSetChanged(); newWordsText(); } });
         });
     }
 
@@ -991,28 +1131,9 @@ public final class Player extends Activity {
 
     /** The mode picker: each with a line saying what it does. */
     private void modeMenu() {
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 12));
-        android.app.Dialog[] d = new android.app.Dialog[1];
-        for (int i = 0; i < MODE_KEYS.length; i++) {
-            final String k = MODE_KEYS[i];
-            LinearLayout r = Ui.row(this);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
-            r.setBackground(Ui.press(0x00000000, 0x00000000, Ui.dp(this, Ui.RS)));
-            TextView ck = Ui.text(this, k.equals(pmode) ? "✓" : "", 15, Ui.ACCENT);
-            ck.setMinWidth(Ui.dp(this, 24));
-            r.addView(ck);
-            LinearLayout c = Ui.col(this);
-            TextView t = Ui.text(this, MODE_NAMES[i], 16, Ui.TEXT);
-            if (k.equals(pmode)) t.setTypeface(Ui.bold());
-            c.addView(t);
-            c.addView(Ui.text(this, MODE_HINTS[i], 12, Ui.DIM));
-            r.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            r.setOnClickListener(v -> { Ui.dismiss(d[0]); setMode(k); });
-            l.addView(r);
-        }
-        d[0] = Ui.sheet(this, "How to use the lines", Ui.scroll(this, l), true);
+        String[] n = new String[MODE_KEYS.length];
+        for (int i = 0; i < n.length; i++) n[i] = MODE_NAMES[i] + "\n" + MODE_HINTS[i];
+        Ui.choose(this, "How to use the lines", n, Math.max(0, java.util.Arrays.asList(MODE_KEYS).indexOf(pmode)), i -> { setMode(MODE_KEYS[i]); pillsUpdate(); });
     }
 
     /** Time to read a translation before the line plays: by its length, 1.5 to 8 s. */
@@ -1038,8 +1159,18 @@ public final class Player extends Activity {
         double t = video.getCurrentPosition() / 1000.0;
         switch (a) {
             case "play": toggle(); break;
-            case "prev": { double tt = t - delay; int i = Subs.around(main, tt); int j = Subs.at(main, tt) >= 0 ? i - 1 : i; jump(j); break; }
-            case "next": { double tt = t - delay; int i = Subs.at(main, tt); int j = i >= 0 ? i + 1 : nextAfter(tt); jump(j); break; }
+            case "back": skip(-1); break;
+            case "on": skip(1); break;
+            case "side": {
+                boolean on = !app.prefs().getBoolean("sub_side", false);
+                app.prefs().edit().putBoolean("sub_side", on).apply();
+                arrange();
+                if (on) h.postDelayed(() -> { if (!isFinishing()) toLine(true); }, 80);
+                break;
+            }
+            case "lock": lock(); break;
+            case "prev": { if (main.isEmpty()) { skip(-1); break; } double tt = t - delay; int i = Subs.around(main, tt); int j = Subs.at(main, tt) >= 0 ? i - 1 : i; jump(j); break; }
+            case "next": { if (main.isEmpty()) { skip(1); break; } double tt = t - delay; int i = Subs.at(main, tt); int j = i >= 0 ? i + 1 : nextAfter(tt); jump(j); break; }
             case "speed": speedMenu(); break;
             case "menu": mainMenu(); break;
             case "quick": quick(); break;
@@ -1081,11 +1212,7 @@ public final class Player extends Activity {
             }
             case "subs": subsDialog(); break;
             case "size": {
-                if (stacked) { listSp = listSp >= 26 ? 14 : listSp + 3; adapter.notifyDataSetChanged(); break; }
-                float s = subText.getTextSize() / getResources().getDisplayMetrics().scaledDensity;
-                s = s >= 30 ? 16 : s + 4;
-                subText.setTextSize(s);
-                trText.setTextSize(Math.max(12, s - 6));
+                sizeStep(1);
                 break;
             }
         }
@@ -1187,19 +1314,17 @@ public final class Player extends Activity {
         applySpeed();
     }
 
-    /** A row in the menus: a tick (when ON), the name, a small hint at the right. */
+    /** A row in the menus: a mark (when ON), the name, a small hint at the right. */
     private LinearLayout menuRow(String name, String hint, boolean on, Runnable then, android.app.Dialog[] dlg) {
         LinearLayout r = Ui.row(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
-        r.setBackground(Ui.press(0x00000000, 0x00000000, Ui.dp(this, Ui.RS)));
-        TextView ck = Ui.text(this, on ? "✓" : "", 15, Ui.ACCENT);
-        ck.setMinWidth(Ui.dp(this, 24));
-        r.addView(ck);
-        TextView t = Ui.text(this, name, 16, Ui.TEXT);
-        if (on) t.setTypeface(Ui.bold());
+        r.setMinimumHeight(Ui.dp(this, 50));
+        r.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+        r.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, 0x00000000, Ui.dp(this, Ui.RS)));
+        TextView t = Ui.text(this, name, 15.5f, on ? Ui.onTonal() : Ui.TEXT);
+        t.setTypeface(Ui.medium());
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (hint != null && !hint.isEmpty()) r.addView(Ui.text(this, hint, 13, Ui.DIM));
+        if (hint != null && !hint.isEmpty()) { TextView ht = Ui.text(this, hint, 13, Ui.DIM); ht.setMaxWidth(Ui.dp(this, 170)); ht.setGravity(Gravity.END); r.addView(ht); }
         r.setOnClickListener(v -> { Ui.dismiss(dlg[0]); then.run(); });
         return r;
     }
@@ -1212,69 +1337,90 @@ public final class Player extends Activity {
         return t;
     }
 
-    /** The menu of the PC player (≡): quick settings, subtitles, this line, lists, layout, speed. */
+    /** The menu of the player (≡): the things you change most as big buttons, this line's tools, then lists and cards. */
     private void mainMenu() {
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 12));
-        android.app.Dialog[] d = new android.app.Dialog[1];
-        boolean port = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
-        l.addView(menuRow("Quick settings…", "", false, this::quick, d));
-        l.addView(menuRow("How to use the lines…", modeName(), false, this::modeMenu, d));
-        l.addView(menuRow("Subtitles…", subsOf(file).size() + " file" + (subsOf(file).size() == 1 ? "" : "s"), false, this::subsDialog, d));
-        if (mpl != null && Tracks.of(mpl, new ArrayList<>()).size() > 1) l.addView(menuRow("Sound track…", "", false, this::soundMenu, d));
-        l.addView(menuRow(hideSub ? "Show the subtitles" : "Hide the subtitles", "", false, () -> { hideSub = !hideSub; shown = -2; adapter.notifyDataSetChanged(); }, d));
-        l.addView(menuRow(hideTr ? "Show the translation" : "Hide the translation", "", false, () -> { hideTr = !hideTr; shown = -2; adapter.notifyDataSetChanged(); }, d));
-        l.addView(menuRow("Speed…", speedLabel(speed), false, this::speedMenu, d));
-        l.addView(menuHead("This line"));
-        l.addView(menuRow("Previous line", "", false, () -> action("prev"), d));
-        l.addView(menuRow("Say this line again", "", false, () -> action("repeat"), d));
-        l.addView(menuRow("Next line", "", false, () -> action("next"), d));
-        l.addView(menuRow("Mark the line for a card", "★", false, () -> action("mark"), d));
-        l.addView(menuRow("Edit this line…", "", false, () -> editLine(Subs.around(main, video.getCurrentPosition() / 1000.0 - delay)), d));
-        l.addView(menuRow("Copy the line", "", false, () -> copyLine(Subs.around(main, video.getCurrentPosition() / 1000.0 - delay)), d));
-        l.addView(menuRow("Save this line as a clip", "", false, () -> {
-            int ci = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
-            if (ci < 0 || ci >= main.size()) { Ui.toast(this, "No line here"); return; }
-            Subs.Cue c = main.get(ci);
-            PcLists.keepClip(this, file, c.start + delay, c.end + delay, c.text.replace('\n', ' '), niceTitle());
-        }, d));
-        l.addView(menuHead("Lists"));
-        l.addView(menuRow("All lines", main.size() + "", false, this::linesDialog, d));
-        l.addView(menuRow("Intro, credits, gaps, fast lines…", "", false, this::linesTools, d));
-        l.addView(menuHead("Cards from many lines"));
-        l.addView(menuRow("From the lines marked with ★…", "", false, () -> cardTool("marked"), d));
-        l.addView(menuRow("From the unknown words…", "", false, () -> cardTool("words"), d));
-        l.addView(menuRow("Lines with exactly one unknown word…", "", false, () -> cardTool("one"), d));
-        l.addView(menuRow("Card tray", Tray.count() + " waiting", false, () -> Tray.show(this, null), d));
-        l.addView(menuHead("Study"));
-        for (String[] st : new String[][]{{"warmup", "Warm-up before a new episode"}, {"wrapup", "Wrap-up at the end"}}) {
-            String cur = Study.mode(st[0]);
-            int k = java.util.Arrays.asList(Study.MODES).indexOf(cur);
-            l.addView(menuRow(st[1], Study.MODE_NAMES[Math.max(0, k)], false, () -> {
-                app.prefs().edit().putString(st[0], Study.MODES[(Math.max(0, k) + 1) % Study.MODES.length]).apply();
-                Ui.toast(this, st[1] + ": " + Study.MODE_NAMES[(Math.max(0, k) + 1) % Study.MODES.length]);
-            }, d));
+        Menu m = new Menu(this, niceTitle());
+        int now = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
+        boolean many = mpl != null && Tracks.of(mpl, new ArrayList<>()).size() > 1;
+        List<Menu.Tile> t = new ArrayList<>();
+        t.add(new Menu.Tile(R.drawable.ic_pl_cc, "Subtitles", main.isEmpty() ? "none" : LOOK_NAMES[java.util.Arrays.asList(LOOKS).indexOf(look)], false, true, this::subsDialog));
+        t.add(new Menu.Tile(R.drawable.ic_pl_speed, "Speed", speedLabel(speed), Math.abs(speed - 1f) > 0.01f, true, this::speedMenu));
+        t.add(new Menu.Tile(R.drawable.ic_mn_study, "Mode", modeName(), !"normal".equals(pmode), true, this::modeMenu));
+        t.add(new Menu.Tile(R.drawable.ic_mn_moon, "Sleep timer", sleepName(), Listen.sleepAt > 0 || Listen.sleepEnd, true, this::sleepMenu));
+        t.add(new Menu.Tile(R.drawable.ic_pl_items, "Layout", LAYOUT_NAMES[java.util.Arrays.asList(LAYOUTS).indexOf(layout())], false, true, this::layoutMenu));
+        if (many) t.add(new Menu.Tile(R.drawable.ic_pl_audio, "Sound track", "", false, true, this::soundMenu));
+        else t.add(new Menu.Tile(R.drawable.ic_mn_clock, "Timing", delay == 0 ? "on time" : String.format(Locale.ROOT, "%+.1f s", delay), delay != 0, true, this::delayDialog));
+        t.add(new Menu.Tile(R.drawable.ic_mn_cards, "Card tray", Tray.count() + " waiting", false, true, () -> Tray.show(this, null)));
+        t.add(new Menu.Tile(R.drawable.ic_pl_tune, "Settings", "", false, true, this::quick));
+        m.tiles(4, t.toArray(new Menu.Tile[0]));
+        if (!main.isEmpty()) {
+            m.head("This line");
+            boolean marked = now >= 0 && Marks.isMarked(file.getName(), main.get(now).start);
+            m.tiles(4, new Menu.Tile(marked ? R.drawable.ic_pl_star : R.drawable.ic_pl_star_o, marked ? "Marked" : "Mark", "", marked, true, () -> action("mark")),
+                    new Menu.Tile(R.drawable.ic_mn_edit, "Edit", "", false, true, () -> editLine(now)),
+                    new Menu.Tile(R.drawable.ic_mn_copy, "Copy", "", false, true, () -> copyLine(now)),
+                    new Menu.Tile(R.drawable.ic_mn_clip, "Save a clip", "", false, true, () -> {
+                        if (now < 0 || now >= main.size()) { Ui.toast(this, "No line here"); return; }
+                        Subs.Cue c = main.get(now);
+                        PcLists.keepClip(this, file, c.start + delay, c.end + delay, c.text.replace('\n', ' '), niceTitle());
+                    }));
+            m.head("Lines and cards");
+            m.item(R.drawable.ic_pl_items, "All lines", null, main.size() + "", this::linesDialog);
+            m.item(R.drawable.ic_mn_cards, "Make cards from many lines…", "The marked ones, the new words, or lines with one new word", null, this::cardsMenu);
+            m.item(R.drawable.ic_mn_study, "Warm-up, wrap-up and grammar…", null, null, this::studyMenu);
+            m.item(R.drawable.ic_pl_ffw, "Intro, credits, gaps, fast lines…", null, null, this::linesTools);
         }
-        l.addView(menuRow("Wrap-up now", "", false, () -> Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), () -> { }), d));
-        l.addView(menuRow("Grammar points…", "", false, () -> Grammar.page(this), d));
-        // the PC player's study tools (8 Dec 2026): glosses, karaoke, Auto-mine
-        l.addView(menuRow("Glosses: meanings of the new words under the line", "", glosses, () -> { glosses = !glosses; app.prefs().edit().putBoolean(lk("glosses"), glosses).apply(); shown = -2; if (stacked) adapter.notifyDataSetChanged(); }, d));
-        l.addView(menuRow("Karaoke: the line fills in as it is said", "", karaoke, () -> { karaoke = !karaoke; app.prefs().edit().putBoolean(lk("karaoke"), karaoke).apply(); kLast = -1; shown = -2; }, d));
-        l.addView(menuRow("Auto-mine: a card for each line with one new word", automined > 0 ? automined + " so far" : "", automine, () -> {
-            automine = !automine; app.prefs().edit().putBoolean(lk("automine"), automine).apply();
-            Ui.toast(this, automine ? "Auto-mine on: lines with exactly one new word go to the Card tray" : "Auto-mine off");
-        }, d));
-        l.addView(menuHead("Picture and text"));
-        l.addView(menuRow("Layout", LAYOUT_NAMES[java.util.Arrays.asList(LAYOUTS).indexOf(layout())], false, this::layoutMenu, d));
-        if (port) l.addView(menuRow("Video on top, the lines below", "", app.prefs().getBoolean("player_stack", true), () -> action("layout"), d));
-        l.addView(menuRow("Subtitle timing…", delay == 0 ? "" : String.format(Locale.ROOT, "%+.1f s", delay), false, this::delayDialog, d));
-        l.addView(menuRow("Text bigger / smaller", "", false, () -> action("size"), d));
-        l.addView(menuRow("Turn the picture", "", false, () -> action("rotate"), d));
-        l.addView(menuHead("Window"));
-        if (android.os.Build.VERSION.SDK_INT >= 26) l.addView(menuRow("Small window on top of other apps", "", false, this::smallWindow, d));
-        l.addView(menuRow("Save a picture of this moment", "", false, this::screenshot, d));
-        l.addView(menuRow("Close the video", "", false, this::finish, d));
-        d[0] = Ui.sheet(this, "Menu", Ui.scroll(this, l), true);
+        m.head("Picture");
+        if (queue != null && queue.length > 0) m.item(R.drawable.ic_pl_next, "Next episode", null, null, this::playNextInQueue);
+        if (many) m.item(R.drawable.ic_mn_clock, "Subtitle timing…", null, delay == 0 ? "on time" : String.format(Locale.ROOT, "%+.1f s", delay), this::delayDialog);
+        m.item(R.drawable.ic_pl_fs, "Turn the picture", null, null, () -> action("rotate"));
+        if (android.os.Build.VERSION.SDK_INT >= 26) m.item(R.drawable.ic_mn_pip, "Small window on top of other apps", null, null, this::smallWindow);
+        m.item(R.drawable.ic_mn_picture, "Save a picture of this moment", null, null, this::screenshot);
+        m.item(R.drawable.ic_mn_lock, "Lock the screen against touches", null, null, this::lock);
+        m.show();
+    }
+
+    private void cardsMenu() {
+        Ui.choose(this, "Make cards from", new String[]{"The lines marked with ★", "The unknown words\nEach in the first line it is in", "Lines with exactly one unknown word"}, -1,
+                k -> cardTool(k == 0 ? "marked" : k == 1 ? "words" : "one"));
+    }
+
+    private void studyMenu() {
+        Menu m = new Menu(this, "Study");
+        for (String[] st : new String[][]{{"warmup", "Warm-up before a new episode"}, {"wrapup", "Wrap-up at the end"}})
+            Menu.segRow(m.group(), st[1], Study.MODE_NAMES, Math.max(0, java.util.Arrays.asList(Study.MODES).indexOf(Study.mode(st[0]))), k -> app.prefs().edit().putString(st[0], Study.MODES[k]).apply());
+        m.head("");
+        m.item(R.drawable.ic_mn_check, "Wrap-up now", null, null, () -> Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), () -> { }));
+        m.item(R.drawable.ic_nav_letters, "Grammar points…", null, null, () -> Grammar.page(this));
+        m.show();
+    }
+
+    // ---------------------------------------------------------------- the sleep timer (it goes on counting in headphone mode: Listen)
+    private String sleepName() {
+        if (Listen.sleepEnd) return "at the end";
+        return Listen.sleepAt <= 0 ? "off" : Math.max(1, (Listen.sleepAt - System.currentTimeMillis() + 59999) / 60000) + " min left";
+    }
+
+    private void sleepMenu() {
+        int[] min = {0, 5, 10, 15, 30, 45, 60, 90};
+        String[] n = new String[min.length + 1];
+        n[0] = "Off";
+        for (int i = 1; i < min.length; i++) n[i] = min[i] + " minutes";
+        n[min.length] = "At the end of this one";
+        Ui.choose(this, Listen.sleepAt > 0 ? "Sleep timer: " + sleepName() : "Sleep timer", n, Listen.sleepEnd ? min.length : Listen.sleepAt > 0 ? min.length + 1 : 0, k -> {
+            Listen.sleepEnd = k == min.length;
+            Listen.sleepAt = k == 0 || k == min.length ? 0 : System.currentTimeMillis() + min[k] * 60000L;
+            Ui.toast(this, k == 0 ? "Sleep timer off" : k == min.length ? "Stops at the end" : "Stops in " + min[k] + " minutes");
+        });
+    }
+
+    private void sleepCheck() { if (Listen.sleepAt > 0 && System.currentTimeMillis() >= Listen.sleepAt) { Listen.sleepAt = 0; asleep(); } }
+
+    /** The time is up: it stops, and the screen may go off. */
+    private void asleep() {
+        if (video.isPlaying()) video.pause();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Ui.toast(this, "Sleep timer: stopped here");
     }
 
     /** Quick settings (the PC's ⚙): the switches and steps you reach for while watching. */
@@ -1333,7 +1479,7 @@ public final class Player extends Activity {
         pickIntPref(gps, "Then", "pause_resume", new int[]{0, 1, 2, 3, 5}, new String[]{"Stay paused", "Play on after 1 s", "After 2 s", "After 3 s", "After 5 s"}, 0);
         pickIntPref(gps, "Skip the gaps between lines", "gap_speed", new int[]{0, 2, 3, 4}, new String[]{"Off", "2× speed in the gaps", "3× in the gaps", "4× in the gaps"}, 0);
         Ui.switchRow(gps, "Auto-mine: a card for each line with one new word", "They wait in the Card tray.", automine, (b, on) -> { automine = on; app.prefs().edit().putBoolean(lk("automine"), on).apply(); });
-        Ui.switchRow(gps, "Gestures on the picture", "Swipe sideways: previous / next line. Double tap: the line again. Hold a word: a card for it.",
+        Ui.switchRow(gps, "Gestures on the picture", "Swipe sideways: the line before / after. Double tap at a side: some seconds back / on; in the middle: the line again. Hold: 2× speed. Up and down: brightness at the left, sound at the right.",
                 app.prefs().getBoolean("player_gestures", true), (b, on) -> app.prefs().edit().putBoolean("player_gestures", on).apply());
         Ui.switchRow(gps, "Headphone mode: go on playing with the screen off", "The sound goes on from the lock screen; headphone buttons step the lines.",
                 app.prefs().getBoolean("headphone_mode", true), (b, on) -> app.prefs().edit().putBoolean("headphone_mode", on).apply());
@@ -1345,7 +1491,9 @@ public final class Player extends Activity {
         int hk = 1;
         for (int k = 0; k < hs.length; k++) if (hs[k] == app.prefs().getInt("ui_hide_s", 3)) hk = k;
         int hk0 = hk;
-        Ui.pickRow(g4, "Controls go while it plays", hn[hk0], v -> Ui.choose(this, "Controls go while it plays", hn, hk0, w -> { app.prefs().edit().putInt("ui_hide_s", hs[w]).apply(); Ui.dismiss(d[0]); quick(); }));
+        Ui.pickRow(g4, "Controls go while it plays", hn[hk0], v -> Ui.choose(this, "Controls go while it plays", hn, hk0, w -> { app.prefs().edit().putInt("ui_hide_s", hs[w]).apply(); Ui.setValue(v, hn[w]); }));
+        Menu.segRow(g4, "Double tap and the arrows skip", new String[]{"5 s", "10 s", "15 s", "30 s"}, skipIndex(), k -> app.prefs().edit().putInt("skip_s", SKIPS[k]).apply());
+        Ui.pickRow(g4, "The third button (held upright)", THIRD_NAMES[Math.max(0, java.util.Arrays.asList(THIRD_KEYS).indexOf(thirdFn))], v -> { Ui.dismiss(d[0]); thirdPick(); });
         Ui.pickRow(g4, "Layout", LAYOUT_NAMES[java.util.Arrays.asList(LAYOUTS).indexOf(layout())], v -> { Ui.dismiss(d[0]); layoutMenu(); });
         l.addView(g4);
         l.addView(Ui.section(this, "Playback"));
@@ -1372,13 +1520,19 @@ public final class Player extends Activity {
             Ui.switchRow(g3, "Video on top, the lines below", "Off: the picture fills the screen.", app.prefs().getBoolean("player_stack", true), (b, on) -> { app.prefs().edit().putBoolean("player_stack", on).apply(); arrange(); });
             l.addView(g3);
         }
-        d[0] = Ui.sheet(this, "Quick settings", Ui.scroll(this, l), false);
+        d[0] = Ui.sheet(this, "Player settings", Ui.scroll(this, l), false);
     }
 
     private void sizeStep(int dir) {
-        if (stacked) { listSp = Math.max(13, Math.min(28, listSp + dir * 2)); adapter.notifyDataSetChanged(); return; }
+        if (lines()) {
+            listSp = Math.max(13, Math.min(30, listSp + dir * 2));
+            app.prefs().edit().putFloat("list_sp", listSp).apply();
+            adapter.notifyDataSetChanged();
+            return;
+        }
         float s = subText.getTextSize() / getResources().getDisplayMetrics().scaledDensity;
         s = Math.max(14, Math.min(34, s + dir * 3));
+        app.prefs().edit().putFloat("sub_sp", s).apply();
         subText.setTextSize(s);
         trText.setTextSize(Math.max(12, s - 6));
     }
@@ -1500,22 +1654,49 @@ public final class Player extends Activity {
         video.start();
     }
 
+    /** Everything about the subtitles in one place (CC): how they look, what they show, their size, the files, the timing. It applies at once. */
     private void subsDialog() {
         List<File> subs = subsOf(file);
         if (subs.isEmpty()) { Ui.alert(this, "Subtitles", "There is no subtitle file (.srt, .vtt, .ass) with this video. Add the subtitle files with the video (Videos → Add a video, choose both), copy it from the PC with its subtitles, or long-press the video in the Videos tab → “Find subtitles on the internet”."); return; }
+        Menu m = new Menu(this, "Subtitles");
+        boolean port = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+        LinearLayout g = m.group();
+        Menu.segRow(g, "The lines look like", LOOK_NAMES, java.util.Arrays.asList(LOOKS).indexOf(look), k -> { setLook(LOOKS[k]);
+            if (!lines()) Ui.toast(this, port ? "Shown when the lines are under the picture (Layout: Classic)" : "Shown when the lines are beside the picture"); });
+        Menu.segRow(g, "They show", SHOW_NAMES, Math.max(0, java.util.Arrays.asList(SHOW_KEYS).indexOf(subView)), k -> setSubView(SHOW_KEYS[k]));
+        LinearLayout sz = Ui.row(this);
+        android.widget.Button less = Ui.small(this, "A−", v -> sizeStep(-1)), more = Ui.small(this, "A+", v -> sizeStep(1));
+        less.setContentDescription("Smaller text"); more.setContentDescription("Bigger text");
+        sz.addView(less);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mp.leftMargin = Ui.dp(this, 8);
+        sz.addView(more, mp);
+        Ui.srow(g, "Text size", null, sz, null);
+        Ui.switchRow(g, "Follow the line being said", "Off: the list stays where you scroll it.", follow, (b, on) -> { follow = on; app.prefs().edit().putBoolean("sub_follow", on).apply(); if (on) { userScrolled = 0; toLine(true); } });
+        Ui.switchRow(g, "Held sideways: the lines beside the picture", null, app.prefs().getBoolean("sub_side", false), (b, on) -> { app.prefs().edit().putBoolean("sub_side", on).apply(); arrange(); });
         String[] names = new String[subs.size()];
         for (int i = 0; i < names.length; i++) names[i] = subs.get(i).getName();
-        Ui.choose(this, "Subtitles to learn from", names, -1, i -> {
-            app.prefs().edit().putString("sub_" + file.getName(), names[i]).apply();
-            String[] two = new String[names.length + 1];
-            two[0] = "(no translation)";
-            System.arraycopy(names, 0, two, 1, names.length);
-            Ui.dialog(this).setTitle("Translation line (under it)").setItems(two, (d2, j) -> {
-                app.prefs().edit().putString("sub2_" + file.getName(), j == 0 ? "-" : two[j]).apply();
-                loadSubs();
-                shown = -2;
-            }).show();
+        m.head("The language you learn");
+        int cur = mainFile == null ? -1 : java.util.Arrays.asList(names).indexOf(mainFile.getName());
+        Menu.radios(m.group(), names, null, cur, i -> {
+            String t = secondFile == null ? "-" : secondFile.getName();          // the translation stays the one it was
+            app.prefs().edit().putString("sub_" + file.getName(), names[i]).putString("sub2_" + file.getName(), t).apply();
+            loadSubs();
+            shown = -2;
         });
+        String[] two = new String[names.length + 1];
+        two[0] = "None";
+        System.arraycopy(names, 0, two, 1, names.length);
+        m.head("Translation");
+        Menu.radios(m.group(), two, null, secondFile == null ? 0 : java.util.Arrays.asList(two).indexOf(secondFile.getName()), j -> {
+            app.prefs().edit().putString("sub2_" + file.getName(), j == 0 ? "-" : two[j]).apply();
+            loadSubs();
+            shown = -2;
+        });
+        m.head("");
+        m.item(R.drawable.ic_mn_clock, "Timing…", "When the words come before or after the sound", delay == 0 ? "on time" : String.format(Locale.ROOT, "%+.1f s", delay), this::delayDialog);
+        m.item(R.drawable.ic_pl_tune, "More: glosses, karaoke, blur, when they show…", null, null, this::quick);
+        m.show();
     }
 
     private String[] queue;                                  // the videos to play after this one (a series, a playlist)
@@ -1523,6 +1704,7 @@ public final class Player extends Activity {
 
     /** At the end of a video: the next of its series or playlist starts. */
     private void playNextInQueue() {
+        if (Listen.sleepEnd) { Listen.sleepEnd = false; asleep(); return; }              // the sleep timer: it stops here
         if (queue == null || queue.length == 0 || isFinishing()) return;
         Intent i = new Intent(this, Player.class);
         i.putExtra("path", queue[0]);
@@ -1611,8 +1793,10 @@ public final class Player extends Activity {
         if (ms < 0) { prev.setVisibility(View.GONE); return; }
         Timeline vis = stacked ? tl2 : tl;
         int w = Math.max(1, vis.getWidth()), dur = Math.max(1, video.getDuration());
-        float x = (float) ms / dur * w - prev.getLayoutParams().width / 2f;
-        prev.setTranslationX(Math.max(0, Math.min(w - prev.getLayoutParams().width, x)));
+        int[] at0 = new int[2], at1 = new int[2];
+        vis.getLocationInWindow(at0); root.getLocationInWindow(at1);
+        float x = at0[0] - at1[0] + (float) ms / dur * w - prev.getLayoutParams().width / 2f;
+        prev.setTranslationX(Math.max(0, Math.min(root.getWidth() - prev.getLayoutParams().width, x)));
         FrameLayout.LayoutParams pvl = (FrameLayout.LayoutParams) prev.getLayoutParams();
         if (stacked) { pvl.gravity = Gravity.TOP | Gravity.START; pvl.topMargin = Math.max(Ui.dp(this, 8), videoBox.getLayoutParams().height - prev.getLayoutParams().height - Ui.dp(this, 8)); pvl.bottomMargin = 0; }
         else { pvl.gravity = Gravity.BOTTOM | Gravity.START; pvl.topMargin = 0; pvl.bottomMargin = ctl.getHeight() + Ui.dp(this, 8); }
@@ -1766,7 +1950,8 @@ public final class Player extends Activity {
             playState(video.isPlaying(), pos);
             tl.set(pos, video.getDuration());
             tl2.set(pos, video.getDuration());
-            if (!tl2.dragging()) timesText(pos);
+            if (!tl2.dragging() && !tl.dragging()) timesText(pos);
+            sleepCheck();
             statusUpdate();
             {                                                        // the controls go when the video plays and nobody touches the screen (the PC hides them too), in every layout
                 int hideMs = hideAfterMs();
@@ -1799,7 +1984,7 @@ public final class Player extends Activity {
             boolean pl = video.isPlaying();
             if (pl != wasPlaying) {
                 wasPlaying = pl;
-                if ("paused".equals(pmode) || subVis().startsWith("paused") || "paused".equals(trVis())) { shown = -2; if (stacked) adapter.notifyDataSetChanged(); }
+                if ("paused".equals(pmode) || subVis().startsWith("paused") || "paused".equals(trVis())) { shown = -2; if (lines()) adapter.notifyDataSetChanged(); }
             }
             gapSkip(i, t - delay);
             if (i >= 0 && i != pausedAt && t - delay < main.get(i).end - 0.3) pausedAt = -2;
@@ -1811,7 +1996,7 @@ public final class Player extends Activity {
 
     private void showLine(int i) {
         if (i >= 0) lastLine = i;
-        if (stacked) {
+        if (lines()) {
             if (i >= 0) markIcon(Marks.isMarked(file.getName(), main.get(i).start));
             followLine(i);
             return;
@@ -1844,6 +2029,7 @@ public final class Player extends Activity {
     static String lk(String key) { return key + "_" + App.get().lang(); }
 
     private File mainFile;                                   // the subtitle file the lines came from (edits are written back to it)
+    private File secondFile;                                 // the file of the translation (null: none)
     private boolean sheetUp;                                 // the word sheet is open: the video stays paused (nothing restarts it)
 
     // ---------------------------------------------------------------- gestures (13 Dec 2026): swipe sideways = previous / next line,
@@ -1857,10 +2043,38 @@ public final class Player extends Activity {
             @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) { video.performClick(); return true; }
             @Override public boolean onDoubleTap(android.view.MotionEvent e) {
                 if (!gesturesOn()) { video.performClick(); return true; }
-                buzz(); action("repeat"); hint("↺ again"); return true;
+                float at = e.getX() / Math.max(1, video.getWidth());
+                buzz();
+                if (at < 0.35f) skip(-1);
+                else if (at > 0.65f) skip(1);
+                else { action("repeat"); hint("↺ again"); }
+                return true;
+            }
+            @Override public void onLongPress(android.view.MotionEvent e) {          // as long as the finger is down: twice as fast
+                if (!gesturesOn() || !video.isPlaying()) return;
+                buzz();
+                fastFrom = speed;
+                setSpeedNow(2f);
+                hold2 = hintStay("2× while you hold");
+            }
+            @Override public boolean onScroll(android.view.MotionEvent a, android.view.MotionEvent b, float dx, float dy) {
+                if (!gesturesOn() || a == null || fastFrom > 0) return false;
+                float mx = Math.abs(b.getX() - a.getX()), my = Math.abs(b.getY() - a.getY());
+                if (drag == 0) {
+                    if (a.getY() < edge || Math.max(mx, my) < Ui.dp(App.get(), 14)) return false;
+                    drag = my > mx * 1.6f ? (a.getX() < video.getWidth() / 2f ? 1 : 2) : 3;
+                    dragFrom = drag == 1 ? brightness() : drag == 2 ? volume() : 0;
+                    dragY = b.getY();
+                }
+                if (drag == 3) return false;
+                float to = Math.max(0f, Math.min(1f, dragFrom + (dragY - b.getY()) / (video.getHeight() * 0.8f)));
+                if (drag == 1) setBrightness(to); else setVolume(to);
+                if (hold2 == null) hold2 = hintStay("");
+                hold2.setText((drag == 1 ? "Brightness " : "Sound ") + Math.round(to * 100) + "%");
+                return true;
             }
             @Override public boolean onFling(android.view.MotionEvent a, android.view.MotionEvent b, float vx, float vy) {
-                if (!gesturesOn() || a == null) return false;
+                if (!gesturesOn() || a == null || drag == 1 || drag == 2) return false;
                 float dx = b.getX() - a.getX(), dy = b.getY() - a.getY();
                 int w = video.getWidth();
                 if (a.getX() < edge || a.getX() > w - edge) return false;
@@ -1871,7 +2085,15 @@ public final class Player extends Activity {
                 return true;
             }
         });
-        video.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
+        video.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) drag = 0;
+            boolean did = gd.onTouchEvent(e);
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP || e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                if (fastFrom > 0) { setSpeedNow(fastFrom); fastFrom = 0; }
+                if (hold2 != null) { root.removeView(hold2); hold2 = null; }
+            }
+            return did;
+        });
         // hold a word of the subtitle: a card for it waits in the Card tray (the tap still opens the word card)
         android.view.GestureDetector hold = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
             @Override public void onLongPress(android.view.MotionEvent e) { if (gesturesOn()) { held = true; holdWord(e.getX(), e.getY()); } }
@@ -1908,10 +2130,98 @@ public final class Player extends Activity {
         try { root.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); } catch (RuntimeException ignored) { }
     }
 
+    private float fastFrom;                                  // the speed from before "hold for 2×" (0: not held)
+    private int drag;                                        // the finger's way: 0 not known yet, 1 brightness, 2 sound, 3 sideways
+    private float dragFrom, dragY;
+    private TextView hold2;                                  // the sign that stays while the finger is down
+    private static final int[] SKIPS = {5, 10, 15, 30};
+
+    private int skipIndex() { return Math.max(0, indexIn(SKIPS, app.prefs().getInt("skip_s", 10))); }
+
+    /** Some seconds back (-1) or on (1). */
+    private void skip(int dir) {
+        int by = SKIPS[skipIndex()], dur = video.getDuration(), to = Math.max(0, video.getCurrentPosition() + dir * by * 1000);
+        if (dur > 0) to = Math.min(to, Math.max(0, dur - 1000));
+        loopUntil = -1; primeLine = -1; primePhase = ""; shown = -2; pausedAt = -2;
+        video.seekTo(to);
+        hint(dir < 0 ? "‹‹ " + by + " s" : by + " s ››");
+    }
+
+    private float brightness() {
+        float b = getWindow().getAttributes().screenBrightness;
+        if (b >= 0) return b;
+        try { return android.provider.Settings.System.getInt(getContentResolver(), android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f; }
+        catch (android.provider.Settings.SettingNotFoundException | RuntimeException e) { return 0.5f; }
+    }
+
+    /** The brightness of this screen only (the phone's own setting stays). */
+    private void setBrightness(float b) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = Math.max(0.01f, b);
+        getWindow().setAttributes(lp);
+    }
+
+    private android.media.AudioManager audio() { return (android.media.AudioManager) getSystemService(AUDIO_SERVICE); }
+
+    private float volume() { return audio().getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) Math.max(1, audio().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)); }
+
+    private void setVolume(float v) {
+        int to = Math.round(v * audio().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
+        try { if (to != audio().getStreamVolume(android.media.AudioManager.STREAM_MUSIC)) audio().setStreamVolume(android.media.AudioManager.STREAM_MUSIC, to, 0); }
+        catch (SecurityException ignored) { /* "do not disturb" keeps it */ }
+    }
+
+    // ---------------------------------------------------------------- the lock: no touch does anything until it is opened again
+    private FrameLayout lockBox;
+
+    private void lock() {
+        if (lockBox != null) return;
+        lockBox = new FrameLayout(this);
+        TextView open = Ui.pill(this, "Locked. Tap here to unlock", 0xFFFFFFFF, 0xCC000000);
+        open.setTextSize(15);
+        open.setPadding(Ui.dp(this, 22), Ui.dp(this, 14), Ui.dp(this, 22), Ui.dp(this, 14));
+        open.setOnClickListener(v -> unlock());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = Ui.dp(this, 72);
+        lockBox.addView(open, lp);
+        Runnable hide = () -> open.setVisibility(View.GONE);
+        lockBox.setOnClickListener(v -> { open.setVisibility(View.VISIBLE); open.removeCallbacks(hide); open.postDelayed(hide, 2500); });
+        open.postDelayed(hide, 2500);
+        root.addView(lockBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (!stacked) setUi(false);
+        lastTouch = 0;
+    }
+
+    private void unlock() { if (lockBox != null) root.removeView(lockBox); lockBox = null; lastTouch = System.currentTimeMillis(); setUi(true); }
+
+    @Override public void onBackPressed() {
+        if (lockBox != null) { lockBox.performClick(); return; }                    // locked: the sign to unlock, not out of the video
+        super.onBackPressed();
+    }
+
+    /** Over the picture, not over the lines under or beside it. */
+    private void overPicture(FrameLayout.LayoutParams lp) {
+        if (stacked) { lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.topMargin = videoBox.getLayoutParams().height / 2 - Ui.dp(this, 18); }
+        else if (side) lp.rightMargin = ((FrameLayout.LayoutParams) videoBox.getLayoutParams()).rightMargin;
+    }
+
+    private TextView hintStay(String s) {
+        TextView t = Ui.pill(this, s, 0xFFFFFFFF, 0x99000000);
+        t.setTextSize(15);
+        t.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        overPicture(lp);
+        root.addView(t, lp);
+        return t;
+    }
+
     /** A short sign in the middle of the picture for a gesture (fades by itself). */
     private void hint(String s) {
         TextView t = Ui.pill(this, s, 0xFFFFFFFF, 0x99000000);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        overPicture(lp);
+        t.setTextSize(15);
+        t.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
         root.addView(t, lp);
         t.animate().alpha(0f).setStartDelay(500).setDuration(400).withEndAction(() -> root.removeView(t)).start();
     }
@@ -2270,7 +2580,7 @@ public final class Player extends Activity {
                         b.append(r.lemma()).append(": ").append(gl);
                     }
                     glossCache.put(i, b.toString());
-                    app.post(() -> { if (isFinishing()) return; shown = -2; if (stacked) adapter.notifyDataSetChanged(); });
+                    app.post(() -> { if (isFinishing()) return; shown = -2; if (lines()) adapter.notifyDataSetChanged(); });
                 });
             }
             return tr;
@@ -2290,7 +2600,7 @@ public final class Player extends Activity {
         for (int[] w : Subs.words(c.text)) if (w[0] < upto && w[1] > upto) { upto = w[1]; break; }    // whole words
         if (upto == kLast && i == kLine) return;
         kLast = upto; kLine = i;
-        TextView tv = stacked ? lineView(i, c.text) : subText;
+        TextView tv = lines() ? lineView(i, c.text) : subText;
         if (tv == null || !tv.getText().toString().equals(c.text)) return;
         android.text.SpannableString sp = new android.text.SpannableString(tv.getText());
         for (KSpan k : sp.getSpans(0, sp.length(), KSpan.class)) sp.removeSpan(k);
@@ -2359,28 +2669,21 @@ public final class Player extends Activity {
         TextView[] row = new TextView[1];
         Ui.pickRow(g, name, names[k], v -> Ui.choose(this, name, names, Math.max(0, java.util.Arrays.asList(vals).indexOf(app.prefs().getString(lk(key), vals[0]))), w -> {
             app.prefs().edit().putString(lk(key), vals[w]).apply();
-            if (v instanceof android.view.ViewGroup) { TextView t = lastText((android.view.ViewGroup) v); if (t != null) t.setText(names[w] + "  ›"); }
+            Ui.setValue(v, names[w]);
             if (then != null) then.run();
         }));
     }
+
+    private static int indexIn(int[] a, int v) { for (int i = 0; i < a.length; i++) if (a[i] == v) return i; return 0; }
 
     private void pickIntPref(LinearLayout g, String name, String key, int[] vals, String[] names, int def) {
         int cur = app.prefs().getInt(lk(key), def), k = 0;
         for (int i = 0; i < vals.length; i++) if (vals[i] == cur) k = i;
         int k0 = k;
-        Ui.pickRow(g, name, names[k0], v -> Ui.choose(this, name, names, k0, w -> {
+        Ui.pickRow(g, name, names[k0], v -> Ui.choose(this, name, names, indexIn(vals, app.prefs().getInt(lk(key), def)), w -> {
             app.prefs().edit().putInt(lk(key), vals[w]).apply();
-            if (v instanceof android.view.ViewGroup) { TextView t = lastText((android.view.ViewGroup) v); if (t != null) t.setText(names[w] + "  ›"); }
+            Ui.setValue(v, names[w]);
         }));
-    }
-
-    private static TextView lastText(android.view.ViewGroup g) {
-        for (int i = g.getChildCount() - 1; i >= 0; i--) {
-            View c = g.getChildAt(i);
-            if (c instanceof TextView) return (TextView) c;
-            if (c instanceof android.view.ViewGroup) { TextView t = lastText((android.view.ViewGroup) c); if (t != null) return t; }
-        }
-        return null;
     }
 
     /** Skip the gaps between lines (the PC's "2× speed in the gaps"): faster while no line is said and the next is more than a second away. */

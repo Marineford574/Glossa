@@ -676,7 +676,7 @@ public final class MainActivity extends Activity {
 
     private void pickLang() {
         String[] items = langList();
-        Ui.choose(this, "Language", items, -1, i -> { app.setLang(items[i]); langLook(); });
+        Ui.choose(this, "Language", items, Math.max(0, Arrays.asList(items).indexOf(app.lang())), i -> { app.setLang(items[i]); langLook(); });
     }
 
     /** The ‹ › beside the language name: the next / previous language of the list, on any page. */
@@ -3145,7 +3145,7 @@ public final class MainActivity extends Activity {
         Ui.pickRow(g, "Repeat a line", app.prefs().getInt(Player.lk("loop_times"), app.prefs().getInt("loop_times", 1)) == 0 ? "until you go on" : app.prefs().getInt(Player.lk("loop_times"), app.prefs().getInt("loop_times", 1)) + "×", v -> {
             int[] n = {1, 2, 3, 5, 0};
             String[] names = {"once", "2 times", "3 times", "5 times", "until you go on"};
-            Ui.choose(this, "↺ plays the line", names, -1, i -> { app.prefs().edit().putInt(Player.lk("loop_times"), n[i]).apply(); show(); });
+            Ui.choose(this, "↺ plays the line", names, at(n, app.prefs().getInt(Player.lk("loop_times"), app.prefs().getInt("loop_times", 1))), i -> { app.prefs().edit().putInt(Player.lk("loop_times"), n[i]).apply(); show(); });
         });
         Ui.add(l, g, 0);
         l.addView(Ui.hint(this, "The clock in the player and the reader shows the time on that video or book; hold it for today's total, to set it or to reset it. Today's total goes to the PC at each sync and shows in Home → This week there."));
@@ -3200,7 +3200,7 @@ public final class MainActivity extends Activity {
         final String[] rubyKeys = {"unknown", "all", "off"}, rubyNames = {"Over words I don't know yet", "Over every word", "Off"};
         String rubyNow = app.prefs().getString("ja_ruby", "unknown");
         Ui.pickRow(g, "Japanese: furigana", rubyNames[Math.max(0, java.util.Arrays.asList(rubyKeys).indexOf(rubyNow))], v ->
-            Ui.dialog(this).setTitle("Furigana over kanji (needs a Japanese dictionary)").setItems(rubyNames, (d, i) -> { app.prefs().edit().putString("ja_ruby", rubyKeys[i]).apply(); show(); }).show());
+            Ui.choose(this, "Furigana over kanji (needs a Japanese dictionary)", rubyNames, Math.max(0, java.util.Arrays.asList(rubyKeys).indexOf(rubyNow)), i -> { app.prefs().edit().putString("ja_ruby", rubyKeys[i]).apply(); show(); }));
         Ui.pickRow(g, "Japanese: cards for weak kanji", "the commonest kanji your known words hardly use", v -> weakKanjiDialog());
         Ui.pickRow(g, "Jimaku key (Japanese subtitles)", app.prefs().getString("jimaku_key", "").isEmpty() ? "not set" : "set", v -> {
             android.widget.EditText kx = Ui.input(this, app.prefs().getString("jimaku_key", ""), "API key: jimaku.cc → your account");
@@ -3212,7 +3212,7 @@ public final class MainActivity extends Activity {
         Ui.pickRow(g, "Sound: fade at both ends", app.prefs().getInt("snd_fade", 0) == 0 ? "none" : app.prefs().getInt("snd_fade", 0) + " ms", v -> {
             int[] n = {0, 30, 60, 120};
             String[] names = {"no fade", "30 ms (just takes off clicks)", "60 ms", "120 ms (soft)"};
-            Ui.choose(this, "Fade", names, -1, i -> { app.prefs().edit().putInt("snd_fade", n[i]).apply(); show(); });
+            Ui.choose(this, "Fade", names, at(n, app.prefs().getInt("snd_fade", 0)), i -> { app.prefs().edit().putInt("snd_fade", n[i]).apply(); show(); });
         });
         Ui.pickRow(g, "Sound: extra before / after the line", app.prefs().getInt("padb_ms", app.prefs().getInt("pad_ms", 250)) + " / " + app.prefs().getInt("pada_ms", app.prefs().getInt("pad_ms", 250)) + " ms", v -> padDialog());
         Ui.add(l, g, 0);
@@ -3349,13 +3349,16 @@ public final class MainActivity extends Activity {
         return Ui.scroll(this, l);
     }
 
+    /** Where V is in N (0 when it is not there): the choice to mark in a list. */
+    private static int at(int[] n, int v) { for (int i = 0; i < n.length; i++) if (n[i] == v) return i; return 0; }
+
     private void padDialog() {
         int[] n = {0, 100, 200, 250, 400, 600, 900};
         String[] names = new String[n.length];
         for (int i = 0; i < n.length; i++) names[i] = n[i] + " ms";
-        Ui.choose(this, "Extra sound BEFORE the line", names, -1, i -> {
+        Ui.choose(this, "Extra sound BEFORE the line", names, at(n, app.prefs().getInt("padb_ms", app.prefs().getInt("pad_ms", 250))), i -> {
             app.prefs().edit().putInt("padb_ms", n[i]).apply();
-            Ui.choose(this, "Extra sound AFTER the line", names, -1, j -> { app.prefs().edit().putInt("pada_ms", n[j]).apply(); show(); });
+            Ui.choose(this, "Extra sound AFTER the line", names, at(n, app.prefs().getInt("pada_ms", app.prefs().getInt("pad_ms", 250))), j -> { app.prefs().edit().putInt("pada_ms", n[j]).apply(); show(); });
         });
     }
 
@@ -3365,7 +3368,7 @@ public final class MainActivity extends Activity {
         int[] n = {10, 20, 30, 60, 90, 180, 300, 0};
         String[] names = new String[n.length];
         for (int i = 0; i < n.length; i++) names[i] = n[i] == 0 ? "never (counts while open)" : "after " + idleName(n[i]) + " with nothing happening";
-        Ui.choose(this, "The stopwatch stops", names, -1, i -> { app.prefs().edit().putInt(key, n[i]).apply(); show(); });
+        Ui.choose(this, "The stopwatch stops", names, at(n, app.prefs().getInt(key, key.endsWith("read") ? 90 : 20)), i -> { app.prefs().edit().putInt(key, n[i]).apply(); show(); });
     }
 
     // ================================================================ updates

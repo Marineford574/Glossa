@@ -286,7 +286,7 @@ final class Details {
         int cur = 0;
         for (int i = 0; i < sts.length; i++) if (sts[i].equals(status[0])) cur = i;
         final android.widget.TextView[] stv = new android.widget.TextView[1];
-        Ui.pickRow(g, "Status", stn[cur], v -> Ui.choose(c, "Status", stn, -1, i -> { status[0] = sts[i]; ((TextView) ((ViewGroup) v).getChildAt(((ViewGroup) v).getChildCount() - 1)).setText(stn[i]); }));
+        Ui.pickRow(g, "Status", stn[cur], v -> Ui.choose(c, "Status", stn, Math.max(0, java.util.Arrays.asList(sts).indexOf(status[0])), i -> { status[0] = sts[i]; Ui.setValue(v, stn[i]); }));
         Ui.add(l, g, 12);
         android.app.Dialog[] dlg = new android.app.Dialog[1];
         Ui.add(l, Ui.buttons(c, Ui.flat(c, "Cancel", v -> Ui.dismiss(dlg[0])), Ui.primary(c, "Save", v -> {
