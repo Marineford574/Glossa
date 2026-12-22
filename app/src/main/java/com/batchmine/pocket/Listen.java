@@ -77,6 +77,7 @@ public final class Listen extends Service {
         String n = new java.io.File(path).getName();
         App.get().prefs().edit().putBoolean("vdone_" + n, true).putFloat("vpos_" + n, 0).putLong("vpost_" + n, System.currentTimeMillis()).apply();
         passed.add(path);
+        if (sleepEnd) { sleepEnd = false; prepared = false; stopSelf(); return; }              // the sleep timer: "at the end of this one"
         prepared = false;                                                 // (its place is saved already: not the end of it again)
         java.io.File next = null;
         while (queue.length > 0 && next == null) {
@@ -115,6 +116,7 @@ public final class Listen extends Service {
         if (s != null && e != null && s.length == e.length) { starts = s; ends = e; }
         foreground(true);
         play(str(i.getStringExtra("uri")), i.getIntExtra("pos", 0));
+        sleepCheck();
         return START_NOT_STICKY;
     }
 
@@ -169,6 +171,18 @@ public final class Listen extends Service {
     private final android.content.BroadcastReceiver noisy = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { pause(); }                 // headphones out: it stops
     };
+
+    // ---------------------------------------------------------------- the sleep timer (the player's menu sets it; it counts with the screen off too)
+    static long sleepAt;                                     // when to stop (0: no timer)
+    static boolean sleepEnd;                                 // stop at the end of this one
+    private final android.os.Handler sleeper = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void sleepCheck() {
+        sleeper.removeCallbacksAndMessages(null);
+        if (sleepAt <= 0) return;
+        long left = sleepAt - System.currentTimeMillis();
+        if (left <= 0) { sleepAt = 0; pause(); } else sleeper.postDelayed(this::sleepCheck, Math.min(left + 50, 60000));
+    }
 
     private void toggle() { if (mp != null && prepared && mp.isPlaying()) pause(); else resume(); }
 
@@ -261,6 +275,7 @@ public final class Listen extends Service {
     }
 
     @Override public void onDestroy() {
+        sleeper.removeCallbacksAndMessages(null);
         savePos();
         release();
         if (now == this) now = null;

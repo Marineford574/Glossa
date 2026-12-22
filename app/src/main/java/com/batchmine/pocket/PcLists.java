@@ -84,7 +84,7 @@ final class PcLists {
                 java.util.List<String> acts = new java.util.ArrayList<>();
                 if (!link.isEmpty()) acts.add("Download on the PC");
                 acts.add("Done (take it off)");
-                Ui.dialog(a).setTitle(title).setItems(acts.toArray(new String[0]), (d, w) -> {
+                Ui.choose(a, title, acts.toArray(new String[0]), -1, w -> {
                     String what = acts.get(w);
                     if (what.startsWith("Download")) a.downloadLink(link);
                     else {
@@ -92,7 +92,7 @@ final class PcLists {
                         b.put("lang", lang); b.put("op", "done"); b.put("id", Json.str(x.get("id"), ""));
                         edit(a, b, reload);
                     }
-                }).show();
+                });
             });
             Ui.add(res, it, 6);
         }

@@ -12,6 +12,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -376,7 +378,7 @@ public final class Ui {
     public static Button small(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
         b.setTextSize(13);
-        b.setMinHeight(dp(c, 32)); b.setMinimumHeight(dp(c, 32));
+        b.setMinHeight(dp(c, 36)); b.setMinimumHeight(dp(c, 36));
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
         return b;
@@ -463,10 +465,23 @@ public final class Ui {
 
     /** A settings row whose control is a value and a chevron (opens a choice). */
     public static LinearLayout pickRow(LinearLayout group, CharSequence name, CharSequence value, View.OnClickListener tap) {
-        TextView v = text(group.getContext(), value + "  ›", 14, DIM);
-        v.setMaxWidth(dp(group.getContext(), 170));
+        Context c = group.getContext();
+        boolean under = value.length() > 22;                      // a long value gets the line under the name, not three narrow ones at the side
+        TextView v = text(c, under ? "›" : value + "  ›", 14, DIM);
+        v.setMaxWidth(dp(c, 170));
         v.setGravity(Gravity.END);
-        return srow(group, name, null, v, tap);
+        LinearLayout r = srow(group, name, under ? value : null, v, tap);
+        if (under) ((TextView) ((ViewGroup) r.getChildAt(0)).getChildAt(1)).setTextColor(mix(DIM, ACCENT, 0.6f));
+        r.setTag(v);
+        return r;
+    }
+
+    /** Writes the value chosen into a row made by pickRow. */
+    public static void setValue(View row, CharSequence value) {
+        if (!(row instanceof LinearLayout) || !(row.getTag() instanceof TextView)) return;
+        ViewGroup tx = (ViewGroup) ((LinearLayout) row).getChildAt(0);
+        if (tx.getChildCount() > 1) { ((TextView) tx.getChildAt(1)).setText(value); return; }
+        ((TextView) row.getTag()).setText(value + "  ›");
     }
 
     /** A switch like the PC's .switch (accent track when on); the row toggles it too. */
@@ -598,8 +613,10 @@ public final class Ui {
             Button b = d.getButton(ids[k]);
             if (b == null) continue;
             b.setAllCaps(false);
-            b.setTextColor(k == 0 ? ACCENT : TEXT);
-            b.setBackground(press(0x00000000, 0, dp(c, 99)));
+            b.setTypeface(Ui.medium());
+            b.setTextColor(k == 0 ? onTonal() : mix(TEXT, BG, 0.15f));                       // the main one stands out, the others are plain
+            b.setBackground(press(k == 0 ? tonal() : 0x00000000, 0, dp(c, 99)));
+            if (k == 0) b.setPadding(dp(c, 18), 0, dp(c, 18), 0);
         }
         android.widget.ListView lv = d.getListView();
         if (lv != null) lv.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
@@ -610,29 +627,66 @@ public final class Ui {
     /** A panel that slides up from the bottom in the app's colours, with a title row (and ✕); FULL = the whole height. */
     public static android.app.Dialog sheet(Context c, CharSequence title, View content, boolean full) {
         android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_NoActionBar);
-        LinearLayout box = col(c);
+        int screen = c.getResources().getDisplayMetrics().heightPixels, most = (int) (screen * 0.9f);
+        LinearLayout box = new LinearLayout(c) {                  // as tall as what is in it, up to most of the screen; the head can be pulled down to close it
+            private float from = -1;
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, full ? h : MeasureSpec.makeMeasureSpec(Math.min(most, MeasureSpec.getSize(h) > 0 ? MeasureSpec.getSize(h) : most), MeasureSpec.AT_MOST)); }
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) from = e.getY() < dp(c, 60) ? e.getRawY() : -1;
+                return from >= 0 && e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && e.getRawY() - from > dp(c, 10);
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+                if (from < 0) return true;
+                float dy = Math.max(0, e.getRawY() - from);
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) setTranslationY(dy);
+                else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP || e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    from = -1;
+                    if (dy > dp(c, 110) && e.getActionMasked() == android.view.MotionEvent.ACTION_UP) Ui.dismiss(d);
+                    else this.animate().translationY(0).setDuration(150).start();
+                }
+                return true;
+            }
+        };
+        box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(BG);
         float r = dp(c, 28);                                      // Material 3 bottom sheet corners
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         box.setBackground(bg);
+        View handle = new View(c);
+        handle.setBackground(round(mix(BG, TEXT, 0.28f), dp(c, 99)));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(c, 34), dp(c, 4));
+        hp.gravity = Gravity.CENTER_HORIZONTAL;
+        hp.topMargin = dp(c, 10);
+        box.addView(handle, hp);
         LinearLayout head = row(c);
-        head.setPadding(dp(c, 18), dp(c, 14), dp(c, 6), dp(c, 6));
-        TextView t = text(c, title, 18, TEXT);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(c, 20), dp(c, 6), dp(c, 10), dp(c, 8));
+        TextView t = text(c, title, 19, TEXT);
         t.setTypeface(Ui.bold());
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView x = text(c, "✕", 18, DIM);
-        x.setPadding(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 6));
+        ImageView x = icon(c, com.batchmine.pocket.R.drawable.ic_pl_close, 20, DIM);
+        x.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+        x.setBackground(press(mix(BG, TEXT, 0.08f), 0, dp(c, 99)));
+        x.setContentDescription("Close");
         x.setOnClickListener(v -> dismiss(d));
-        head.addView(x);
+        FrameLayout xf = new FrameLayout(c);                      // the finger's place is bigger than the button drawn
+        xf.setPadding(dp(c, 5), dp(c, 5), dp(c, 5), dp(c, 5));
+        xf.addView(x, new FrameLayout.LayoutParams(dp(c, 38), dp(c, 38)));
+        xf.setOnClickListener(v -> dismiss(d));
+        head.addView(xf);
         box.addView(head);
-        box.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, full ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, full ? 1f : 0f));
+        box.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, full ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         d.setContentView(box);
         android.view.Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, full ? (int) (c.getResources().getDisplayMetrics().heightPixels * 0.92f) : ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.BOTTOM);
+            int wide = c.getResources().getDisplayMetrics().widthPixels, cap = dp(c, 600);      // a phone held sideways: not the whole width
+            w.setLayout(wide > cap ? cap : ViewGroup.LayoutParams.MATCH_PARENT, full ? (int) (screen * 0.92f) : ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);                       // it slides up and down
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.5f);
         }
@@ -643,26 +697,70 @@ public final class Ui {
 
     public interface Chosen { void pick(int i); }
 
-    /** A list to choose one from, in the app's colours: the current one ticked. */
+    /** A list to choose one from, in the app's colours. CURRENT 0 or more: the choices with round marks, that one marked; -1: a list of actions,
+     *  with icons, the ones that take something away in red. "Name\nwhat it does" gives a row a second line. A long list can be searched. */
     public static void choose(Context c, CharSequence title, String[] items, int current, Chosen then) {
         LinearLayout l = col(c);
-        l.setPadding(dp(c, 10), 0, dp(c, 10), dp(c, 14));
+        l.setPadding(dp(c, 14), dp(c, 2), dp(c, 14), dp(c, 20));
         android.app.Dialog[] d = new android.app.Dialog[1];
+        LinearLayout g = group(c);
+        View[] rows = new View[items.length];
+        boolean icons = false;
+        if (current < 0) for (String s : items) icons |= Menu.iconFor(s) != 0 && items.length <= 14;
         for (int i = 0; i < items.length; i++) {
             final int k = i;
-            LinearLayout r = row(c);
-            r.setPadding(dp(c, 12), dp(c, 13), dp(c, 12), dp(c, 13));
-            TextView t = text(c, items[i], 16, i == current ? ACCENT : TEXT);
-            if (i == current) t.setTypeface(Ui.bold());
-            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (i == current) r.addView(text(c, "✓", 16, ACCENT));
-            r.setBackground(press(0x00000000, 0, dp(c, RS)));
-            r.setOnClickListener(v -> { dismiss(d[0]); then.pick(k); });
-            l.addView(r);
+            int nl = items[i].indexOf('\n');
+            String name = nl < 0 ? items[i] : items[i].substring(0, nl), hint = nl < 0 ? null : items[i].substring(nl + 1);
+            String plain = name.replaceFirst("^[^\\p{L}\\p{N}(“]+", "");
+            if (current < 0 && Menu.iconFor(plain) != 0 && !plain.isEmpty()) name = plain;            // the icon stands for the sign in front of the name
+            boolean bad = current < 0 && Menu.danger(name);
+            LinearLayout r = srow(g, name, hint, null, v -> { dismiss(d[0]); then.pick(k); });
+            r.setMinimumHeight(dp(c, 52));
+            TextView nm = (TextView) ((ViewGroup) r.getChildAt(0)).getChildAt(0);
+            if (bad) nm.setTextColor(mix(0xFFE5484D, TEXT, 0.15f));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20));
+            p.rightMargin = dp(c, 14);
+            if (current >= 0) {
+                r.addView(Menu.radio(c, i == current), 0, p);
+                if (i == current) nm.setTextColor(ACCENT);
+            } else if (icons) {
+                int ic = Menu.iconFor(name);
+                r.addView(ic == 0 ? new View(c) : icon(c, ic, 20, bad ? mix(0xFFE5484D, TEXT, 0.15f) : DIM), 0, p);
+            }
+            rows[i] = r;
         }
+        if (items.length > 12) {
+            android.widget.EditText q = new android.widget.EditText(c);
+            q.setHint("Search");
+            q.setSingleLine(true);
+            q.setTextSize(15);
+            q.setTextColor(TEXT);
+            q.setHintTextColor(DIM);
+            q.setBackground(round(CARD, dp(c, 99)));
+            q.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+            q.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
+                @Override public void afterTextChanged(android.text.Editable e) {
+                    String f = e.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                    for (int i = 0; i < rows.length; i++) {
+                        int v = items[i].toLowerCase(java.util.Locale.ROOT).contains(f) ? View.VISIBLE : View.GONE;
+                        rows[i].setVisibility(v);
+                        int at = g.indexOfChild(rows[i]);
+                        if (at > 0) g.getChildAt(at - 1).setVisibility(v);          // the line above it
+                    }
+                }
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 44));
+            p.bottomMargin = dp(c, 12);
+            l.addView(q, p);
+        }
+        l.addView(g);
         android.widget.ScrollView sv = new android.widget.ScrollView(c);
         sv.addView(l);
-        d[0] = sheet(c, title, sv, items.length > 9);
+        d[0] = sheet(c, title, sv, items.length > 12);
+        if (d[0].getWindow() != null) d[0].getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (current > 6 && current < rows.length) sv.post(() -> sv.scrollTo(0, Math.max(0, rows[current].getTop() - dp(c, 160))));        // the present one in view
     }
 
     /** Is this screen closed (or closing)? */

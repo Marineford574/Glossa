@@ -27,6 +27,10 @@ final class Timeline extends View {
     /** The thin bar of the phone player's new look: a rounded grey track, the blue part played, a dot while the finger is on it. */
     Timeline slim(java.util.function.IntConsumer shown) { slim = true; shownTo = shown; return this; }
 
+    /** Over the picture: the track is see-through white, whatever the theme. */
+    Timeline over() { over = true; return this; }
+    private boolean over;
+
     void onSeek(Seek s, Runnable start) { seek = s; onDragStart = start; }
     void onScrub(Seek s) { scrub = s; }
     boolean dragging() { return dragX >= 0; }
@@ -65,12 +69,12 @@ final class Timeline extends View {
         if (slim) {
             float th = 4 * d, cy = h / 2, pad = 2 * d;
             p.setShadowLayer(0, 0, 0, 0);
-            p.setColor(0xFF2A2D37);
+            p.setColor(over ? 0x59FFFFFF : Ui.mix(Ui.BG, Ui.TEXT, 0.16f));
             c.drawRoundRect(pad, cy - th / 2, w - pad, cy + th / 2, th / 2, th / 2, p);
             p.setColor(Ui.ACCENT);
             float xe = Math.max(pad, Math.min(w - pad, x));
             c.drawRoundRect(pad, cy - th / 2, xe, cy + th / 2, th / 2, th / 2, p);
-            if (dragX >= 0) c.drawCircle(xe, cy, 7 * d, p);
+            c.drawCircle(Math.max(6 * d, Math.min(w - 6 * d, xe)), cy, (dragX >= 0 ? 9 : 6) * d, p);
             if (shownTo != null) shownTo.accept(shown);
             return;
         }
