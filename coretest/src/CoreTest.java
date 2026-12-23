@@ -246,7 +246,7 @@ public class CoreTest {
         byte[] bb = body.getBytes("UTF-8"); ex.sendResponseHeaders(200, bb.length); ex.getResponseBody().write(bb); ex.close(); });
       hs.start();
       SubSearch.jimaku = "http://127.0.0.1:" + hs.getAddress().getPort() + "/api";
-      SubSearch.podnapisi = "http://127.0.0.1:" + hs.getAddress().getPort();        // (no test asks a real website)
+      SubSearch.podnapisi = "http://127.0.0.1:1";        // (no test asks a real website)
       SubSearch.Query jq = new SubSearch.Query(); jq.name = "Shingeki no Kyojin"; jq.season = 1; jq.episode = 5;
       List<String> jn = new ArrayList<>();
       List<Map<String, Object>> jf = SubSearch.search(jq, "ja", "", "KEY123", jn);
