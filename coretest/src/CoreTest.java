@@ -246,6 +246,7 @@ public class CoreTest {
         byte[] bb = body.getBytes("UTF-8"); ex.sendResponseHeaders(200, bb.length); ex.getResponseBody().write(bb); ex.close(); });
       hs.start();
       SubSearch.jimaku = "http://127.0.0.1:" + hs.getAddress().getPort() + "/api";
+      SubSearch.podnapisi = "http://127.0.0.1:" + hs.getAddress().getPort();        // (no test asks a real website)
       SubSearch.Query jq = new SubSearch.Query(); jq.name = "Shingeki no Kyojin"; jq.season = 1; jq.episode = 5;
       List<String> jn = new ArrayList<>();
       List<Map<String, Object>> jf = SubSearch.search(jq, "ja", "", "KEY123", jn);
@@ -292,6 +293,18 @@ public class CoreTest {
       check("levels: taken by the PC -> nothing left to send, the state stays", Json.obj(lw.outgoing().get("levels")).isEmpty() && lw.level("casa").equals("2"), lw.outgoing());
       WordStore lw2 = new WordStore(ld, "it");
       check("levels: kept over a restart", lw2.level("gatto").equals("3") && lw2.level("casa").equals("2"), lw2.level("gatto"));
+    }
+    {   // 23 Dec 2026: the language of a subtitle file, and old files that are not Unicode
+      String[][] names = {{"La casa de papel S01E01.es.srt", "es"}, {"La casa de papel S01E01.srt", "sub"}, {"L'heure de la verite.fr.srt", "fr"}, {"Let it go.fr.srt", "fr"}, {"Let it go.srt", "sub"},
+          {"x.de.srt", "de"}, {"x.German.ass", "de"}, {"x_eng.srt", "en"}, {"x.it.forced.srt", "it"}, {"x.en.sdh.srt", "en"}, {"x.it2.srt", "it"}, {"x.pt-BR.srt", "pt"}, {"x.en-US.srt", "en"}, {"x.es-419.srt", "es"},
+          {"Show.S01E02.German.DL.1080p.WEB.srt", "de"}, {"The English Patient.it.srt", "it"}, {"x.ru.srt", "ru"}, {"x.hu.srt", "hu"}, {"x.bg.srt", "bg"}, {"x.slo.srt", "sk"}, {"x.sl.srt", "sl"}, {"x.grc.srt", "grc"},
+          {"x.ja.srt", "ja"}, {"De.srt", "sub"}, {"x.de.whisper.srt", "de"}, {"x [ita].srt", "it"}};
+      for (String[] n : names) check("subtitle language: " + n[0], SubLang.guess(n[0]).equals(n[1]), SubLang.guess(n[0]));
+      check("language of a video: the one you learn before others, English last", SubLang.ofVideo(Arrays.asList("ar", "en", "it")).equals("it") && SubLang.ofVideo(Arrays.asList("en", "hu")).equals("hu")
+            && SubLang.ofVideo(Arrays.asList("sub", "en")).equals("en") && SubLang.ofVideo(Arrays.asList("sub")).isEmpty(), "");
+      String[][] old = {{"hr", "windows-1250", "Želim ići kući"}, {"hu", "windows-1250", "őrült űr"}, {"ru", "windows-1251", "Привет, как дела"}, {"el", "windows-1253", "Καλημέρα"},
+          {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
+      for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
     }
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);

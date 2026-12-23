@@ -50,6 +50,13 @@ final class Stopwatch {
         sp.edit().putInt(key, sp.getInt(key, 0) + s).apply();
     }
 
+    /** S seconds heard with the screen off or another app in front (Listen). Not while a screen of the app counts: a minute is counted once. */
+    static void listened(String k, String itemKey, int s) {
+        if (kind != null) return;
+        add(k, s);
+        addItem(itemKey, s);
+    }
+
     static int itemSeconds(String key) { return key == null || key.isEmpty() ? 0 : App.get().prefs().getInt("swi_" + key, 0); }
 
     private static void addItem(String key, int s) {

@@ -132,7 +132,7 @@ public final class Listen extends Service {
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
         AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(aa)
-                .setOnAudioFocusChangeListener(ch -> { if (ch == AudioManager.AUDIOFOCUS_LOSS || ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause(); }).build();
+                .setOnAudioFocusChangeListener(this::focus).build();
         am.requestAudioFocus(focus);
         session = new MediaSession(this, "Glossa headphone mode");
         session.setCallback(new MediaSession.Callback() {
@@ -157,6 +157,7 @@ public final class Listen extends Service {
                 try { if (speed != 1f) p.setPlaybackParams(new PlaybackParams().setSpeed(speed)); } catch (RuntimeException ignored) { }
                 p.seekTo(pos);
                 p.start();
+                counting();
                 state();
                 foreground(false);
             });
@@ -182,22 +183,55 @@ public final class Listen extends Service {
     static boolean sleepEnd;                                 // stop at the end of this one
     private final android.os.Handler sleeper = new android.os.Handler(android.os.Looper.getMainLooper());
 
+    private final Runnable sleep = this::sleepCheck;
+
     private void sleepCheck() {
-        sleeper.removeCallbacksAndMessages(null);
+        sleeper.removeCallbacks(sleep);
         if (sleepAt <= 0) return;
         long left = sleepAt - System.currentTimeMillis();
-        if (left <= 0) { sleepAt = 0; pause(); } else sleeper.postDelayed(this::sleepCheck, Math.min(left + 50, 60000));
+        if (left <= 0) { sleepAt = 0; pause(); } else sleeper.postDelayed(sleep, Math.min(left + 50, 60000));
     }
+
+    private boolean held;                                    // stopped by a call or a voice message, not by you: it goes on when that is over
+
+    /** Another app wants the sound, or gives it back. */
+    void focus(int ch) {
+        if (ch == AudioManager.AUDIOFOCUS_GAIN) { if (held) resume(); return; }
+        if (ch != AudioManager.AUDIOFOCUS_LOSS && ch != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) return;
+        boolean on = held;
+        try { on |= mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+        stop(on && ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+    }
+
+    /** Every ten seconds of sound: the time counts for today, and your place is kept (Android may end the app at any moment). */
+    private static final int STEP = 10;
+    private final Runnable count = new Runnable() {
+        @Override public void run() {
+            boolean on = false;
+            try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+            if (!on) return;
+            Stopwatch.listened(book.isEmpty() ? "watch" : "read", book.isEmpty() ? "v:" + new java.io.File(path).getName() : "b:" + book, STEP);
+            savePos();
+            sleeper.postDelayed(this, STEP * 1000L);
+        }
+    };
+
+    private void counting() { sleeper.removeCallbacks(count); sleeper.postDelayed(count, STEP * 1000L); }
 
     private void toggle() { if (mp != null && prepared && mp.isPlaying()) pause(); else resume(); }
 
-    private void pause() {
+    private void pause() { stop(false); }
+
+    /** AWHILE: it will go on by itself. */
+    private void stop(boolean awhile) {
+        held = awhile;
         try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (IllegalStateException ignored) { }
         savePos(); state(); foreground(false);
     }
 
     private void resume() {
-        try { if (mp != null && prepared && !mp.isPlaying()) { if (am != null && focus != null) am.requestAudioFocus(focus); mp.start(); } } catch (IllegalStateException ignored) { }
+        try { if (mp != null && prepared && !mp.isPlaying()) { if (am != null && focus != null) am.requestAudioFocus(focus); mp.start(); counting(); } } catch (IllegalStateException ignored) { }
+        held = false;
         state(); foreground(false);
     }
 
@@ -216,7 +250,7 @@ public final class Listen extends Service {
         int to = dir > 0 ? cur + 1 : (inside && t - starts[cur] > 1.2 ? cur : cur - 1);     // "previous" early in a line goes to the one before it
         if (dir < 0 && !inside && cur >= 0) to = cur;
         to = Math.max(0, Math.min(starts.length - 1, to));
-        try { mp.seekTo((int) Math.max(0, starts[to] * 1000 - 150)); if (!mp.isPlaying()) mp.start(); } catch (IllegalStateException ignored) { }
+        try { mp.seekTo((int) Math.max(0, starts[to] * 1000 - 150)); if (!mp.isPlaying()) resume(); } catch (IllegalStateException ignored) { }
         state();
     }
 
@@ -262,7 +296,7 @@ public final class Listen extends Service {
         if (session != null) st.setMediaSession(session.getSessionToken());
         b.setStyle(st);
         Notification n = b.build();
-        if (first || on) {
+        if (first || on || held) {                                       // (held: it must stay in front, or Android does not let it go on by itself)
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(ID, n);
         } else {
@@ -274,7 +308,7 @@ public final class Listen extends Service {
     private void release() {
         try { unregisterReceiver(noisy); } catch (RuntimeException ignored) { }
         if (mp != null) { try { mp.release(); } catch (RuntimeException ignored) { } mp = null; }
-        prepared = false;
+        prepared = held = false;
         if (session != null) { session.setActive(false); session.release(); session = null; }
         if (am != null && focus != null) am.abandonAudioFocusRequest(focus);
     }

@@ -14,7 +14,8 @@ import android.content.SharedPreferences;
 import java.util.Calendar;
 
 /** Feature 9: one reminder a day at a time you choose ("Time for some Italian"), skipped on a day you already opened the app.
- *  Inexact alarm (no special permission), set again each time it fires and each time the app starts. */
+ *  Inexact alarm (no special permission), set again each time it fires, each time the app starts,
+ *  and after a restart of the phone, an update of the app or a change of the time zone (Android forgets the alarm then, or it would come at the old hour). */
 public final class Reminder extends BroadcastReceiver {
     private static final String CHANNEL = "reminder";
 
@@ -55,7 +56,7 @@ public final class Reminder extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent in) {
         SharedPreferences p = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
         try {
-            if (on(p)) {
+            if (on(p) && in.getAction() == null) {                              // its own alarm (the others only set it again)
                 Calendar used = Calendar.getInstance(), now = Calendar.getInstance();
                 used.setTimeInMillis(p.getLong("rem_used", 0));
                 boolean today = used.get(Calendar.YEAR) == now.get(Calendar.YEAR) && used.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR);

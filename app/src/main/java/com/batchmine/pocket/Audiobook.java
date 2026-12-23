@@ -317,11 +317,12 @@ final class Audiobook {
 
     private void play() {
         want = true;
+        held = false;
         if (!prepared) return;
         try {
             android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
             if (focus == null) focus = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
-                    .setOnAudioFocusChangeListener(c -> { if (c == android.media.AudioManager.AUDIOFOCUS_LOSS || c == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause(); }).build();
+                    .setOnAudioFocusChangeListener(this::focus).build();
             am.requestAudioFocus(focus);
             mp.start();
             if (speed() != 1f) mp.setPlaybackParams(new PlaybackParams().setSpeed(speed()));
@@ -332,8 +333,19 @@ final class Audiobook {
     }
 
     private android.media.AudioFocusRequest focus;
+    private boolean held;                                    // stopped by a call or a voice message, not by you: it goes on when that is over
+
+    /** Another app wants the sound, or gives it back. */
+    private void focus(int c) {
+        if (c == android.media.AudioManager.AUDIOFOCUS_GAIN) { if (held && open()) play(); return; }
+        if (c != android.media.AudioManager.AUDIOFOCUS_LOSS && c != android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) return;
+        boolean on = held || playing();
+        pause();
+        held = on && c == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
+    }
 
     void pause() {
+        held = false;
         want = false;
         try { if (playing()) mp.pause(); } catch (IllegalStateException ignored) { }
         tick.removeCallbacksAndMessages(null);
@@ -508,6 +520,7 @@ final class Audiobook {
         tick.removeCallbacksAndMessages(null);
         if (mp != null) { try { mp.release(); } catch (RuntimeException ignored) { } }
         mp = null;
+        held = false;
         prepared = false;
         now = -1;
         if (focus != null) ((android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE)).abandonAudioFocusRequest(focus);

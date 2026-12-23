@@ -119,7 +119,7 @@ final class Lookup {
                 String n = s.getName().toLowerCase(Locale.ROOT);
                 if (!(n.endsWith(".srt") || n.endsWith(".vtt") || n.endsWith(".ass") || n.endsWith(".ssa")) || !s.getName().startsWith(stem)) continue;
                 try {
-                    for (Subs.Cue c : Subs.parse(Subs.decode(java.nio.file.Files.readAllBytes(s.toPath())))) {
+                    for (Subs.Cue c : Subs.parse(Subs.decode(java.nio.file.Files.readAllBytes(s.toPath()), com.batchmine.pocket.core.SubLang.of(s.getName(), lang)))) {
                         if (mayHave(c.text, cands) && matches(c.text, lang, cands, memo)) {
                             Hit h = new Hit(); h.text = c.text.replaceAll("\\s+", " ").trim(); h.where = "🎬 " + Player.niceName(v) + " · " + Ui.time(c.start); h.video = v; h.cue = c; out.add(h);
                         }

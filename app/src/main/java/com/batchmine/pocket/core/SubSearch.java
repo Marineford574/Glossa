@@ -191,15 +191,9 @@ public final class SubSearch {
                 ext[0] = best.substring(best.lastIndexOf('.'));
             }
         }
-        String text = lang.equals("hr") || lang.equals("cs") || lang.equals("pl") ? decodeLegacy(raw, "windows-1250") : Subs.decode(raw);
+        String text = Subs.decode(raw, lang);
         if (!Pattern.compile("\\d\\d:\\d\\d:\\d\\d|\\[Events\\]").matcher(text).find()) throw new IOException("the download is not a subtitle file");
         return text;
-    }
-
-    private static String decodeLegacy(byte[] raw, String cs) {
-        java.nio.charset.CharsetDecoder d = java.nio.charset.StandardCharsets.UTF_8.newDecoder();
-        try { return d.decode(java.nio.ByteBuffer.wrap(raw)).toString().replace("\uFEFF", ""); }
-        catch (java.nio.charset.CharacterCodingException e) { return new String(raw, java.nio.charset.Charset.forName(cs)); }
     }
 
     public static boolean matchesEpisode(String base, int season, int episode) {
