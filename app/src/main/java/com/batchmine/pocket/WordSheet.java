@@ -337,6 +337,7 @@ public final class WordSheet {
                 sites.addView(c, lp);
             };
             String lem = res[0] != null && res[0].found() ? res[0].lemma() : w;
+            put.accept(tool(a, "▶ In your videos", "Hear the word in your own videos", v -> Clips.open(a, lang, w, res[0] != null && res[0].found() ? java.util.Collections.singletonList(lem) : java.util.Collections.emptyList())));
             if (app.pc() != null && res[0] != null && res[0].found()) put.accept(tool(a, "PC's dictionaries", "The entry of the PC's dictionaries", v -> pcEntry[0].run()));
             if (base != null && FramePick.offered(base)) put.accept(tool(a, frame[0] == base.frameAt ? "Picture" : "Picture ✓", "Choose the picture for the card", v -> {
                 double from = base.start, to = base.end;

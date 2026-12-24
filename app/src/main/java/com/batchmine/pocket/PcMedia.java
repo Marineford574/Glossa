@@ -124,6 +124,8 @@ final class PcMedia {
         res.removeAllViews();
         if (rows.isEmpty()) { res.addView(Ui.hint(a, "Nothing found.")); return; }
         res.addView(Ui.hint(a, total > rows.size() ? rows.size() + " of " + total + " (the easiest first)" : rows.size() + " found (the easiest first)"));
+        List<Clips.Clip> heard = Clips.pc(rows);
+        if (heard.size() > 1) res.addView(Ui.small(a, "▶ Hear these lines", v -> Clips.play(a, App.get().lang(), "Search lines on the PC", heard)));
         for (Object o : rows) {
             Map<String, Object> r = Json.obj(o);
             String text = Json.str(r.get("text"), "");

@@ -76,6 +76,7 @@ public class TvTest {
     }
 
     @After public void tearDown() {
+        FakeFilm.back();
         Tv.onChange = null; Tv.onEnd = null; Tv.onProblem = null;
         if (Tv.now != null) Tv.now.onDestroy();
         for (File f : App.get().videoDir().listFiles()) assertTrue(f.delete());

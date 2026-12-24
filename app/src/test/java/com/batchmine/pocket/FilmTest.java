@@ -43,7 +43,7 @@ public class FilmTest {
         Files.write(v.toPath(), new byte[2000]);
     }
 
-    @After public void tearDown() { for (File f : App.get().videoDir().listFiles()) assertTrue(f.delete()); }
+    @After public void tearDown() { FakeFilm.back(); for (File f : App.get().videoDir().listFiles()) assertTrue(f.delete()); }
 
     private FakeFilm open(File f) {
         c = Robolectric.buildActivity(Player.class, new Intent(RuntimeEnvironment.getApplication(), Player.class).putExtra("path", f.getPath()));

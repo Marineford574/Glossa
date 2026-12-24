@@ -18,6 +18,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -66,6 +67,14 @@ public class MadeTest {
         app.store("it").removeMined("gatto");
         for (Map<String, Object> c : app.store("it").pending()) app.store("it").removePending(String.valueOf(c.get("id")));
         a = Robolectric.buildActivity(Activity.class).setup().get();
+    }
+
+    /** The card is finished before the next test starts: its strip and its place in the list came up in there otherwise. */
+    @After public void tearDown() throws Exception {
+        java.util.concurrent.ThreadPoolExecutor w = (java.util.concurrent.ThreadPoolExecutor) app.work;
+        until(() -> w.getActiveCount() == 0 && w.getQueue().isEmpty());
+        ShadowLooper.idleMainLooper();
+        Snack.hide();
     }
 
     private static Cards.Request gatto() {
