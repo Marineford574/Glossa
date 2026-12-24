@@ -147,6 +147,8 @@ public class ReadHelpTest {
         java.util.List<String> ps = java.util.Arrays.asList(P0, P1);
         assertEquals(2, again.bits(0, "Uno", ps, 1).size());
         assertEquals(1, asked);
+        English.forget("pcabc");
+        assertEquals(0, app.dir("english").listFiles().length);
         assertEquals("The cat fled.", English.part(again.bits(0, "Uno", ps, 1), 17, 32));
     }
 
@@ -186,6 +188,27 @@ public class ReadHelpTest {
         assertEquals(3, app.store("it").knownCount());
     }
 
+    @Test public void aSavedWordCanBeRemovedAgain() {
+        for (String w : new String[]{"gatto", "volpe"}) {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("word", w); m.put("sentence", ""); m.put("t", 1.0);
+            app.store("it").saveWord(m);
+        }
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        View tab = find(a.getWindow().getDecorView(), v -> v instanceof TextView && "Words".contentEquals(((TextView) v).getText()));
+        for (View v = tab; v != null; v = v.getParent() instanceof View ? (View) v.getParent() : null) if (v.hasOnClickListeners()) { v.performClick(); break; }
+        ShadowLooper.idleMainLooper();
+        View word = find(a.getWindow().getDecorView(), v -> v instanceof TextView && "gatto".contentEquals(((TextView) v).getText()));
+        assertNotNull(word);
+        for (View v = word; ; v = (View) v.getParent()) if (v.performLongClick()) break;
+        ShadowLooper.idleMainLooper();
+        View row = find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), v -> v instanceof TextView && ((TextView) v).getText().toString().startsWith("I know it"));
+        for (View v = row; ; v = (View) v.getParent()) if (v.hasOnClickListeners()) { v.performClick(); break; }
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, app.store("it").saved().size());
+        assertTrue(app.store("it").isKnown("gatto"));
+    }
+
     @Test public void stressMarksAreDrawnAndKept() throws Exception {
         app.prefs().edit().putString("lang", "bg").putBoolean("stress_bg", true).commit();
         Reader r = open("bg");
@@ -203,6 +226,9 @@ public class ReadHelpTest {
         until(() -> came[0]);
         assertEquals(2, s.of(P0).size());
         assertEquals(3, s.of(P0).get(0).at);
+        new File(app.dir("stress"), "pcabc_x_0.json").createNewFile();                        // another book's
+        Stress.forget("pcabc");
+        assertEquals(1, app.dir("stress").listFiles().length);
         assertTrue(s.of(P0).get(0).sure && !s.of(P0).get(0).dots && !s.of(P0).get(1).sure && s.of(P0).get(1).dots);
     }
 }

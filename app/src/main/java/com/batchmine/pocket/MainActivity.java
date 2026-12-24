@@ -1634,7 +1634,7 @@ public final class MainActivity extends Activity {
             else if (w == 2) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
             else if (w == 3) ratingsDialog(bk);
             else Ui.dialog(this).setTitle("Delete “" + bk.title + "”?").setMessage("The book is removed from the phone (the PC keeps its copy).")
-                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
+                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); English.forget(bk.id); Stress.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
         });
     }
 
@@ -2951,6 +2951,7 @@ public final class MainActivity extends Activity {
                         Ui.toast(this, "Downloading …");
                         SentenceAudio.fetchMissing(app.lang(), 200, n -> { if (!isFinishing()) { Ui.toast(this, n + " sentence(s) kept on the phone"); show(); } });
                     }), 8);
+                Kit.add(l, Ui.hint(this, "Hold a word to remove it."), 6);
                 android.widget.EditText q = Ui.input(this, wordFilter, "Search your words");
                 q.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
                 q.addTextChangedListener(new android.text.TextWatcher() {
@@ -3075,6 +3076,15 @@ public final class MainActivity extends Activity {
             }
             LinearLayout it = wordRow(w, sn, sn.isEmpty() ? null : ends, open);
             it.setTag("saved");
+            it.setOnLongClickListener(v -> {
+                Ui.choose(this, w, new String[]{"Remove it from the saved words", "I know it: remove it and mark it as known"}, -1, i -> {
+                    WordStore ws = app.store();
+                    ws.unsave(w);
+                    if (i == 1) ws.markKnown(new java.util.HashSet<>(java.util.Collections.singletonList(w.toLowerCase(Locale.ROOT))));
+                    show();
+                });
+                return true;
+            });
             if (shown > 0) { View line = new View(this); line.setBackgroundColor(Ui.outlineVar()); line.setTag("saved"); l.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
             Kit.add(l, it, 0);
             if (++shown >= 150) break;

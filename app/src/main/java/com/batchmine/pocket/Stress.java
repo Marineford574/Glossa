@@ -46,6 +46,13 @@ final class Stress {
 
     Stress(String id, String lang) { this.id = id; this.lang = lang; }
 
+    /** A book was deleted: its marks go too. */
+    static void forget(String id) {
+        String n = id.replaceAll("[^\\w.-]", "_") + "_";
+        File[] fs = App.get().dir("stress").listFiles((d, f) -> f.startsWith(n) && f.substring(n.length()).matches("\\d+\\.json"));
+        if (fs != null) for (File f : fs) f.delete();
+    }
+
     private static String key(String para) { return Integer.toHexString(para.hashCode()) + "-" + para.length(); }
 
     /** The marks of a paragraph (empty: none known). */
