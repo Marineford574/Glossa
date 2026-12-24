@@ -143,6 +143,9 @@ public final class App extends Application {
         });
     }
 
+    /** The same a moment later. */
+    public void later(Runnable r, long ms) { ui.postDelayed(() -> post(r), ms); }
+
     /** Work on the screen's thread; a mistake in it is reported instead of closing the app. */
     public void post(Runnable r) {
         ui.post(() -> {

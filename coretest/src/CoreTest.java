@@ -4,6 +4,27 @@ public class CoreTest {
   static int fails = 0;
   static void check(String name, boolean ok, Object info) { System.out.println((ok ? "  ok  " : "  FAIL ") + name + (ok ? "" : "  " + info)); if (!ok) fails++; }
   static Set<String> set(String... x) { return new HashSet<>(Arrays.asList(x)); }
+  /** 24 Dec 2026, the Reader's help: sentences and the word list. */
+  static void readHelp() {
+    String[][] cut = {{"it", "È qui. Il sig. Rossi disse: «Vieni!» Poi andò via.", "È qui.|Il sig. Rossi disse: «Vieni!»|Poi andò via."},
+        {"it", "Sì. Ma A. Manzoni no.", "Sì.|Ma A. Manzoni no."}, {"de", "Dr. Müller kam. Er sagte nichts.", "Dr. Müller kam.|Er sagte nichts."}, {"ru", "Он ушёл… Она осталась!", "Он ушёл…|Она осталась!"},
+        {"it", "Nel mezzo del cammin\ndi nostra vita. Ahi", "Nel mezzo del cammin\ndi nostra vita.|Ahi"}, {"it", "  ", ""}};
+    for (String[] c : cut) {
+      StringBuilder b = new StringBuilder();
+      for (int[] x : ReadHelp.sentences(c[1], c[0])) b.append(b.length() > 0 ? "|" : "").append(c[1], x[0], x[1]);
+      check("sentences: " + c[1], b.toString().equals(c[2]), b);
+    }
+    java.util.List<java.util.List<String>> bk = Arrays.asList(Arrays.asList("Il gatto dorme. Il gatto nero dorme sul tetto con la volpe e la lepre.", "Gatto e 1984."), Arrays.asList("La volpe corre."));
+    Set<String> know = set("il", "la", "e", "con", "sul", "nero", "corre");
+    java.util.function.Function<String, String> st = w -> know.contains(w.toLowerCase()) ? "k" : "u";
+    ReadHelp.Words ws = ReadHelp.words(bk, 0, 1, st), all = ReadHelp.words(bk, 0, 2, st);
+    check("word list: the most frequent first", ws.rows.get(0).word.equals("gatto") && ws.rows.get(0).n == 3 && ws.rows.get(1).word.equals("dorme") && ws.rows.size() == 5, ws.rows.size());
+    check("word list: numbers and single letters are not counted", ws.total == 15 && ws.known == 7, ws.total + " " + ws.known);
+    check("word list: how much you know", ws.percent(0) == 46.7 && ws.percent(1) == 66.7 && ws.percent(99) == 100, ws.percent(1));
+    check("word list: the whole book", all.rows.stream().anyMatch(r -> r.word.equals("volpe") && r.n == 2 && r.at.get(1)[0] == 1), all.rows.size());
+    check("word list: the best sentence", ReadHelp.best(ws.rows.get(1), bk, "it", st).equals("Il gatto dorme."), ReadHelp.best(ws.rows.get(1), bk, "it", st));
+  }
+
   public static void main(String[] a) throws Exception {
     String d = "coretest/";
     List<Subs.Cue> c = Subs.parse(new String(Files.readAllBytes(Paths.get(d+"s.srt")), "UTF-8"));
@@ -365,6 +386,7 @@ public class CoreTest {
       kw.unsave("fa");
       check("a saved word has its colour at once", before.equals("u") && saved.equals("s") && again.equals("s") && kw.state(set("fa"), "fa", true).equals("u"), before + saved + again);
     }
+    readHelp();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

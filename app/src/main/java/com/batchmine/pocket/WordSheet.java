@@ -178,6 +178,11 @@ public final class WordSheet {
         TextView senEdit = Kit.textButton(a, "✎", "Change the sentence or the word", false, null);
         senRow.addView(senEdit, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 36)));
         senBox.addView(senRow);
+        final TextView senEn = Ui.text(a, "", 13, Ui.DIM);          // its English (the Reader, when it is known): it goes on the card too
+        senEn.setMaxLines(4);
+        senEn.setPadding(0, Ui.dp(a, 3), Ui.dp(a, 8), 0);
+        senEn.setVisibility(android.view.View.GONE);
+        senBox.addView(senEn);
         senBox.addView(senE);
         final Flow ctxRow = new Flow(a, 8);
         ctxRow.setPadding(0, Ui.dp(a, 8), 0, 0);
@@ -200,6 +205,9 @@ public final class WordSheet {
         drawSen[0] = () -> {
             if (!hasSentence) return;
             String t = sentence.get();
+            String en = base.showEnglish ? english(base, edited[0] == null ? cb[0] : 0, edited[0] == null ? ca[0] : 0) : "";
+            senEn.setText(en);
+            senEn.setVisibility(en.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
             android.text.SpannableString sp = new android.text.SpannableString(t);
             String now = wIn.getText().toString().trim();
             int k = t.toLowerCase().indexOf(now.toLowerCase());
@@ -483,6 +491,7 @@ public final class WordSheet {
             Cards.Request r = base.copy();
             r.surface = word[0];
             r.sentence = sentence.get();
+            if (edited[0] == null) r.translation = english(base, cb[0], ca[0]);
             // a video card spans every line that was added
             for (int k = 0; k < Math.min(cb[0], base.before.size()) && edited[0] == null; k++) r.start = Math.min(r.start, base.before.get(k).start);
             for (int k = 0; k < Math.min(ca[0], base.after.size()) && edited[0] == null; k++) r.end = Math.max(r.end, base.after.get(k).end);
@@ -614,6 +623,15 @@ public final class WordSheet {
         wIn.setOnEditorActionListener((tv, id, ev) -> { lookup[0].run(); return false; });
         drawSen[0].run();
         lookup[0].run();
+    }
+
+    /** The English of the sentence with the lines added BEFORE and AFTER it, as far as they have one. */
+    static String english(Cards.Request base, int before, int after) {
+        if (base.translation.isEmpty()) return "";
+        StringBuilder b = new StringBuilder(base.translation);
+        for (int k = 0; k < Math.min(before, base.before.size()); k++) if (!base.before.get(k).en.isEmpty()) b.insert(0, base.before.get(k).en + " ");
+        for (int k = 0; k < Math.min(after, base.after.size()); k++) if (!base.after.get(k).en.isEmpty()) b.append(' ').append(base.after.get(k).en);
+        return b.toString();
     }
 
     /** Puts what a dictionary lookup knows onto a card: the meanings of the dictionaries in ONLY (all when null), glosses, frequency, IPA.
