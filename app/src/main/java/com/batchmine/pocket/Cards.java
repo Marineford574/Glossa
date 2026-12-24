@@ -106,27 +106,42 @@ public final class Cards {
 
     public static void make(Activity a, Request r, Runnable done) {
         App app = App.get();
-        if (Tray.on() && !Tray.sending) {
+        if (Tray.on()) {
             Tray.add(r);
             Ui.toast(a, "Card for “" + r.word + "” is in the tray (" + Tray.count() + ")");
             if (done != null) done.run();
             return;
         }
-        WordStore ws = app.store(r.lang);
-        if (r.kind.equals("video") && (r.video.startsWith("http://") || r.video.startsWith("https://")) && !r.videoName.isEmpty()) {
-            keepForPc(a, r, done, null);                                          // the PC has the video: it makes the card whole, with its sound and picture
-            return;
-        }
-        if (!useAnki()) { keepForPc(a, r, done, null); return; }
-        if (!AnkiDroid.installed(a)) { keepForPc(a, r, done, "AnkiDroid is not installed"); return; }
+        if (ready(a, r, () -> make(a, r, done))) makeNow(a, r, done, null);
+    }
+
+    /** The PC has the video of R (it is streamed): it makes the card whole, with its sound and picture. */
+    private static boolean onPc(Request r) {
+        return r.kind.equals("video") && (r.video.startsWith("http://") || r.video.startsWith("https://")) && !r.videoName.isEmpty();
+    }
+
+    /** Whether R can be made now. If not, AnkiDroid's permission or its set-up is asked for; THEN runs after the set-up. */
+    static boolean ready(Activity a, Request r, Runnable then) {
+        if (onPc(r) || !useAnki() || !AnkiDroid.installed(a)) return true;            // the PC makes it
         if (!AnkiDroid.allowed(a)) {
             a.requestPermissions(new String[]{AnkiDroid.PERM}, 7);
-            Ui.toast(a, "Allow access to AnkiDroid, then tap Make card again");
-            return;
+            Ui.toast(a, "Allow access to AnkiDroid, then make the card again");
+            return false;
         }
+        SharedPreferences p = App.get().prefs();
+        if (p.getLong("anki_model_" + r.lang, -1) >= 0 && p.getLong("anki_deck_" + r.lang, -1) >= 0) return true;
+        setup(a, r.lang, then);
+        return false;
+    }
+
+    /** Makes R, past the tray (call ready() first). FAILED gets the reason when it cannot be made on the phone; null: you are asked what to do then. */
+    static void makeNow(Activity a, Request r, Runnable done, java.util.function.Consumer<String> failed) {
+        App app = App.get();
+        if (onPc(r) || !useAnki()) { keepForPc(a, r, done, null); return; }
+        if (!AnkiDroid.installed(a)) { keepForPc(a, r, done, "AnkiDroid is not installed"); return; }
+        WordStore ws = app.store(r.lang);
         SharedPreferences p = app.prefs();
         long mid = p.getLong("anki_model_" + r.lang, -1), did = p.getLong("anki_deck_" + r.lang, -1);
-        if (mid < 0 || did < 0) { setup(a, r.lang, () -> make(a, r, done)); return; }
         Ui.toast(a, "Making the card…");
         app.bg(() -> {
             try {
@@ -184,14 +199,26 @@ public final class Cards {
                 if (f[0].isEmpty()) f[0] = esc(r.word);
                 AnkiDroid.addNote(a, mid, did, f, "pocket " + r.lang);
                 ws.addMined(r.word);
+                countToday();
                 app.post(() -> { Ui.toast(a, "Card for “" + r.word + "” added to AnkiDroid"); if (done != null) done.run(); });
             } catch (Exception e) {
-                app.post(() -> Ui.dialog(a).setTitle("The card was not made on the phone")
+                if (failed != null) { app.post(() -> failed.accept(String.valueOf(e.getMessage()))); return; }
+                app.post(() -> {
+                    if (Ui.gone(a)) { Tray.add(r); Ui.toast(app, "The card for “" + r.word + "” could not be made. It waits in the card tray (Home)."); return; }      // the screen it came from is closed
+                    Ui.dialog(a).setTitle("The card was not made on the phone")
                         .setMessage(e.getMessage() + "\n\nKeep it for the PC instead? It is made there at the next sync.")
                         .setPositiveButton("Keep for the PC", (d, w) -> keepForPc(a, r, done, null))
-                        .setNegativeButton("Cancel", null).show());
+                        .setNegativeButton("Cancel", null).show();
+                });
             }
         });
+    }
+
+    /** One more card made on this phone today (the ones the PC makes are counted there). */
+    private static synchronized void countToday() {
+        SharedPreferences p = App.get().prefs();
+        String k = "cards_" + Stopwatch.day(System.currentTimeMillis());
+        p.edit().putInt(k, p.getInt(k, 0) + 1).apply();
     }
 
     static com.batchmine.pocket.core.SoundTools.Opts soundOpts(SharedPreferences p) {
@@ -258,8 +285,6 @@ public final class Cards {
             c.put("end", r.end);
         }
         App.get().store(r.lang).addPending(c);
-        String day = Stopwatch.day(System.currentTimeMillis());
-        App.get().prefs().edit().putInt("cards_" + day, App.get().prefs().getInt("cards_" + day, 0) + 1).apply();
         if (App.get().pc() == null) Ui.toast(a, (why == null ? "" : why + ". ") + "The card for “" + r.word + "” is kept for the PC (link it in Settings)");
         else { if (why != null) Ui.toast(a, why + ": it goes to the PC"); sendSoon(r.lang, r.word); }
         if (done != null) done.run();

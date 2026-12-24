@@ -35,6 +35,18 @@ jobs:
           fi
           echo "$POCKET_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pocket.keystore"
           echo "POCKET_KEYSTORE_FILE=$RUNNER_TEMP/pocket.keystore" >> "$GITHUB_ENV"
+      # A failed test stops the build here, so no release is made (23 Dec 2026).
+      - name: Tests of the app's logic
+        run: sh coretest/run.sh
+      - name: Tests of the app's screens
+        id: tests1
+        continue-on-error: true
+        run: gradle --no-daemon testReleaseUnitTest
+      - name: Tests again (a server said "too many requests")
+        if: steps.tests1.outcome == 'failure'
+        run: |
+          sleep 60
+          gradle --no-daemon testReleaseUnitTest
       - name: Build
         id: build1
         continue-on-error: true

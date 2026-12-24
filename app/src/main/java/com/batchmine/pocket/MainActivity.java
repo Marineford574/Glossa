@@ -22,6 +22,7 @@ import com.batchmine.pocket.core.Dict;
 import com.batchmine.pocket.core.Json;
 import com.batchmine.pocket.core.PcLink;
 import com.batchmine.pocket.core.Shows;
+import com.batchmine.pocket.core.SubLang;
 import com.batchmine.pocket.core.WordStore;
 
 import java.io.File;
@@ -1074,7 +1075,8 @@ public final class MainActivity extends Activity {
         boolean fresh = today.equals(sp.getString("pc_home_day", ""));
         int goalC = sp.getInt("pc_goal_cards", 0), goalM = sp.getInt("pc_goal_min", 0);
         if (goalC == 0 && goalM == 0 && !fresh) return;               // never synced with a PC: nothing to measure against
-        int cards = sp.getInt("cards_" + today, 0) + (fresh ? sp.getInt("pc_cards_today", 0) : 0);
+        int cards = sp.getInt("cards_" + today, 0) + (fresh ? sp.getInt("pc_cards_today", 0) : 0);     // made here in AnkiDroid, and made on the PC
+        for (Map<String, Object> c : app.store(app.lang()).pending()) if (today.equals(Stopwatch.day((long) Json.num(c.get("made"), 0)))) cards++;      // on their way to the PC
         int mins = Math.round((Stopwatch.seconds(today, "watch") + Stopwatch.seconds(today, "read")) / 60f) + (fresh ? sp.getInt("pc_min_today", 0) : 0);
         l.addView(Ui.title(this, "Today"));
         LinearLayout card = Ui.card(this);
@@ -2433,13 +2435,9 @@ public final class MainActivity extends Activity {
     private String vlang(File f) {
         String own = app.prefs().getString("vlang_" + f.getName(), "");
         if (!own.isEmpty()) return own;
-        String en = "";
-        for (File sf : Player.subsOf(f)) {
-            String g = Player.guessLang(sf.getName());
-            if (g.equals("sub")) continue;
-            if (g.equals("en")) en = "en"; else return g;
-        }
-        return en;
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        for (File sf : Player.subsOf(f)) found.add(Player.guessLang(sf.getName()));
+        return SubLang.ofVideo(found);
     }
 
     /** The videos for the language on show (podcast episodes have their own page); videos whose language is not known yet appear everywhere (long-press → Set language). */

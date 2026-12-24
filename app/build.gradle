@@ -49,4 +49,22 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+
+    // The tests in app/src/test start the app's screens on the computer (Robolectric), without a phone or an emulator.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                maxHeapSize = '2g'
+                // Android itself for the tests comes from Google's copy of Maven Central (see settings.gradle)
+                systemProperty 'robolectric.dependency.repo.id', 'google-maven-central'
+                systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+            }
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

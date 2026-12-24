@@ -19,7 +19,10 @@ public final class Subs {
             "(?:(\\d+):)?(\\d{1,2}):(\\d{2})[,.](\\d{1,3})\\s*-->\\s*(?:(\\d+):)?(\\d{1,2}):(\\d{2})[,.](\\d{1,3})");
 
     /** The text of a subtitle file: UTF-8 or UTF-16 (with or without a BOM), else Windows-1252 (old German / Italian files). */
-    public static String decode(byte[] b) {
+    public static String decode(byte[] b) { return decode(b, ""); }
+
+    /** LANG: the language of the text, which tells what an old file (not Unicode) is written in; "" = not known. */
+    public static String decode(byte[] b, String lang) {
         if (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF)
             return new String(b, 3, b.length - 3, java.nio.charset.StandardCharsets.UTF_8);
         if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE) return new String(b, 2, b.length - 2, java.nio.charset.StandardCharsets.UTF_16LE);
@@ -30,7 +33,7 @@ public final class Subs {
         if (zeroEven > n / 4) return new String(b, java.nio.charset.StandardCharsets.UTF_16BE);
         java.nio.charset.CharsetDecoder d = java.nio.charset.StandardCharsets.UTF_8.newDecoder();
         try { return d.decode(java.nio.ByteBuffer.wrap(b)).toString(); }
-        catch (java.nio.charset.CharacterCodingException e) { return new String(b, java.nio.charset.Charset.forName("windows-1252")); }
+        catch (java.nio.charset.CharacterCodingException e) { return new String(b, java.nio.charset.Charset.forName(SubLang.charset(lang))); }
     }
 
     private static final Pattern ASS_TIME = Pattern.compile("(\\d+):(\\d{1,2}):(\\d{1,2})[.:](\\d{1,3})");

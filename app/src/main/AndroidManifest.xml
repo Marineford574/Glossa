@@ -16,6 +16,9 @@
     <!-- copying videos from the PC and transcribing go on with the screen off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!-- the daily reminder is set again after a restart of the phone -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <queries>
         <package android:name="com.ichi2.anki" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -30,7 +33,13 @@
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
 
-        <receiver android:name=".Reminder" android:exported="false" />
+        <receiver android:name=".Reminder" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- the home screen widget: go on where you stopped, today's minutes, Look up -->
         <receiver android:name=".Widget" android:exported="false" android:label="Glossa: go on">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

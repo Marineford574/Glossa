@@ -16,7 +16,7 @@ import java.util.List;
 final class Tray {
     private Tray() { }
 
-    static boolean sending;                                    // true while the tray sends its cards (they are made, not held again)
+    static boolean sending;                                    // true while the tray's cards are being made (a second tap does not start them again)
 
     static SharedPreferences p() { return App.get().prefs(); }
     static boolean on() { return p().getBoolean("card_tray", false); }
@@ -151,29 +151,45 @@ final class Tray {
     static void sendToPc(Activity a, Runnable changed) {
         List<Cards.Request> l = all();
         if (l.isEmpty()) return;
-        save(new ArrayList<>());
         for (Cards.Request r : l) Cards.keepForPc(a, r, null, null);
+        save(new ArrayList<>());
         Ui.toast(a, l.size() + " card(s) sent to the PC");
         if (changed != null) changed.run();
         if (a instanceof MainActivity) ((MainActivity) a).syncNow();
     }
 
-    /** Makes the cards one after the other; one that fails stays in the tray. */
+    /** Makes the cards one after the other. A card leaves the tray only when it is made (or kept for the PC); one that fails stays in it. */
     static void sendAll(Activity a, Runnable changed) {
         List<Cards.Request> l = all();
-        if (l.isEmpty()) return;
-        save(new ArrayList<>());
+        if (l.isEmpty() || sending) return;
+        for (Cards.Request r : l) if (!Cards.ready(a, r, () -> sendAll(a, changed))) return;      // AnkiDroid's permission or note type first: nothing is sent yet
         sending = true;
-        sendNext(a, l, 0, changed);
+        sendNext(a, l, 0, new ArrayList<>(), changed);
     }
 
-    private static void sendNext(Activity a, List<Cards.Request> l, int k, Runnable changed) {
+    private static void sendNext(Activity a, List<Cards.Request> l, int k, List<String> failed, Runnable changed) {
         if (k >= l.size()) {
             sending = false;
-            Ui.toast(a, "The tray is empty: " + l.size() + " cards sent");
-            if (changed != null) changed.run();
+            if (changed != null && !Ui.gone(a)) changed.run();
+            int made = l.size() - failed.size();
+            if (failed.isEmpty()) Ui.toast(App.get(), "The tray is empty: " + made + (made == 1 ? " card sent" : " cards sent"));
+            else if (Ui.gone(a)) Ui.toast(App.get(), failed.size() + (failed.size() == 1 ? " card" : " cards") + " could not be made and wait in the tray");
+            else Ui.dialog(a).setTitle(failed.size() == 1 ? "1 card was not made" : failed.size() + " cards were not made")
+                    .setMessage((made > 0 ? made + (made == 1 ? " card was made. " : " cards were made. ") : "") + "What failed stays in the tray.\n\n" + failed.get(0))
+                    .setPositiveButton(App.get().pc() == null ? "Keep them for the PC" : "Make them on the PC", (d, w) -> sendToPc(a, changed))
+                    .setNegativeButton("Leave them in the tray", null).show();
             return;
         }
-        Cards.make(a, l.get(k), () -> sendNext(a, l, k + 1, changed));
+        Cards.Request r = l.get(k);
+        Cards.makeNow(a, r, () -> { drop(r); sendNext(a, l, k + 1, failed, changed); }, why -> { failed.add(why); sendNext(a, l, k + 1, failed, changed); });
+    }
+
+    /** Takes R out of the tray (one like it: the tray may have changed since it was read). */
+    private static void drop(Cards.Request r) {
+        try {
+            String js = toJson(r).toString();
+            List<Cards.Request> n = all();
+            for (int i = 0; i < n.size(); i++) if (toJson(n.get(i)).toString().equals(js)) { n.remove(i); save(n); return; }
+        } catch (JSONException ignored) { }
     }
 }

@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.VideoView;
 
+import com.batchmine.pocket.core.SubLang;
 import com.batchmine.pocket.core.Subs;
 
 import java.io.File;
@@ -141,13 +142,7 @@ public final class Player extends Activity {
     }
 
     /** A language code from a subtitle file name: "x.de.srt", "x.German.ass", "x_eng.srt" -> de / en; else "sub". */
-    static String guessLang(String name) {
-        String n = name.toLowerCase(Locale.ROOT);
-        String[][] known = {{"de", "german|deutsch|deu|ger"}, {"en", "english|eng"}, {"it", "italian|italiano|ita"}, {"hr", "croatian|hrvatski|hrv"},
-                {"fr", "french|fran[cç]ais|fra|fre"}, {"es", "spanish|espa[nñ]ol|spa"}, {"ja", "japanese|jpn"}, {"pt", "portuguese|por"}, {"nl", "dutch|nld"}};
-        for (String[] k : known) if (java.util.regex.Pattern.compile("(^|[^a-z])(" + k[0] + "|" + k[1] + ")([^a-z]|$)").matcher(n.replaceAll("\\.[^.]+$", "")).find()) return k[0];
-        return "sub";
-    }
+    static String guessLang(String name) { return SubLang.guess(name); }
 
     /** Subtitle files that belong to a video: its name, then a language tag, then .srt / .vtt / .ass / .ssa. */
     /** The subtitles of V in the language you learn, as the player picks them; null when it has none. */
@@ -163,7 +158,7 @@ public final class Player extends Activity {
         }
         if (a == null) a = plain != null ? plain : subs.isEmpty() ? null : subs.get(0);
         if (a == null) return null;
-        try { return Subs.parse(Subs.decode(Files.readAllBytes(a.toPath()))); } catch (IOException | RuntimeException e) { return null; }
+        try { return Subs.parse(Subs.decode(Files.readAllBytes(a.toPath()), SubLang.of(a.getName(), lang))); } catch (IOException | RuntimeException e) { return null; }
     }
 
     static List<File> subsOf(File v) {
@@ -500,7 +495,7 @@ public final class Player extends Activity {
         for (int k = 0; k < ls.size(); k++) names[k + 1] = (k + 1) + ": " + Tracks.name(ls.get(k), k);
         Ui.choose(this, "Sound track (for the whole series)", names, soundOf(file) + 1, k -> {
             app.prefs().edit().putInt("atrk_" + (showKey().isEmpty() ? file.getName() : showKey()), k - 1).apply();
-            app.prefs().edit().putFloat("vpos_" + file.getName(), video.getCurrentPosition() / 1000f).apply();
+            if (loaded()) app.prefs().edit().putFloat("vpos_" + file.getName(), video.getCurrentPosition() / 1000f).apply();
             video.setVideoURI(Convert.playUri(file, app.lang()));                   // opened again: some phones do not change the track while it plays
         });
     }
@@ -727,16 +722,17 @@ public final class Player extends Activity {
         if (t == null && saved.isEmpty() && subs.size() > 1) for (File f : subs) if (!f.equals(a)) { t = f; break; }
         String secName = app.prefs().getString("sub2_" + file.getName(), null);
         if (secName != null) { t = null; for (File f : subs) if (f.getName().equals(secName)) t = f; }
-        main = read(a);
+        main = read(a, lang);
         mainFile = a;
-        second = t == null ? new ArrayList<>() : read(t);
+        second = t == null ? new ArrayList<>() : read(t, "");
         secondFile = t;
         spanCache.clear();
         if (adapter != null) { arrange(); }
     }
 
-    private List<Subs.Cue> read(File f) {
-        try { return Subs.parse(Subs.decode(Files.readAllBytes(f.toPath()))); }
+    /** LANG: the language it is in when its name does not say ("": not known). */
+    private List<Subs.Cue> read(File f, String lang) {
+        try { return Subs.parse(Subs.decode(Files.readAllBytes(f.toPath()), SubLang.of(f.getName(), lang))); }
         catch (IOException | RuntimeException e) {
             app.report("Could not read " + f.getName(), e);
             Ui.toast(this, "Could not read " + f.getName());
@@ -1892,7 +1888,7 @@ public final class Player extends Activity {
                     String n = sf.getName().toLowerCase(Locale.ROOT);
                     if (!(n.endsWith(".srt") || n.endsWith(".vtt") || n.endsWith(".ass") || n.endsWith(".ssa")) || !sf.getName().startsWith(stem)) continue;
                     java.util.List<Subs.Cue> other;
-                    try { other = Subs.parse(Subs.decode(Files.readAllBytes(sf.toPath()))); } catch (IOException | RuntimeException ex) { continue; }
+                    try { other = Subs.parse(Subs.decode(Files.readAllBytes(sf.toPath()), SubLang.of(sf.getName(), lang))); } catch (IOException | RuntimeException ex) { continue; }
                     if (other.isEmpty()) continue;
                     tried++;
                     double[] in = com.batchmine.pocket.core.IntroFinder.intro(other, mine);
@@ -2795,11 +2791,15 @@ public final class Player extends Activity {
         Listen.start(this, file.getPath(), (converting ? Convert.stream(Convert.pcId(file), 1080, app.lang()) : Convert.playUri(file, app.lang())).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 
+    /** Whether the video is there: until then (and after an error) it says it is at 0:00, which is not your place. */
+    private boolean loaded() { return video.getDuration() > 0 || video.getCurrentPosition() > 0; }
+
     @Override protected void onPause() {
         super.onPause();
         handOver();
         Stopwatch.stop();
-        if (video != null && file != null) {
+        if (video != null && file != null && !loaded()) video.pause();                    // not loaded yet, or it cannot play: the place of last time stays
+        else if (video != null && file != null) {
             float pos = video.getCurrentPosition() / 1000f, dur = Math.max(0, video.getDuration()) / 1000f;
             android.content.SharedPreferences.Editor ed = app.prefs().edit().putFloat("vpos_" + file.getName(), pos).putLong("vpost_" + file.getName(), System.currentTimeMillis());
             if (dur > 30) {
