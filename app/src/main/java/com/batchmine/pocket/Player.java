@@ -1415,6 +1415,7 @@ public final class Player extends Activity {
                     }));
             m.item(R.drawable.ic_mn_mic, "Say it after them", "Record yourself and see how close you are", null, () -> chorus(false));
             m.item(R.drawable.ic_pl_repeat, "Say it back", "Hear a line once, say it from memory, then compare", null, () -> chorus(true));
+            m.item(R.drawable.ic_mn_edit, "Dictation", "A line plays, you type it or say it", null, this::dictation);
             m.head("Lines and cards");
             m.item(R.drawable.ic_pl_items, "All lines", null, main.size() + "", this::linesDialog);
             m.item(R.drawable.ic_mn_cards, "Make cards from many lines…", "The marked ones, the new words, or lines with one new word", null, this::cardsMenu);
@@ -1446,6 +1447,17 @@ public final class Player extends Activity {
         double late = delay;
         android.net.Uri u = videoUri(file);
         if (memory) Chorus.memory(this, k -> u, main, i, k -> late); else Chorus.show(this, u, main, i, late);
+    }
+
+    /** Dictation from the line on screen on. */
+    private void dictation() {
+        int i = main.isEmpty() ? -1 : Math.max(0, Subs.around(main, video.getCurrentPosition() / 1000.0 - delay));
+        if (i < 0) { Ui.toast(this, "No line here"); return; }
+        video.pause();
+        double late = delay;
+        android.net.Uri u = videoUri(file);
+        List<Subs.Cue> lines = new ArrayList<>(main);
+        Dictate.show(this, lang, k -> u, lines, i, k -> late, (k, s) -> requestFor(lines.get(k), s));
     }
 
     /** The speaking partner, about what was seen so far (the whole episode when it has only begun). */
