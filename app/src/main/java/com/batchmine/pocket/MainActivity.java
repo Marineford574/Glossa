@@ -1517,12 +1517,8 @@ public final class MainActivity extends Activity {
             List<Object> names = Json.arr(m.get("videos")), ids = Json.arr(m.get("ids"));
             for (int k = 0; k < names.size(); k++) {
                 String want = String.valueOf(names.get(k)), id = k < ids.size() ? String.valueOf(ids.get(k)) : "";
-                for (File f : fs) {
-                    String mine = Vids.idOf(f);
-                    if (!id.isEmpty() && !mine.isEmpty() ? !id.equals(mine) : !Player.videoName(f).equalsIgnoreCase(want)) continue;
-                    if (!p.items.contains(f.getName())) p.items.add(f.getName());
-                    break;
-                }
+                File f = Vids.find(fs, want, id);
+                if (f != null && !p.items.contains(f.getName())) p.items.add(f.getName());
             }
             if (p.id.length() > 2 && !p.items.isEmpty()) keep.add(p);
         }
@@ -2453,10 +2449,8 @@ public final class MainActivity extends Activity {
 
     static File[] videosIn(String cur) {
         App app = App.get();
-        File[] all = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-        if (all == null) return new File[0];
         List<File> out = new ArrayList<>();
-        for (File f : all) if (app.prefs().getString("vpod_" + f.getName(), "").isEmpty()) { String l = vlang(f); if (l.isEmpty() || l.equals(cur)) out.add(f); }
+        for (File f : Vids.all()) if (app.prefs().getString("vpod_" + f.getName(), "").isEmpty()) { String l = vlang(f); if (l.isEmpty() || l.equals(cur)) out.add(f); }
         return out.toArray(new File[0]);
     }
 
