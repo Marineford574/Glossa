@@ -220,7 +220,13 @@ public final class WordStore {
 
     public synchronized List<Map<String, Object>> saved() { return new ArrayList<>(saved); }
 
-    public synchronized void addMined(String word) { mined.add(word.toLowerCase()); save(); }
+    /** Whether the word had no card before. */
+    public synchronized boolean addMined(String word) { boolean fresh = mined.add(word.toLowerCase()); save(); return fresh; }
+
+    public synchronized boolean hasNoCard(String word) { return !mined.contains(word.toLowerCase()); }
+
+    /** Its only card was taken back. */
+    public synchronized void removeMined(String word) { mined.remove(word.toLowerCase()); save(); }
 
     /** A card the PC makes when you sync (video line or sentence with the word); returns its id. */
     public synchronized String addPending(Map<String, Object> card) {

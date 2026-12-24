@@ -106,6 +106,15 @@ public final class Cards {
         return m.isEmpty() ? AnkiDroid.installed(App.get()) : m.equals("anki");
     }
 
+    /** As make(), after you have seen it, when that is wanted (CardSheet.LOOK). For a card made by hand; not for many in a row. */
+    static void ask(Activity a, Request r, Runnable done) {
+        if (!App.get().prefs().getBoolean(CardSheet.LOOK, false) || Tray.on()) { make(a, r, done); return; }
+        CardSheet.show(a, r, "The card", "Make the card", x -> make(a, x, done));
+    }
+
+    /** Whether W stands in SENTENCE. */
+    static boolean has(String sentence, String w) { return !w.isEmpty() && sentence.toLowerCase(Locale.ROOT).contains(w.toLowerCase(Locale.ROOT)); }
+
     public static void make(Activity a, Request r, Runnable done) {
         App app = App.get();
         if (Tray.on()) {
@@ -199,10 +208,15 @@ public final class Cards {
                     if (i >= 0 && i < f.length && v.containsKey(e.getKey())) f[i] = f[i].isEmpty() ? v.get(e.getKey()) : f[i] + "<br>" + v.get(e.getKey());
                 }
                 if (f[0].isEmpty()) f[0] = esc(r.word);
-                AnkiDroid.addNote(a, mid, did, f, "pocket " + r.lang);
-                ws.addMined(r.word);
-                countToday();
-                app.post(() -> { Ui.toast(a, "Card for “" + r.word + "” added to AnkiDroid"); if (done != null) done.run(); });
+                long note = AnkiDroid.addNote(a, mid, did, f, "pocket " + r.lang);
+                Made.Card m = Made.add(r, Made.ANKI, ws.addMined(r.word));
+                m.note = note;
+                Made.put(m);
+                countToday(1);
+                app.post(() -> {
+                    if (failed != null || note < 0) Ui.toast(a, "Card for “" + r.word + "” added to AnkiDroid"); else Made.say(a, m, "Card for “" + r.word + "” added to AnkiDroid");
+                    if (done != null) done.run();
+                });
             } catch (Exception e) {
                 if (failed != null) { app.post(() -> failed.accept(MainActivity.explain(e))); return; }
                 app.post(() -> {
@@ -217,10 +231,10 @@ public final class Cards {
     }
 
     /** One more card made on this phone today (the ones the PC makes are counted there). */
-    private static synchronized void countToday() {
+    static synchronized void countToday(int by) {
         SharedPreferences p = App.get().prefs();
         String k = "cards_" + Stopwatch.day(System.currentTimeMillis());
-        p.edit().putInt(k, p.getInt(k, 0) + 1).apply();
+        p.edit().putInt(k, Math.max(0, p.getInt(k, 0) + by)).apply();
     }
 
     static com.batchmine.pocket.core.SoundTools.Opts soundOpts(SharedPreferences p) {
@@ -234,7 +248,10 @@ public final class Cards {
     private static final java.util.Set<String> SENDING = new java.util.HashSet<>();
 
     /** The waiting cards of LANG go to the PC now (a moment later, so several made quickly go together), from whatever screen; says what became of them. */
-    static void sendSoon(String lang, String word) {
+    static void sendSoon(String lang, String word) { sendSoon(lang, word, null, null); }
+
+    /** CARD (or null): A hears of it when the PC has made it, with Undo and Change. */
+    static void sendSoon(String lang, String word, Activity a, Made.Card card) {
         App app = App.get();
         if (app.pc() == null) return;
         synchronized (SENDING) { if (!SENDING.add(lang)) return; }
@@ -250,8 +267,23 @@ public final class Cards {
                 } catch (java.io.IOException e) { say = "The PC does not answer now. The card for “" + word + "” is kept and goes over at the next sync."; }
                 String s = say;
                 if (!s.isEmpty()) app.post(() -> Ui.toast(app, s));
+                if (card != null && s.startsWith("The PC is making the card")) follow(a, card, System.currentTimeMillis() + 60000);
             });
         }, 1200);
+    }
+
+    /** Asks the PC now and then until it has made CARD (or could not). */
+    private static void follow(Activity a, Made.Card card, long until) {
+        App app = App.get();
+        app.ui.postDelayed(() -> app.bg(() -> {
+            com.batchmine.pocket.core.PcLink pc = app.pc();
+            if (pc == null || System.currentTimeMillis() > until || Ui.gone(a)) return;
+            String st;
+            try { st = Made.find(pc, card); } catch (java.io.IOException e) { return; }
+            if (st.equals("made")) app.post(() -> Made.say(a, card, "The PC made the card for “" + card.r.word + "”"));
+            else if (st.startsWith("failed")) app.post(() -> { if (!Ui.gone(a)) Snack.show(a, "The PC could not make the card for “" + card.r.word + "”" + (st.length() > 8 ? ": " + st.substring(8) : ""), "Change", () -> Made.change(a, card, null), null, null); });
+            else follow(a, card, until);
+        }), 2500);
     }
 
     /** What the PC answered for the cards sent, in one line ("" = nothing was sent, another sync took them). */
@@ -286,9 +318,12 @@ public final class Cards {
             c.put("start", r.start);
             c.put("end", r.end);
         }
-        App.get().store(r.lang).addPending(c);
-        if (App.get().pc() == null) Ui.toast(a, (why == null ? "" : why + ". ") + "The card for “" + r.word + "” is kept for the PC (link it in Settings)");
-        else { if (why != null) Ui.toast(a, why + ": it goes to the PC"); sendSoon(r.lang, r.word); }
+        WordStore ws = App.get().store(r.lang);
+        Made.Card m = Made.add(r, Made.PC, ws.hasNoCard(r.word));
+        m.pend = ws.addPending(c);
+        Made.put(m);
+        if (App.get().pc() == null) Made.say(a, m, (why == null ? "" : why + ". ") + "The card for “" + r.word + "” is kept for the PC (link it in Settings)");
+        else { if (why != null) Ui.toast(a, why + ": it goes to the PC"); sendSoon(r.lang, r.word, a, m); }
         if (done != null) done.run();
     }
 

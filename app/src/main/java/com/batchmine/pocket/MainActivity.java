@@ -2718,6 +2718,8 @@ public final class MainActivity extends Activity {
                 (b, on) -> app.prefs().edit().putBoolean("copy_videos", on).apply());
         Ui.switchRow(g, "Hold new cards in the tray", "Off: a card is made at once. On: read, correct and drop cards first, then send them together.", Tray.on(),
                 (b, on) -> { app.prefs().edit().putBoolean("card_tray", on).apply(); show(); });
+        Ui.switchRow(g, "See a card before it is made", "Its picture, sound and texts, to correct first. Off: it is made at once, and Undo and Change show for a moment.", app.prefs().getBoolean(CardSheet.LOOK, false),
+                (b, on) -> app.prefs().edit().putBoolean(CardSheet.LOOK, on).apply());
         Ui.pickRow(g, "SubDL key (subtitle search on the phone)", app.prefs().getString("subdl_key", "").isEmpty() ? "not set" : "set", v -> {
             android.widget.EditText kx = Ui.input(this, app.prefs().getString("subdl_key", ""), "free key from subdl.com");
             Ui.dialog(this).setTitle("SubDL key").setView(kx).setPositiveButton("Save", (d, w) -> { app.prefs().edit().putString("subdl_key", kx.getText().toString().trim()).apply(); show(); }).setNegativeButton("Cancel", null).show();

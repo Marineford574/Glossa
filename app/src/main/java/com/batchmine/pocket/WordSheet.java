@@ -322,7 +322,7 @@ public final class WordSheet {
         LinearLayout sites = Ui.row(a);
         sites.setPadding(0, Ui.dp(a, 8), 0, 0);
         sitesScroll.addView(sites);
-        final TextView[] whereBtn = {null};
+        final TextView[] whereBtn = {null}, lookBtn = {null};
         final Runnable[] relook = {() -> { }};
         final Runnable[] pcEntry = {() -> { }};
         final Runnable[] drawSitesAgain = {() -> { }};
@@ -330,7 +330,7 @@ public final class WordSheet {
             sites.removeAllViews();
             String w = wIn.getText().toString().trim();
             if (w.isEmpty()) return;
-            if (whereBtn[0] != null) { if (whereBtn[0].getParent() != null) ((ViewGroup) whereBtn[0].getParent()).removeView(whereBtn[0]); }
+            for (TextView b : new TextView[]{whereBtn[0], lookBtn[0]}) if (b != null && b.getParent() != null) ((ViewGroup) b.getParent()).removeView(b);
             java.util.function.Consumer<TextView> put = c -> {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 36));
                 lp.rightMargin = Ui.dp(a, 8);
@@ -352,7 +352,7 @@ public final class WordSheet {
                 put.accept(tool(a, "✨ " + hp[0], hp[0], v -> Ai.study(a, hp[0], hp[1], lang, wIn.getText().toString().trim(), sentence.get(), "")));
             if (Conj.offered(lang, lem)) put.accept(tool(a, "Conjugation", "Conjugation", v -> Conj.show(a, lang, lem)));       // 5  the PC's conjugation table
             if (res[0] != null) put.accept(tool(a, "Base form", "Which word this is a form of", v -> PcDicts.choose(a, lang, w, hasSentence ? sentence.get() : "", res[0], () -> { if (d.isShowing()) relook[0].run(); })));
-            if (whereBtn[0] != null) put.accept(whereBtn[0]);
+            if (whereBtn[0] != null) { put.accept(whereBtn[0]); if (!Tray.on()) put.accept(lookBtn[0]); }
             for (String[] site : com.batchmine.pocket.core.Sites.urls(lang, w))
                 put.accept(tool(a, site[0] + " ↗", "Look it up on " + site[0], v -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site[1]))); } catch (RuntimeException e) { Ui.toast(a, "No browser to open it"); } }));
         };
@@ -390,6 +390,10 @@ public final class WordSheet {
             drawWhere.run();
         });
         drawWhere.run();
+        TextView look = tool(a, "", "See the card before it is made", null);                 // the same switch as in the card's own sheet
+        Runnable drawLook = () -> look.setText(app.prefs().getBoolean(CardSheet.LOOK, false) ? "See it first: on" : "See it first: off");
+        look.setOnClickListener(v -> { app.prefs().edit().putBoolean(CardSheet.LOOK, !app.prefs().getBoolean(CardSheet.LOOK, false)).apply(); drawLook.run(); });
+        drawLook.run();
         // the word states of the PC's My colours (keys 1-4 / x there), behind the first chip under the word; synced both ways (8 Dec 2026)
         TextView stateChip = chip(a, "New ▾");
         Runnable drawLv = () -> {
@@ -418,7 +422,7 @@ public final class WordSheet {
         });
         drawLv.run();
         meta.addView(stateChip);
-        if (base != null) { whereBtn[0] = where; drawSites.run(); }
+        if (base != null) { whereBtn[0] = where; lookBtn[0] = look; drawSites.run(); }
         box.addView(btns);
         d.setContentView(box);
         Ui.edges(box);
@@ -517,7 +521,7 @@ public final class WordSheet {
                 }
             }
             d.dismiss();
-            Cards.make(a, r, () -> { if (onChange != null) onChange.changed(); });
+            Cards.ask(a, r, () -> { if (onChange != null) onChange.changed(); });
         });
         if (Ui.gone(a)) { if (closed != null) closed.run(); return; }
         // game controller: D-pad up / down frame a definition, A ticks it (no definition framed: A makes the card), Menu makes the card, X known, Y save, B close
