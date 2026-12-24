@@ -14,13 +14,13 @@ import android.widget.TextView;
 
 import com.batchmine.pocket.core.Book;
 import com.batchmine.pocket.core.Json;
+import com.batchmine.pocket.core.Plain;
 import com.batchmine.pocket.core.Subs;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -35,17 +35,9 @@ final class Finder {
         Found(String group, String title, String sub, Runnable open) { this.group = group; this.title = title; this.sub = sub; this.open = open; }
     }
 
-    /** Small letters without accents, as people type on a phone; as long as S, so places in one are places in the other. */
-    static String plain(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            String d = java.text.Normalizer.normalize(String.valueOf(s.charAt(i)), java.text.Normalizer.Form.NFD).toLowerCase(Locale.ROOT);
-            b.append(d.isEmpty() ? s.charAt(i) : d.charAt(0));
-        }
-        return b.toString();
-    }
+    static String plain(String s) { return Plain.of(s); }
 
-    private static boolean all(String plain, String[] parts) { for (String p : parts) if (!plain.contains(p)) return false; return true; }
+    private static boolean all(String plain, String[] parts) { return Plain.all(plain, parts); }
 
     static void open(MainActivity a) {
         LinearLayout l = Ui.col(a);
@@ -162,8 +154,9 @@ final class Finder {
                 if (hits.isEmpty()) g.addView(Ui.hint(a, "No line of your books and subtitles here has this."));
                 for (Lookup.Hit h : hits) {
                     SpannableString s = new SpannableString(h.text);
-                    String p = plain(h.text);
-                    for (String w : plain(text).split(" ")) for (int i = p.indexOf(w); i >= 0; i = p.indexOf(w, i + w.length())) s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), i, i + w.length(), 0);
+                    Plain p = Plain.map(h.text);
+                    for (String w : plain(text).split(" ")) for (int i = p.text.indexOf(w); i >= 0; i = p.text.indexOf(w, i + w.length()))
+                        s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), p.from(i), p.to(i + w.length()), 0);
                     LinearLayout r = Kit.pictureRow(a, null, "", h.where, null, v -> {
                         if (h.video != null) { d.dismiss(); a.startActivity(new Intent(a, Player.class).putExtra("path", h.video.getPath()).putExtra("at", h.cue.start)); }
                         else Lookup.open(a, h.text);
@@ -185,6 +178,7 @@ final class Finder {
         for (MainActivity.BookInfo bi : a.bookList(lang)) {
             if (!still.wanted() || out.size() >= max * 5) break;
             try {
+                if (!BookIndex.has(bi.file, ps)) continue;
                 for (Book.Chapter c : Book.read(bi.file).chapters) for (String p : c.paras) {
                     if (!all(plain(p), ps)) continue;
                     for (String s : p.split("(?<=[.!?…»”\"。！？])\\s*(?=\\P{Ll})")) if (s.length() < 400 && all(plain(s), ps)) {

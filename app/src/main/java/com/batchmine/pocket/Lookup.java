@@ -95,9 +95,12 @@ final class Lookup {
         Map<String, Boolean> memo = new HashMap<>();
         List<Hit> out = new ArrayList<>();
         File[] books = app.dir("books").listFiles((d, n) -> n.endsWith(".json"));
+        List<String> stems = new ArrayList<>();
+        for (String c : cands) stems.add(com.batchmine.pocket.core.Plain.of(stem(c)));
         if (books != null) for (File f : books) {
             if (out.size() >= max * 3) break;
             try {
+                if (!BookIndex.any(f, stems)) continue;
                 Book b = Book.read(f);
                 if (!b.lang.isEmpty() && !b.lang.equals(lang)) continue;
                 String title = app.prefs().getString("btitle_" + b.id, b.title);
@@ -157,9 +160,11 @@ final class Lookup {
     /** A cheap test before the real one: does the text hold the first few letters of some form? */
     private static boolean mayHave(String text, Set<String> cands) {
         String t = text.toLowerCase(Locale.ROOT);
-        for (String c : cands) if (c.length() >= 3 ? t.contains(c.substring(0, Math.max(3, c.length() - 3))) : t.contains(c)) return true;
+        for (String c : cands) if (t.contains(stem(c))) return true;
         return false;
     }
+
+    private static String stem(String c) { return c.length() >= 3 ? c.substring(0, Math.max(3, c.length() - 3)) : c; }
 
     private static boolean matches(String sentence, String lang, Set<String> cands, Map<String, Boolean> memo) {
         if (sentence.length() < 12 || sentence.length() > 240) return false;

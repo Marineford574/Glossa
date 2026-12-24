@@ -1,6 +1,5 @@
 package com.batchmine.pocket.core;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,31 +14,19 @@ public final class BookFind {
         public Hit(int chapter, int para, int from, int to) { this.chapter = chapter; this.para = para; this.from = from; this.to = to; }
     }
 
-    /** One plain small letter for every letter of S, so that places in it are places in S. */
-    static String fold(String s) {
-        char[] c = s.toCharArray();
-        for (int i = 0; i < c.length; i++) {
-            char x = c[i];
-            if (x < 128) { c[i] = Character.toLowerCase(x); continue; }
-            if (x == '’' || x == '‘' || x == 'ʼ') { c[i] = '\''; continue; }
-            if (x == '\u00A0' || x == '\u2028') { c[i] = ' '; continue; }
-            if (x >= 0x3040 && x < 0xD7A4) continue;                       // Japanese and Korean marks are part of the letter
-            c[i] = Character.toLowerCase(Normalizer.normalize(String.valueOf(x), Normalizer.Form.NFD).charAt(0));
-        }
-        return new String(c);
-    }
-
     /** The first MOST places in the order of the book. */
     public static List<Hit> find(Book b, String what) {
         List<Hit> out = new ArrayList<>();
-        String w = fold(Normalizer.normalize(what.trim(), Normalizer.Form.NFC).replaceAll("\\s+", " "));
+        String w = Plain.of(what.trim().replaceAll("\\s+", " "));
         if (w.isEmpty()) return out;
         for (int c = 0; c < b.chapters.size(); c++) {
             List<String> ps = b.chapters.get(c).paras;
             for (int p = 0; p < ps.size(); p++) {
-                String t = fold(ps.get(p).replace('\n', ' '));
+                String para = ps.get(p).replace('\n', ' '), t = Plain.of(para);
+                if (!t.contains(w)) continue;
+                Plain at0 = Plain.map(para);
                 for (int at = t.indexOf(w); at >= 0; at = t.indexOf(w, at + w.length())) {
-                    out.add(new Hit(c, p, at, at + w.length()));
+                    out.add(new Hit(c, p, at0.from(at), at0.to(at + w.length())));
                     if (out.size() >= MOST) return out;
                 }
             }

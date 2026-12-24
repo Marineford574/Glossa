@@ -39,13 +39,19 @@ final class Folders {
         Result r = new Result();
         ContentResolver cr = c.getContentResolver();
         String rootId = DocumentsContract.getTreeDocumentId(tree);
-        Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId);
-        try (Cursor q = cr.query(rootDoc, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
-            if (q != null && q.moveToFirst()) r.rootName = q.getString(0);
-        } catch (RuntimeException ignored) { /* the name stays empty */ }
-        if (r.rootName == null || r.rootName.isEmpty()) { String t = rootId.replaceAll("^.*[:/]", ""); r.rootName = t.isEmpty() ? "Folder" : t; }
+        r.rootName = name(c, tree);
         walk(cr, tree, rootId, new ArrayList<>(), r, 0);
         return r;
+    }
+
+    /** The name of a chosen folder. */
+    static String name(Context c, Uri tree) {
+        String rootId = DocumentsContract.getTreeDocumentId(tree), n = "";
+        try (Cursor q = c.getContentResolver().query(DocumentsContract.buildDocumentUriUsingTree(tree, rootId), new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (q != null && q.moveToFirst()) n = q.getString(0);
+        } catch (RuntimeException ignored) { /* the end of its address then */ }
+        if (n == null || n.isEmpty()) n = rootId.replaceAll("^.*[:/]", "");
+        return n.isEmpty() ? "Folder" : n;
     }
 
     private static void walk(ContentResolver cr, Uri tree, String id, List<String> rel, Result r, int depth) {

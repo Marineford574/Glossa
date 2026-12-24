@@ -81,6 +81,9 @@ final class Review {
         } catch (IOException e) { App.get().report("the review dates were not kept", e); }
     }
 
+    /** After a restore: the dates are read again from disk. */
+    static synchronized void forget() { PLAN.clear(); }
+
     static synchronized boolean due(String lang, String key, long now) {
         Object o = Json.obj(plan(lang).get("items")).get(key);
         return o == null || Json.num(Json.obj(o).get("due"), 0) <= now;
@@ -156,19 +159,16 @@ final class Review {
     }
 
     // ---------------------------------------------------------------- what there is to review
-    static void register() { Extras.homeCard("review_round", 120, Review::homeCard); }
-
     /** Everything due now, the lines of your videos and the fading words mixed, at most one card for a word. */
-    static List<Item> due(MainActivity a) {
+    static List<Item> due(String lang) {
         App app = App.get();
-        String lang = app.lang();
         long now = System.currentTimeMillis();
         List<List<Item>> kinds = new ArrayList<>();
         for (int i = 0; i < 3; i++) kinds.add(new ArrayList<>());
-        for (File f : a.myVideos()) for (Marks.Line m : Marks.list(f.getName())) {
+        for (File f : MainActivity.videosIn(lang)) for (Marks.Line m : Marks.list(f.getName())) {
             Item it = new Item();
             it.key = "l:" + f.getName() + ":" + Math.round(m.start * 10);
-            it.text = m.text; it.video = f; it.start = m.start; it.from = a.vtitle(f) + " · " + Ui.time(m.start);
+            it.text = m.text; it.video = f; it.start = m.start; it.from = MainActivity.titleOf(f) + " · " + Ui.time(m.start);
             kinds.get(0).add(it);
         }
         for (Map<String, Object> s : app.store(lang).saved()) {
@@ -208,16 +208,8 @@ final class Review {
 
     static void ask(MainActivity a) { PcMore.askFading(a); }
 
-    private static void homeCard(MainActivity a, LinearLayout l) {
-        ask(a);
-        int n = due(a).size();
-        if (n == 0) return;
-        int round = Math.min(ROUND, n);
-        Kit.add(l, Kit.actionCard(a, n + (n == 1 ? " line" : " lines") + " to review", "Hear it, guess the word, see the answer: about " + Math.max(1, round / 4) + " min", "Start", v -> open(a)));
-    }
-
     static void open(MainActivity a) {
-        List<Item> all = due(a);
+        List<Item> all = due(App.get().lang());
         if (all.isEmpty()) { Ui.alert(a, "Nothing to review now", "Mark a line in the player with the star, or save a word: it comes back here."); return; }
         new Round(a, new ArrayList<>(all.subList(0, Math.min(ROUND, all.size()))), all.size()).show();
     }

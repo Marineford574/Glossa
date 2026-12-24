@@ -348,6 +348,12 @@ public class CoreTest {
       Book fb = Book.fromText("Capitolo 1\n\nPerché no? E perche’ sì, perché.\n\nSecondo paragrafo.\n\nCapitolo 2\n\nAltro: PERCHÉ?", "T");
       List<BookFind.Hit> hits = BookFind.find(fb, "perche");
       check("find: accents and capitals do not matter, in the book's order", hits.size() == 4 && hits.get(0).from == 0 && hits.get(3).chapter == 1 && BookFind.around(fb, hits.get(3))[1].equals("PERCHÉ") && BookFind.next(hits, 0, 1) == 3 && BookFind.next(hits, 1, 5) == 0, hits.size());
+      Plain pl = Plain.map("Die Stra\u00DFe, \u00C6on, e\u0301t");
+      check("plain: one letter as two, accents of their own, and the way back", pl.text.equals("die strasse, aeon, et") && "Stra\u00DFe".equals("Die Stra\u00DFe, \u00C6on, e\u0301t".substring(pl.from(4), pl.to(11)))
+          && "e\u0301".equals("Die Stra\u00DFe, \u00C6on, e\u0301t".substring(pl.from(19), pl.to(20))) && Plain.of("\u0110ak \u0141\u00F3d\u017A \u00D8l \u304C").equals("dak lodz ol \u304C"), pl.text);
+      Book pb = new Book(); Book.Chapter pc1 = new Book.Chapter("x"); pc1.paras.add("Auf der Stra\u00DFe steht ein \u0111ak."); pb.chapters.add(pc1);
+      BookFind.Hit ph = BookFind.find(pb, "strasse").get(0);
+      check("find: \u00DF is found as ss, \u0111 as d", ph.from == 8 && ph.to == 14 && BookFind.find(pb, "dak").size() == 1, ph.from + " " + ph.to);
       check("find: nothing asked, nothing found", BookFind.find(fb, "  ").isEmpty() && BookFind.find(fb, "zzz").isEmpty(), "");
       Map<String,Object> bm = Bookmarks.make(fb, 1, 0, 1000);
       Map<String,Object> theirs = new LinkedHashMap<>(); theirs.put("id", "b1"); theirs.put("pi", 2.0); theirs.put("label", "2 · Secondo paragrafo."); theirs.put("t", 5.0);

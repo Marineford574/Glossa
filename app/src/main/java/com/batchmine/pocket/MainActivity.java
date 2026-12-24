@@ -39,7 +39,7 @@ import java.util.Map;
 
 /** The main screen: Home (continue, shelves), Books, Videos, Words and Settings, with the language and the sync button on top. */
 public final class MainActivity extends Activity {
-    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16;
+    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17;
     private App app;
     private FrameLayout body;
     private TextView langBtn, status, pageTitle;
@@ -518,6 +518,7 @@ public final class MainActivity extends Activity {
         Reminder.touch(this);
         Reminder.schedule(this);
         Stopwatch.tidy();
+        app.later(AutoBackup::maybe, 8000);                                 // when Home stands
         if (!updateAsked) {
             updateAsked = true;
             if (System.currentTimeMillis() - app.prefs().getLong("update_checked", 0) > 20L * 3600 * 1000) checkUpdate(false);
@@ -1000,16 +1001,14 @@ public final class MainActivity extends Activity {
         }
         if (recent.size() > 1) l.addView(new View(this), new LinearLayout.LayoutParams(1, Ui.dp(this, Kit.GAP - 8)));
 
-        // 1b. Today (13 Dec 2026): short things to do now - the Mining queue to swipe and AnkiDroid's reviews (both filled in when they answer)
-        todayFeed(l);
+        // 1b. Today: what waits, as one list with one time (the lines to review, AnkiDroid, the Mining queue, the tray)
+        Today.add(this, l);
+        if (AutoBackup.trouble()) Kit.add(l, Kit.actionCard(this, "The weekly backup did not work", AutoBackup.error(), "Look", v -> toSettings("BACKUP")));
 
         // 2. the rings and the week, "Continue from the PC"
         Extras.addHomeCards(this, l, 0, 300);
 
-        // 3. things that ask for you: the card tray, linking the PC
-        int tray = Tray.count();
-        if (tray > 0) Kit.add(l, Kit.actionCard(this, tray + (tray == 1 ? " card in the tray" : " cards in the tray"),
-                app.pc() == null ? "Made when you send them" : "Look them over, then make them all at once", "Review", v -> Tray.show(this, this::show)));
+        // 3. linking the PC
         if (app.pc() == null)
             Kit.add(l, Kit.actionCard(this, "Link the PC", "Exchange words, cards and where you stopped with Glossa on the PC.", "Link", v -> toSettings()));
         {   // quick actions as one row of Material 3 assist chips (they were three big cards)
@@ -1029,36 +1028,6 @@ public final class MainActivity extends Activity {
     // the blocks of Home that are registered in Extras (they can be moved or added to there)
     void homeToday(LinearLayout l) { todayBox(l); }
 
-    private static volatile long feedAt;
-    private static volatile String feedLang = "";
-    private static volatile int[] feedQ, feedDue;
-
-    /** The Mining queue (from the PC) and the cards due in AnkiDroid as two cards; each is added when it answers, nothing when there is nothing. */
-    private void todayFeed(LinearLayout l) {
-        LinearLayout slot = Ui.col(this);
-        l.addView(slot);
-        PcLink pc = app.pc();
-        String lang = app.lang();
-        app.bg(() -> {
-            long now = System.currentTimeMillis();
-            boolean fresh = now - feedAt < 60000 && lang.equals(feedLang);      // Home is drawn often: the PC is asked at most once a minute
-            int[] q = fresh ? feedQ : pc == null ? null : SwipeQueue.counts(pc, lang);
-            int[] due = fresh ? feedDue : AnkiDroid.dueToday(this);
-            if (!fresh) { feedAt = now; feedLang = lang; feedQ = q; feedDue = due; }
-            app.post(() -> {
-                if (!slot.isAttachedToWindow() && slot.getParent() == null) return;
-                if (q != null && q[0] > 0)
-                    Kit.add(slot, Kit.actionCard(this, q[0] + (q[0] == 1 ? " sentence" : " sentences") + " in the Mining queue",
-                            "Swipe right to keep, left to drop: about " + Math.max(1, q[0] / 12) + " min" + (q[1] > 0 ? " · " + q[1] + " kept, waiting for cards" : ""),
-                            "Swipe", v -> SwipeQueue.open(this, () -> { feedAt = 0; show(); })));
-                else if (q != null && q[1] > 0)
-                    Kit.add(slot, Kit.actionCard(this, q[1] + " kept sentences wait for cards", "Make them on the PC with their sound and picture.", "Open", v -> SwipeQueue.open(this, this::show)));
-                if (due != null && due[0] + due[1] > 0)
-                    Kit.add(slot, Kit.actionCard(this, due[0] + " reviews" + (due[1] > 0 ? " and " + due[1] + " new cards" : "") + " in AnkiDroid",
-                            "About " + Math.max(1, (due[0] * 8 + due[1] * 20) / 60) + " min", "Review", v -> AnkiDroid.openAnkiDroid(this)));
-            });
-        });
-    }
     void homeWeek(LinearLayout l) { weekBox(l); }
     void homeReview(LinearLayout l) { reviewBox(l); }
     void homeTrouble(LinearLayout l) { troubleBox(l); }
@@ -1087,6 +1056,7 @@ public final class MainActivity extends Activity {
         box.addView(v, new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88)));
         TextView t = Ui.text(this, label, 12, Ui.DIM);
         t.setPadding(0, Ui.dp(this, 4), 0, 0);
+        t.setGravity(Gravity.CENTER);
         box.addView(t);
         return box;
     }
@@ -1101,7 +1071,7 @@ public final class MainActivity extends Activity {
         int cards = sp.getInt("cards_" + today, 0) + (fresh ? sp.getInt(app.lk("pc_cards_today"), 0) : 0);     // made here in AnkiDroid, and made on the PC
         for (Map<String, Object> c : app.store(app.lang()).pending()) if (today.equals(Stopwatch.day((long) Json.num(c.get("made"), 0)))) cards++;      // on their way to the PC
         int mins = Math.round((Stopwatch.seconds(today, "watch") + Stopwatch.seconds(today, "read")) / 60f) + (fresh ? sp.getInt(app.lk("pc_min_today"), 0) : 0);
-        l.addView(Ui.title(this, "Today"));
+        l.addView(Ui.title(this, "Your goals today"));
         LinearLayout card = Ui.card(this);
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER);
@@ -1206,7 +1176,7 @@ public final class MainActivity extends Activity {
         int total = 0;
         for (File f : with) { int[] c = Marks.counts(f.getName()); total += c[0] + c[1]; }
         LinearLayout head = Ui.row(this);
-        head.addView(Ui.weight(Ui.title(this, "Review"), 1));
+        head.addView(Ui.weight(Ui.title(this, "Lines without a card"), 1));
         TextView n = Ui.text(this, total + (total == 1 ? " line" : " lines"), 13, Ui.DIM);
         head.addView(n);
         Ui.add(l, head, 0);
@@ -1942,9 +1912,9 @@ public final class MainActivity extends Activity {
         Runnable draw = () -> {
             grid.removeAllViews();
             List<View> cells = new ArrayList<>();
-            String q = max > 0 ? "" : pcFind.toLowerCase(Locale.ROOT);
+            String q = max > 0 ? "" : Finder.plain(pcFind);
             for (PcVideos.Series s : pcs) {
-                if (!q.isEmpty() && !s.name.toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (!q.isEmpty() && !Finder.plain(s.name).contains(q)) continue;
                 if (max > 0 && cells.size() >= max) break;
                 PcVideos.Item n = s.next();
                 int done = s.done(), copies = s.copies();
@@ -2470,8 +2440,8 @@ public final class MainActivity extends Activity {
 
     // ---- which language a video is for, and how it is named
     /** The language a video belongs to: the one chosen when it was added, else from its subtitle files (the learning language, not English), else "" (unknown). */
-    private String vlang(File f) {
-        String own = app.prefs().getString("vlang_" + f.getName(), "");
+    private static String vlang(File f) {
+        String own = App.get().prefs().getString("vlang_" + f.getName(), "");
         if (!own.isEmpty()) return own;
         java.util.Set<String> found = new java.util.LinkedHashSet<>();
         for (File sf : Player.subsOf(f)) found.add(Player.guessLang(sf.getName()));
@@ -2479,11 +2449,13 @@ public final class MainActivity extends Activity {
     }
 
     /** The videos for the language on show (podcast episodes have their own page); videos whose language is not known yet appear everywhere (long-press → Set language). */
-    File[] myVideos() {
+    File[] myVideos() { return videosIn(app.lang()); }
+
+    static File[] videosIn(String cur) {
+        App app = App.get();
         File[] all = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
         if (all == null) return new File[0];
         List<File> out = new ArrayList<>();
-        String cur = app.lang();
         for (File f : all) if (app.prefs().getString("vpod_" + f.getName(), "").isEmpty()) { String l = vlang(f); if (l.isEmpty() || l.equals(cur)) out.add(f); }
         return out.toArray(new File[0]);
     }
@@ -2638,7 +2610,9 @@ public final class MainActivity extends Activity {
     private void setVideoLang(File f, String lang) { app.prefs().edit().putString("vlang_" + f.getName(), lang).apply(); }
 
     /** What to call a video: the series name for an episode, a cleaned-up name for a film. */
-    String vtitle(File f) {
+    String vtitle(File f) { return titleOf(f); }
+
+    static String titleOf(File f) {
         Shows.Ep e = Player.epOf(f);
         return !e.show.isEmpty() ? e.show : Shows.pretty(Player.videoName(f));
     }
@@ -2909,7 +2883,7 @@ public final class MainActivity extends Activity {
         List<Map<String, Object>> pend = ws.pending();
         List<Map<String, Object>> saved = ws.saved();
         int tray = Tray.count();
-        todayFeed(l);                                                           // review first: AnkiDroid's cards and the Mining queue, when there are any
+        Today.add(this, l);                                                     // what waits comes first
         List<View> acts = new ArrayList<>();
         acts.add(Kit.assist(this, "Look up a sentence", "Look up a sentence", true, v -> Lookup.open(this, null)));
         if (!pend.isEmpty()) acts.add(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
@@ -3256,7 +3230,7 @@ public final class MainActivity extends Activity {
 
         l.addView(Ui.section(this, "Reminder"));
         g = Ui.group(this);
-        Ui.switchRow(g, "Remind me once a day", "A notification at the time below, on days you have not opened the app yet.", Reminder.on(app.prefs()),
+        Ui.switchRow(g, "Remind me once a day", "It says what waits, like “8 lines to review: about 2 min”. Only on days you have not opened the app yet.", Reminder.on(app.prefs()),
                 (b, on) -> { Reminder.enable(this, on); });
         int rm = Reminder.minutes(app.prefs());
         Ui.pickRow(g, "Time", String.format(Locale.getDefault(), "%02d:%02d", rm / 60, rm % 60), v ->
@@ -3273,7 +3247,13 @@ public final class MainActivity extends Activity {
 
         l.addView(Ui.section(this, "Backup"));
         g = Ui.group(this);
-        Ui.pickRow(g, "Make a backup", "words, details, settings, books, tray", v -> {
+        Ui.switchRow(g, "Back up by itself every week", "The last four are kept, also when the app is removed.", AutoBackup.on(), (b, on) -> { app.prefs().edit().putBoolean("ab_on", on).apply(); show(); });
+        if (AutoBackup.on()) {
+            Ui.pickRow(g, "Weekly backup: folder", AutoBackup.place(), v -> backupPlace());
+            if (AutoBackup.placed()) Ui.pickRow(g, "Weekly backup: the last one", !AutoBackup.error().isEmpty() ? "It did not work: " + AutoBackup.error() : AutoBackup.last() == 0 ? "none yet; tap to make it now" : Ui.ago(AutoBackup.last()),
+                    v -> { Ui.toast(this, "Making a backup…"); backupNow(); });
+        }
+        Ui.pickRow(g, "Make a backup", "words, settings, highlights, review, books", v -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/zip");
@@ -3285,7 +3265,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Choose the file", (d, w) -> pick(REQ_RESTORE, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"}, false))
                 .setNegativeButton("Cancel", null).show());
         Ui.add(l, g, 0);
-        l.addView(Ui.hint(this, "Dictionaries are not in it (import them again, a minute or two each); videos stay where they are."));
+        l.addView(Ui.hint(this, "Dictionaries are not in it (import them again, a minute or two each); videos stay where they are. The weekly backup also leaves out the link to the PC and your keys."));
 
         // ---- controller
         l.addView(Ui.section(this, "Game controller"));
@@ -3612,6 +3592,16 @@ public final class MainActivity extends Activity {
         }
         if (res != RESULT_OK || data == null) return;
         if (req == REQ_BACKUP && data.getData() != null) { makeBackup(data.getData()); return; }
+        if (req == REQ_ABFOLDER && data.getData() != null) {
+            Uri tree = data.getData();
+            try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
+            catch (RuntimeException e) { Ui.alert(this, "That folder cannot be used", "Android does not let Glossa keep writing to it. Choose another one."); return; }
+            app.bg(() -> {
+                String name = Folders.name(this, tree);
+                app.post(() -> { AutoBackup.choose(tree, name); show(); backupNow(); });
+            });
+            return;
+        }
         if (req == REQ_RESTORE && data.getData() != null) { restoreBackup(data.getData()); return; }
         if ((req == REQ_VFOLDER || req == REQ_BFOLDER) && data.getData() != null) {
             Uri tree = data.getData();
@@ -3710,17 +3700,34 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private Map<String, File> backupFolders() {
-        Map<String, File> m = new java.util.LinkedHashMap<>();
-        m.put("words", app.dir("words"));
-        m.put("books", app.dir("books"));
-        return m;
+    /** Where the weekly backup goes. */
+    private void backupPlace() {
+        if (android.os.Build.VERSION.SDK_INT < 29) { pickBackupFolder(); return; }
+        Ui.choose(this, "Keep the weekly backup in", new String[]{"Downloads/Glossa", "A folder I choose"}, app.prefs().getString("ab_tree", "").isEmpty() ? 0 : 1, i -> {
+            if (i == 1) { pickBackupFolder(); return; }
+            AutoBackup.choose(null, "");
+            show();
+        });
+    }
+
+    private void pickBackupFolder() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i, REQ_ABFOLDER);
+    }
+
+    private void backupNow() {
+        AutoBackup.now(err -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (err.isEmpty()) Ui.toast(this, "Saved in " + AutoBackup.place()); else Ui.alert(this, "The backup was not saved", err);
+            show();
+        });
     }
 
     private void makeBackup(Uri to) {
         app.bg(() -> {
             try (java.io.OutputStream o = getContentResolver().openOutputStream(to)) {
-                int n = com.batchmine.pocket.core.Backup.write(o, app.prefs().getAll(), backupFolders());
+                int n = com.batchmine.pocket.core.Backup.write(o, app.prefs().getAll(), AutoBackup.folders());
                 app.post(() -> Ui.alert(this, "Backup saved", n + " files and all settings are in the backup."));
             } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "The backup was not saved", ex.toString())); }
         });
@@ -3729,13 +3736,13 @@ public final class MainActivity extends Activity {
     private void restoreBackup(Uri from) {
         app.bg(() -> {
             try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
-                com.batchmine.pocket.core.Backup.Result r = com.batchmine.pocket.core.Backup.read(in, backupFolders(), com.batchmine.pocket.core.Backup.names("books"));
+                com.batchmine.pocket.core.Backup.Result r = com.batchmine.pocket.core.Backup.read(in, AutoBackup.folders(), com.batchmine.pocket.core.Backup.names("books"));
                 android.content.SharedPreferences.Editor e = app.prefs().edit();
                 String link = app.prefs().getString("pc_link", "");
                 for (Map.Entry<String, com.batchmine.pocket.core.Backup.Pref> x : r.prefs.entrySet()) {
                     String k = x.getKey();
                     Object v = x.getValue().value;
-                    if (k.equals("pc_link") && !link.isEmpty()) continue;
+                    if (k.equals("pc_link") && !link.isEmpty() || k.startsWith("ab_")) continue;       // (the weekly backup's folder belongs to the phone it was chosen on)
                     switch (x.getValue().type) {
                         case "b": e.putBoolean(k, Boolean.TRUE.equals(v)); break;
                         case "i": e.putInt(k, (int) Json.num(v, 0)); break;
@@ -3747,6 +3754,7 @@ public final class MainActivity extends Activity {
                 }
                 e.apply();
                 app.forgetStores();
+                Review.forget();
                 app.post(() -> { Ui.alert(this, "Restored", r.prefs.size() + " settings and " + r.files + " files came back. Close the app and open it again to see everything."); show(); });
             } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "Could not restore", ex.toString())); }
         });
