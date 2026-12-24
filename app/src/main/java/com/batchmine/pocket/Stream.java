@@ -169,8 +169,10 @@ final class Stream {
     }
 
     /** The same with nothing said or asked. */
-    static void copyQuietly(Activity a, List<Map<String, Object>> vs) {
-        for (Map<String, Object> v : vs) Jobs.add(a, job(v, App.get().lang()));
+    static void copyQuietly(android.content.Context a, List<Map<String, Object>> vs) { copyQuietly(a, vs, App.get().lang()); }
+
+    static void copyQuietly(android.content.Context a, List<Map<String, Object>> vs, String lang) {
+        for (Map<String, Object> v : vs) Jobs.add(a, job(v, lang));
     }
 
     static String jobId(Map<String, Object> v) {

@@ -44,13 +44,11 @@ public final class MainActivity extends Activity {
     private FrameLayout body;
     private TextView langBtn, status, pageTitle;
     private String tab = "home";
-    private static volatile boolean syncing;
 
-    static boolean syncing() { return syncing; }
+    static boolean syncing() { return Sync.busy(); }
     private final List<View> tabs = new ArrayList<>();
     private TextView syncBtn;
     private PcBar pcBar;                                      // what plays on the PC, above the tabs
-    private String syncErr = "";                              // the last quiet sync's trouble ("" = none)
     private android.widget.ImageView gear;
     private String before = "home";
     private String openShow, openPc, openPod, openBookId, openList, openMore, tagFilter = "", bookTagFilter = "";                       // a series page / a book page is open inside its tab                             // the tab to go back to from Settings
@@ -68,6 +66,8 @@ public final class MainActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 4), 0);
         Extras.register();
+        Sync.look = look;
+        Night.schedule(this);
         pageTitle = Ui.text(this, "Read", 26, Ui.TEXT);                         // (21 Dec 2026) the title shares the row with the actions: more room for the page
         pageTitle.setTypeface(Ui.bold());
         pageTitle.setSingleLine(true);
@@ -451,6 +451,10 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); if (pcBar != null) pcBar.stop();
         Jobs.unlisten(jobs); if (body != null) body.removeCallbacks(autoSync); }
 
+    private final Runnable look = this::recreate;                 // the PC has other colours now
+
+    @Override protected void onDestroy() { if (Sync.look == look) Sync.look = null; super.onDestroy(); }
+
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putString("tab", tab); o.putString("before", before); }
 
     private void openSettings() {
@@ -514,11 +518,13 @@ public final class MainActivity extends Activity {
         show();
         pcBar.start();
         Jobs.listen(jobs);
+        Jobs.wake(this);
         Jobs.restore(this);
         Reminder.touch(this);
         Reminder.schedule(this);
         Stopwatch.tidy();
         app.later(AutoBackup::maybe, 8000);                                 // when Home stands
+        app.later(() -> News.maybe(app.lang()), 12000);
         if (!updateAsked) {
             updateAsked = true;
             if (System.currentTimeMillis() - app.prefs().getLong("update_checked", 0) > 20L * 3600 * 1000) checkUpdate(false);
@@ -535,7 +541,7 @@ public final class MainActivity extends Activity {
         int is = PcBar.reach;
         boolean here = is == PcBar.HERE;
         String dot = app.pc() == null ? "" : here ? "● " : "○ ";
-        String s = app.pc() == null ? "Link PC" : syncing && here ? "Syncing…" : here ? "PC on" : is == PcBar.GONE ? "PC off" : is == PcBar.REFUSED ? "Link again" : "PC…";
+        String s = app.pc() == null ? "Link PC" : syncing() && here ? "Syncing…" : here ? "PC on" : is == PcBar.GONE ? "PC off" : is == PcBar.REFUSED ? "Link again" : "PC…";
         android.text.SpannableString t = new android.text.SpannableString(dot + s);
         if (here && !dot.isEmpty()) t.setSpan(new android.text.style.ForegroundColorSpan(Ui.good()), 0, 1, 0);
         syncBtn.setText(t);
@@ -556,7 +562,7 @@ public final class MainActivity extends Activity {
     private void pcChanged() {
         paintSync();
         if (PcBar.reach != PcBar.HERE || app.pc() == null) return;
-        if (!syncErr.isEmpty() && !syncing && app.prefs().getBoolean("auto_sync", true)) sync(false);
+        if (!Sync.error.isEmpty() && !syncing() && app.prefs().getBoolean("auto_sync", true)) sync(false);
         if (PcVideos.offline) PcVideos.refresh(app.lang(), true, () -> { if (!isFinishing() && ("videos".equals(tab) || "home".equals(tab))) show(); });
     }
 
@@ -577,6 +583,7 @@ public final class MainActivity extends Activity {
         if (PcBar.reach == PcBar.HERE) {
             f.addView(Kit.assist(this, "Sync now", "Sync with the PC (it also syncs by itself)", true, v -> { Ui.dismiss(d[0]); sync(); }));
             f.addView(Kit.assist(this, "Remote", "The remote for the PC's player", false, v -> { Ui.dismiss(d[0]); Remote.open(this); }));
+            f.addView(Kit.assist(this, "Going away…", "Take along what you need for a trip", false, v -> { Ui.dismiss(d[0]); Trip.open(this); }));
         } else f.addView(Kit.assist(this, "Look again", "Ask the PC again now", true, v -> { Ui.dismiss(d[0]); PcBar.reach = PcBar.ASKING; paintSync(); pcBar.again(); }));
         f.addView(Kit.assist(this, "Link settings", "The settings of the link to the PC", false, v -> { Ui.dismiss(d[0]); openSettings(); settingsSec = "THE PC"; show(); }));
         l.addView(f);
@@ -586,7 +593,7 @@ public final class MainActivity extends Activity {
     /** While the app is open it syncs every 15 minutes by itself (and when it is opened after 5 minutes away). */
     private final Runnable autoSync = new Runnable() {
         @Override public void run() {
-            if (app.prefs().getBoolean("auto_sync", true) && app.pc() != null && !syncing) sync(false);
+            if (app.prefs().getBoolean("auto_sync", true) && app.pc() != null && !syncing()) sync(false);
             if (body != null) body.postDelayed(this, 15L * 60 * 1000);
         }
     };
@@ -723,199 +730,23 @@ public final class MainActivity extends Activity {
     private void sync(boolean loud) {
         PcLink pc = app.pc();
         if (pc == null) { if (loud) { toSettings(); Ui.toast(this, "First paste the link from Glossa on the PC (Settings → Phone access)"); } return; }
-        if (syncing) { if (loud) Ui.toast(this, "Already syncing…"); return; }
-        syncing = true;
+        if (!Sync.begin()) { if (loud) Ui.toast(this, "Already syncing…"); return; }
         status.setText("syncing with the PC…");
         paintSync();
         String lang = app.lang();
         app.bg(() -> {
             try {
-                String msg = pc.sync(app.store(lang), positions(lang));
-                app.prefs().edit().putLong("synced_at", System.currentTimeMillis()).apply();
-                syncErr = "";
-                PcDicts.forms(app, pc, lang);
+                String msg = Sync.open(pc, lang);
                 app.post(() -> { if (loud) Ui.toast(this, "Synced: " + msg); show(); });
-                String more = syncOthers(pc, lang, loud);
+                String more = Sync.others(pc, lang, loud);
                 if (loud && !more.isEmpty()) app.post(() -> Ui.toast(this, more));
             } catch (IOException e) {
-                syncErr = String.valueOf(e.getMessage());
                 app.post(() -> { show(); if (loud) Ui.alert(this, "Could not sync", explain(e)); });
             } finally {
-                syncing = false;
+                Sync.end();
                 app.post(this::paintSync);
             }
         });
-    }
-
-    /** The other languages you use here: at once when something waits to be sent (or you asked for the sync), else every few hours. The open
-     *  language is synced by then, so nothing of it is held up. -> what to say about it. */
-    private String syncOthers(PcLink pc, String open, boolean all) {
-        List<String> done = new ArrayList<>(), not = new ArrayList<>();
-        for (String l : app.usedLangs()) {
-            if (l.equals(open)) continue;
-            WordStore ws = app.store(l);
-            if (!all && ws.unsentCount() == 0 && System.currentTimeMillis() - ws.pulledAt() < 6L * 3600 * 1000) continue;
-            try { pc.sync(ws, positions(l)); PcDicts.forms(app, pc, l); done.add(Lang.name(l)); }
-            catch (java.net.SocketException | java.net.SocketTimeoutException e) { not.add(Lang.name(l) + " (the PC is gone)"); break; }
-            catch (IOException e) { not.add(Lang.name(l) + " (" + e.getMessage() + ")"); }
-            catch (RuntimeException e) { app.report("The sync of " + l + " stopped", e); }
-        }
-        return (done.isEmpty() ? "" : "Also synced: " + String.join(", ", done)) + (not.isEmpty() ? "" : (done.isEmpty() ? "" : ". ") + "Not synced: " + String.join(", ", not));
-    }
-
-    /** Whether the video F takes part in the sync of LANG (one without a language does in the open one). */
-    private boolean synced(File f, String lang) {
-        String l = app.prefs().getString("vlang_" + f.getName(), "");
-        return l.isEmpty() ? lang.equals(app.lang()) : l.equals(lang);
-    }
-
-    /** Where you stopped in videos and books, to and from the PC (the later change wins). */
-    private PcLink.Positions positions(String lang) {
-        return new PcLink.Positions() {
-            private long at;                                                 // when the changes were collected
-            private final File[] vs = Vids.all();
-            private final java.util.Set<File> twice = new java.util.HashSet<>();     // the PC cannot tell these by their name
-
-            /** The names the PC may have used for F in its answer: its id first; its name only when no other video here has it. */
-            private Object of(Map<String, Object> m, File f) {
-                String id = Vids.idOf(f);
-                Object v = id.isEmpty() ? null : m.get("id:" + id);
-                return v != null ? v : twice.contains(f) ? null : m.get(Player.videoName(f).toLowerCase(Locale.ROOT));
-            }
-
-            /** What F is called when something about it is sent; null: the PC could take it for another one. */
-            private String key(File f) {
-                String k = Vids.forPc(f);
-                return k.startsWith("id:") ? k : twice.contains(f) ? null : k.toLowerCase(Locale.ROOT);
-            }
-
-            { for (File f : vs) if (Vids.twice(f, vs)) twice.add(f); }
-
-            @Override public void collect(Map<String, Object> out) {
-                at = System.currentTimeMillis();
-                android.content.SharedPreferences sp = app.prefs();
-                Map<String, Object> vp = new java.util.LinkedHashMap<>(), bp = new java.util.LinkedHashMap<>();
-                for (File f : vs) {
-                    long t = sp.getLong("vpost_" + f.getName(), 0);
-                    String k = key(f);
-                    if (t > 0 && k != null && synced(f, lang)) vp.put(k, new ArrayList<Object>(Arrays.asList((double) sp.getFloat("vpos_" + f.getName(), 0), (double) t)));
-                }
-                File[] bs = app.dir("books").listFiles((d, n) -> n.startsWith("pc") && n.endsWith(".json"));
-                if (bs != null) for (File f : bs) {
-                    String id = f.getName().replaceAll("\\.json$", "");
-                    long t = sp.getLong("rt_" + id, 0);
-                    if (t > 0) bp.put(id.substring(2), new ArrayList<Object>(Arrays.asList((double) sp.getFloat("rf_" + id, 0), (double) t)));
-                }
-                Map<String, Object> ex = new java.util.LinkedHashMap<>(), mk = new java.util.LinkedHashMap<>(), bt = new java.util.LinkedHashMap<>();
-                List<Object> done = new ArrayList<>();
-                for (File f : vs) {
-                    String nm = key(f);
-                    if (nm == null || !synced(f, lang)) continue;
-                    if (sp.getBoolean("vdone_" + f.getName(), false)) done.add(nm);
-                    List<Object> rows = new ArrayList<>();
-                    for (Marks.Line ln : Marks.list(f.getName())) rows.add(new ArrayList<Object>(Arrays.asList(ln.start, ln.kind, ln.text)));
-                    if (!rows.isEmpty()) mk.put(nm, rows);
-                }
-                if (bs != null) for (File f : bs) {
-                    String id = f.getName().replaceAll("\\.json$", ""), own = sp.getString("btitle_" + id, "");
-                    if (!own.isEmpty()) bt.put(id.substring(2), own);
-                }
-                Map<String, Object> shv = new java.util.LinkedHashMap<>();
-                if (bs != null) for (File f : bs) {
-                    String id = f.getName().replaceAll("\\.json$", "");
-                    long st = sp.getLong("bshelft_" + id, 0);
-                    if (st > 0) shv.put(id.substring(2), new ArrayList<Object>(Arrays.asList(shelfName(sp.getInt("bshelf_" + id, 0)), (double) st)));
-                }
-                ex.put("shelves", shv);
-                ex.put("phone_only", phoneOnly(lang));
-                ex.put("meta", Details.toPush());
-                ex.put("video_done", done);
-                ex.put("marks", mk);
-                ex.put("book_titles", bt);
-                Extras.push(lang, ex);                                       // what later features send (levels, switches, tray cards …)
-                out.put("extra", ex);
-                out.put("stopwatch", Stopwatch.forSync(14));
-                out.put("video_pos", vp);
-                out.put("book_pos", bp);
-            }
-
-            @Override public void apply(Map<String, Object> pulled) {
-                boolean open = lang.equals(app.lang());                      // (switched meanwhile: what belongs to the screen is left alone)
-                app.prefs().edit().putBoolean("pc_ids", Json.bool(Json.obj(pulled.get("extra")).get("ids"), false)).apply();
-                if (open && Ui.setPcLook(MainActivity.this, Json.obj(pulled.get("look")))) runOnUiThread(() -> recreate());
-                if (open) Icons.followPc(MainActivity.this, Json.str(Json.obj(pulled.get("look")).get("icon"), ""));      // the PC's theme changed: the screens are built again
-                android.content.SharedPreferences sp = app.prefs();
-                android.content.SharedPreferences.Editor ed = sp.edit();
-                Map<String, Object> pos = Json.obj(pulled.get("video_pos"));
-                for (File f : vs) {
-                    List<Object> v = Json.arr(of(pos, f));
-                    if (v.size() < 2) continue;
-                    long t = (long) Json.num(v.get(1), 0);
-                    if (t > sp.getLong("vpost_" + f.getName(), 0)) ed.putFloat("vpos_" + f.getName(), (float) Json.num(v.get(0), 0)).putLong("vpost_" + f.getName(), t);
-                }
-                for (Map.Entry<String, Object> e : Json.obj(pulled.get("book_pos")).entrySet()) {
-                    List<Object> v = Json.arr(e.getValue());
-                    String id = "pc" + e.getKey();
-                    File bf = new File(app.dir("books"), id + ".json");
-                    long t = v.size() < 2 ? 0 : (long) Json.num(v.get(1), 0);
-                    if (t <= sp.getLong("rt_" + id, 0) || !bf.isFile()) continue;
-                    try {
-                        Book bk = Book.read(bf);
-                        int target = (int) Math.round(Math.max(0, Math.min(1, Json.num(v.get(0), 0))) * bk.paraCount()), c = 0;
-                        while (c < bk.chapters.size() - 1 && target >= bk.chapters.get(c).paras.size()) { target -= bk.chapters.get(c).paras.size(); c++; }
-                        ed.putInt("rc_" + id, c).putInt("rp_" + id, Math.max(0, Math.min(target, Math.max(0, bk.chapters.get(c).paras.size() - 1))))
-                                .putFloat("rf_" + id, (float) Json.num(v.get(0), 0)).putLong("rt_" + id, t);
-                    } catch (IOException | RuntimeException ignored) { }
-                }
-                Map<String, Object> ex = Json.obj(pulled.get("extra"));
-                Extras.pulled(lang, ex);
-                if (!Json.obj(ex.get("card_profile")).isEmpty()) app.prefs().edit().putString("card_profile_" + lang, Json.write(Json.obj(ex.get("card_profile")))).apply();   // the PC's note type and field map
-                Details.take(Json.arr(ex.get("meta")), System.currentTimeMillis());
-                Details.pushed(at);
-                Map<String, Object> hm = Json.obj(ex.get("home"));
-                if (!hm.isEmpty()) {                                      // (the figures of Home, for each language)
-                    Map<String, Object> gl = Json.obj(hm.get("goal"));
-                    StringBuilder tw = new StringBuilder();
-                    for (Object o : Json.arr(hm.get("trouble"))) { List<Object> r = Json.arr(o); if (r.size() >= 3) tw.append(r.get(0)).append('\t').append((int) Json.num(r.get(1), 0)).append('\n'); }
-                    ed.putInt("pc_goal_cards_" + lang, (int) Json.num(gl.get("cards"), 10)).putInt("pc_goal_min_" + lang, (int) Json.num(gl.get("minutes"), 30))
-                      .putInt("pc_cards_today_" + lang, (int) Json.num(hm.get("cards_today"), 0)).putInt("pc_min_today_" + lang, (int) Json.num(hm.get("minutes_today"), 0))
-                      .putInt("pc_streak_" + lang, (int) Json.num(hm.get("streak"), 0)).putString("pc_trouble_" + lang, tw.toString())
-                      .putString("pc_home_day_" + lang, Stopwatch.day(System.currentTimeMillis()));
-                }
-                for (Map.Entry<String, Object> e : Json.obj(ex.get("shelves")).entrySet()) {
-                    List<Object> v = Json.arr(e.getValue());
-                    String id = "pc" + e.getKey();
-                    long t = v.size() < 2 ? 0 : (long) Json.num(v.get(1), 0);
-                    if (t > sp.getLong("bshelft_" + id, 0) && new File(app.dir("books"), id + ".json").isFile())
-                        ed.putInt("bshelf_" + id, shelfNo(String.valueOf(v.get(0)))).putLong("bshelft_" + id, t);
-                }
-                takePcPlaylists(lang, Json.arr(ex.get("playlists")));
-                {
-                    java.util.Set<String> pcDone = new java.util.HashSet<>();
-                    for (Object o : Json.arr(ex.get("video_done"))) pcDone.add(String.valueOf(o).toLowerCase(Locale.ROOT));
-                    Map<String, Object> pcLang = Json.obj(ex.get("video_lang")), pcMarks = Json.obj(ex.get("marks"));
-                    Map<String, Object> dn = new java.util.HashMap<>();
-                    for (String n : pcDone) dn.put(n, true);
-                    for (File f : vs) {
-                        if (of(dn, f) != null && !sp.getBoolean("vdone_" + f.getName(), false)) ed.putBoolean("vdone_" + f.getName(), true).putLong("vpost_" + f.getName(), Math.max(1, sp.getLong("vpost_" + f.getName(), 1)));
-                        String lg = Json.str(of(pcLang, f), "");
-                        if (!lg.isEmpty() && sp.getString("vlang_" + f.getName(), "").isEmpty()) ed.putString("vlang_" + f.getName(), lg);
-                        for (Object r : Json.arr(of(pcMarks, f))) {
-                            List<Object> row = Json.arr(r);
-                            if (row.size() < 3) continue;
-                            double st = Json.num(row.get(0), 0);
-                            if (Marks.hasLine(f.getName(), st)) continue;
-                            Marks.put(f.getName(), st, "m".equals(String.valueOf(row.get(1))), String.valueOf(row.get(2)));
-                        }
-                    }
-                }
-                for (Map.Entry<String, Object> e : Json.obj(ex.get("book_titles")).entrySet()) {
-                    String id = "pc" + e.getKey();
-                    if (sp.getString("btitle_" + id, "").isEmpty() && new File(app.dir("books"), id + ".json").isFile()) ed.putString("btitle_" + id, String.valueOf(e.getValue()));
-                }
-                ed.apply();
-            }
-        };
     }
 
     static String explain(IOException e) {
@@ -1411,10 +1242,11 @@ public final class MainActivity extends Activity {
         }
         if (app.pc() != null) {                                                 // the other things to read
             Kit.add(l, Kit.actionCard(this, "Readers & classics", "Books for your level, and the great works, free to read", "Browse", v -> { openMore = "readers"; show(); }));
-            Kit.add(l, Kit.tiles(this,
-                    Kit.stat(this, "Articles", "new ones from your feeds", false, v -> PcLists.articles(this)),
-                    Kit.stat(this, "Highlights", "from all your books", false, v -> PcLists.highlights(this))));
         }
+        int fresh = News.ready(lang);
+        Kit.add(l, Kit.tiles(this,
+                Kit.stat(this, "Articles", fresh > 0 ? fresh + " on the phone, ready to read" : "new ones from the sites you follow", false, v -> News.open(this)),
+                Kit.stat(this, "Highlights", "from all your books", false, v -> PcLists.highlights(this))));
         Ui.add(l, Kit.sectionHead(this, "Your books", "+ Add", v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)), 4);
         if (books.isEmpty()) l.addView(Ui.hint(this, "No " + lang.toUpperCase(Locale.ROOT) + " books yet. Add an EPUB or text file (or a whole folder of them) from the phone, or copy a book from the Reader on the PC."));
         else {
@@ -1488,46 +1320,6 @@ public final class MainActivity extends Activity {
     static String shelfName(int n) { return n == 1 ? "done" : n == 2 ? "retired" : ""; }
 
     static int shelfNo(String s) { return "done".equals(s) ? 1 : "retired".equals(s) ? 2 : 0; }
-
-    /** What is on the phone only, for the PC's list: series names, the books that did not come from the PC, the words waiting in the card tray. */
-    private Map<String, Object> phoneOnly(String lang) {
-        Map<String, Object> m = new java.util.LinkedHashMap<>();
-        java.util.Set<String> series = new java.util.TreeSet<>();
-        File[] vs = myVideos();
-        if (vs != null) for (File f : vs) if (synced(f, lang)) { Shows.Ep e = Player.epOf(f); if (!e.show.isEmpty()) series.add(e.show); }
-        List<Object> books = new ArrayList<>(), tray = new ArrayList<>();
-        for (BookInfo b : bookList(lang)) if (!b.id.startsWith("pc")) books.add(b.title);
-        for (Cards.Request r : Tray.all()) if (r.lang.isEmpty() || r.lang.equals(lang)) tray.add(r.word);
-        m.put("series", new ArrayList<Object>(series));
-        m.put("books", books);
-        m.put("tray", tray);
-        return m;
-    }
-
-    /** The PC's playlists become playlists here ("pc…" ids, renewed at each sync) with the videos that are on the phone; your own are not touched. */
-    private void takePcPlaylists(String lang, List<Object> pcLists) {
-        File[] fs = myVideos();
-        List<Lists.PL> keep = new ArrayList<>();
-        for (Lists.PL p : Lists.all()) if (!p.id.startsWith("pc") || p.id.matches("pc[a-z]{2,8}_.+") && !p.id.startsWith("pc" + lang + "_")) keep.add(p);      // (those of the other languages stay)
-        if (fs != null) for (Object o : pcLists) {
-            Map<String, Object> m = Json.obj(o);
-            Lists.PL p = new Lists.PL();
-            p.id = Json.str(m.get("id"), "").isEmpty() ? "" : "pc" + lang + "_" + Json.str(m.get("id"), "");
-            p.name = Json.str(m.get("name"), "Playlist") + " (PC)";
-            List<Object> names = Json.arr(m.get("videos")), ids = Json.arr(m.get("ids"));
-            for (int k = 0; k < names.size(); k++) {
-                String want = String.valueOf(names.get(k)), id = k < ids.size() ? String.valueOf(ids.get(k)) : "";
-                for (File f : fs) {
-                    String mine = Vids.idOf(f);
-                    if (!id.isEmpty() && !mine.isEmpty() ? !id.equals(mine) : !Player.videoName(f).equalsIgnoreCase(want)) continue;
-                    if (!p.items.contains(f.getName())) p.items.add(f.getName());
-                    break;
-                }
-            }
-            if (p.id.length() > 2 && !p.items.isEmpty()) keep.add(p);
-        }
-        Lists.save(keep);
-    }
 
     int shelfOf(String id) { return app.prefs().getInt("bshelf_" + id, 0); }
 
@@ -1707,9 +1499,10 @@ public final class MainActivity extends Activity {
         File file; long stamp; String id, title, orig, lang; int chapters;
     }
 
-    private static final Map<String, BookInfo> bookCache = new java.util.HashMap<>();
+    private static final Map<String, BookInfo> bookCache = new java.util.concurrent.ConcurrentHashMap<>();
 
-    List<BookInfo> bookList(String lang) {
+    static List<BookInfo> bookList(String lang) {
+        App app = App.get();
         List<BookInfo> out = new ArrayList<>();
         File[] fs = app.dir("books").listFiles((d, n) -> n.endsWith(".json"));
         if (fs == null) return out;
@@ -1843,25 +1636,10 @@ public final class MainActivity extends Activity {
     // ---------------------------------------------------------------- the PC's videos: the main way to watch here (21 Dec 2026)
     private List<PcVideos.Series> pcSeries() {
         if (app.pc() == null) return new ArrayList<>();
-        PcVideos.refresh(app.lang(), false, () -> { if (isFinishing()) return; keepSeries(); if ("videos".equals(tab) || "home".equals(tab)) show(); });
+        PcVideos.refresh(app.lang(), false, () -> { if (isFinishing()) return; Convert.upkeep(this, app.lang()); if ("videos".equals(tab) || "home".equals(tab)) show(); });
         List<PcVideos.Series> all = PcVideos.series(app.lang());
         PcPics.keep(app.lang(), all, PcVideos.asked(app.lang()) && !PcVideos.offline && !PcPods.metered(this));
         return all;
-    }
-
-    /** The series that keep their next episodes on the phone: watched copies go, the next ones come (only over Wi-Fi, while the PC answers). */
-    private void keepSeries() {
-        if (app.pc() == null || PcVideos.offline || PcPods.metered(this)) return;
-        List<Map<String, Object>> get = new ArrayList<>();
-        for (PcVideos.Series s : PcVideos.series(app.lang())) {
-            int n = Convert.keeps(s.key);
-            if (n <= 0) continue;
-            List<PcVideos.Item> drop = new ArrayList<>(), next = new ArrayList<>();
-            Convert.plan(s, n, System.currentTimeMillis(), drop, next);
-            for (PcVideos.Item i : drop) if (Json.bool(i.raw.get("done"), false)) dropCopy(i);       // only when the PC knows that it was watched
-            for (PcVideos.Item i : next) if (Jobs.get(i.job()) == null) get.add(i.raw);
-        }
-        Stream.copyQuietly(this, get);
     }
 
     /** Copies and transcriptions move on: the page is drawn again when one starts or ends, the numbers on it change by themselves. */
@@ -1971,7 +1749,7 @@ public final class MainActivity extends Activity {
                 String[] names = {"No, I copy them myself", "The next one", "The next 2", "The next 3", "The next 5"};
                 int on = 0;
                 for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
-                Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); keepSeries(); show(); });
+                Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); Convert.upkeep(this, app.lang()); show(); });
             }));
             if (s.copies() > 0) acts.addAll(copyActs(s));
             Kit.add(l, strip(acts), 12);
@@ -1987,7 +1765,7 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- podcasts (21 Dec 2026)
     List<PcPods.Show> pods() {
-        PcPods.refresh(app.lang(), false, () -> { if (isFinishing()) return; PcPods.upkeep(this, PcPods.shows(app.lang())); if ("videos".equals(tab) || "home".equals(tab)) show(); });
+        PcPods.refresh(app.lang(), false, () -> { if (isFinishing()) return; PcPods.upkeep(this, app.lang()); if ("videos".equals(tab) || "home".equals(tab)) show(); });
         return PcPods.shows(app.lang());
     }
 
@@ -2018,7 +1796,7 @@ public final class MainActivity extends Activity {
     private void podMenu(PcPods.Ep e) {
         List<String> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
         names.add("▶  Play from the start"); acts.add(() -> PcPods.play(this, e, 0));
-        names.add(e.copy ? "Take it off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (e.copy) { PcPods.drop(e); show(); } else PcPods.copy(this, java.util.Collections.singletonList(e), false); });
+        names.add(e.copy ? "Take it off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (e.copy) { PcPods.drop(e); show(); } else PcPods.copy(this, java.util.Collections.singletonList(e)); });
         if (e.here != null) { names.add(e.done ? "Mark as not heard" : "Mark as heard"); acts.add(() -> { markWatched(e.here, !e.done); show(); }); }
         if (e.here != null && !e.lines()) { names.add("Make a transcript…"); acts.add(() -> makeSubs(e.here)); }
         Ui.choose(this, e.title, names.toArray(new String[0]), -1, k -> acts.get(k).run());
@@ -2030,9 +1808,10 @@ public final class MainActivity extends Activity {
         List<PcPods.Show> ss = pods();
         jobsCard(l);
         if (ss.isEmpty()) {
-            if (app.pc() == null) Kit.add(l, Kit.actionCard(this, "Link the PC", "Its podcasts and the condensed audio of your series then show here, to stream or to copy.", "Link", v -> toSettings()));
+            Kit.add(l, Kit.actionCard(this, "Find podcasts", "For learners, by name, or the most heard ones. New episodes come to the phone by themselves.", "Find", v -> PodFind.open(this)));
+            if (app.pc() == null) Kit.add(l, Kit.actionCard(this, "Link the PC", "Its podcasts and the condensed audio of your series then show here too, to stream or to copy.", "Link", v -> toSettings()));
             else l.addView(Ui.hint(this, !PcPods.asked(app.lang()) ? "Asking the PC for its podcasts…" : PcPods.offline ? "The PC does not answer. Its podcasts show here once it was reached."
-                    : "No podcasts in " + Kit.langName(app.lang()) + " yet. Subscribe on the PC (Listen → Podcasts), or open a series in the Library here and tap “Condensed audio”."));
+                    : "No podcasts in " + Kit.langName(app.lang()) + " yet. Find some here or on the PC, or open a series in the Library here and tap “Condensed audio”."));
             return Ui.scroll(this, l);
         }
         List<PcPods.Ep> going = new ArrayList<>(), here = new ArrayList<>();
@@ -2045,6 +1824,7 @@ public final class MainActivity extends Activity {
         }
         Ui.add(l, Kit.sectionHead(this, PcPods.offline ? "Your podcasts (the PC does not answer now)" : "Your podcasts", "Refresh",
                 v -> PcPods.refresh(app.lang(), true, () -> { Ui.toast(this, PcPods.offline ? "The PC does not answer" : "Up to date"); show(); })), 8);
+        Ui.add(l, Kit.actionCard(this, "Find more podcasts", "For learners, by name, or the most heard ones", "Find", v -> PodFind.open(this)), 10);
         LinearLayout list = Ui.col(this);
         Runnable draw = () -> {
             list.removeAllViews();
@@ -2088,15 +1868,16 @@ public final class MainActivity extends Activity {
         if (PcPods.offline) Ui.add(l, Ui.hint(this, "The PC does not answer now. Episodes on the phone play, and so do those with an address on the internet."), 8);
         List<View> acts = new ArrayList<>();
         List<PcPods.Ep> next = s.toCopy(3), all = s.toCopy(50);
-        if (!next.isEmpty()) acts.add(Kit.assist(this, "↓ Next " + next.size(), "Copy the next episodes to the phone", true, v -> PcPods.copy(this, next, false)));
-        if (all.size() > next.size()) acts.add(Kit.assist(this, "↓ Next " + all.size(), "Copy more episodes to the phone", false, v -> PcPods.copy(this, all, false)));
+        if (!next.isEmpty()) acts.add(Kit.assist(this, "↓ Next " + next.size(), "Copy the next episodes to the phone", true, v -> PcPods.copy(this, next)));
+        if (all.size() > next.size()) acts.add(Kit.assist(this, "↓ Next " + all.size(), "Copy more episodes to the phone", false, v -> PcPods.copy(this, all)));
         int keep = PcPods.keeps(s.id);
-        acts.add(Kit.assist(this, keep > 0 ? "Keeps " + keep : "Keep new ones…", "Keep the next episodes on the phone by itself", false, v -> {
-            int[] ns = {0, 1, 3, 5, 10};
-            String[] names = {"No, I copy them myself", "The next one", "The next 3", "The next 5", "The next 10"};
+        acts.add(Kit.assist(this, keep > 0 ? "Keeps " + keep : "Keep new ones…", s.series() ? "Keep the next episodes on the phone by itself" : "Keep the newest episodes on the phone by itself", false, v -> {
+            int[] ns = {0, 1, 2, 3, 5, 10};
+            String[] names = s.series() ? new String[]{"No, I copy them myself", "The next one", "The next 2", "The next 3", "The next 5", "The next 10"}
+                    : new String[]{"No, I copy them myself", "The newest one", "The newest 2", "The newest 3", "The newest 5", "The newest 10"};
             int on = 0;
             for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
-            Ui.choose(this, "Always on the phone (over Wi-Fi; heard ones go)", names, on, k -> { PcPods.keep(s.id, ns[k]); PcPods.upkeep(this, PcPods.shows(app.lang())); show(); });
+            Ui.choose(this, "Always on the phone (over Wi-Fi; heard ones go)", names, on, k -> { PcPods.keep(s.id, ns[k]); PcPods.upkeep(this, app.lang()); show(); });
         }));
         if (s.copies() > 0) acts.add(Kit.assist(this, "Tidy up", "Take heard copies off the phone", false, v -> {
             int k = 0;
@@ -2104,6 +1885,9 @@ public final class MainActivity extends Activity {
             Ui.toast(this, k == 0 ? "None of the copies is heard yet" : k + (k == 1 ? " heard episode" : " heard episodes") + " taken off the phone");
             show();
         }));
+        if (s.src.equals("feed")) acts.add(Kit.assist(this, "Stop following", "Stop following this podcast", false, v ->
+                Ui.dialog(this).setTitle("Stop following " + s.title + "?").setMessage("It leaves the list here" + (app.pc() == null ? "" : " and on the PC") + (s.copies() > 0 ? ", and its copies leave the phone" : "") + ".")
+                        .setPositiveButton("Stop following", (d, w) -> { PcPods.leave(app.lang(), s); openPod = null; show(); }).setNegativeButton("Keep", null).show()));
         Kit.add(l, strip(acts), 12);
         for (PcPods.Ep e : s.eps.subList(0, Math.min(podShown, s.eps.size()))) Ui.add(l, podRow(e, false), 8);
         if (s.eps.size() > podShown) Ui.add(l, Ui.small(this, "More episodes (" + (s.eps.size() - podShown) + ")", v -> { podShown += 60; show(); }), 8);
@@ -2117,7 +1901,7 @@ public final class MainActivity extends Activity {
         @Override String job() { return e.job(); }
         @Override boolean copied() { return e.copy; }
         @Override String subject() { return e.title; }
-        @Override void take() { PcPods.copy(MainActivity.this, java.util.Collections.singletonList(e), false); }
+        @Override void take() { PcPods.copy(MainActivity.this, java.util.Collections.singletonList(e)); }
         @Override void remove() {
             Ui.dialog(MainActivity.this).setTitle("Take this episode off the phone?").setMessage(e.title + " (" + Ui.size(e.size) + "). It stays in the list, and where you stopped is kept.")
                     .setPositiveButton("Take it off", (d, w) -> { PcPods.drop(e); show(); }).setNegativeButton("Keep", null).show();
@@ -2200,7 +1984,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Takes a video off the phone: its file (or its link), its subtitles, its picture. Where you stopped is kept. */
-    private void dropFile(File f) {
+    static void dropFile(File f) {
         Jobs.cancel(Transcribe.job(f));
         for (File s : Player.subsOf(f)) s.delete();
         Convert.forget(f);
@@ -3096,6 +2880,10 @@ public final class MainActivity extends Activity {
         g.addView(lk);
         Ui.switchRow(g, "Sync by itself", "When the app opens (at most every 10 minutes). If the PC is off nothing happens.", app.prefs().getBoolean("auto_sync", true),
                 (b, on) -> app.prefs().edit().putBoolean("auto_sync", on).apply());
+        String night = Night.last();
+        Ui.switchRow(g, "Get ready while charging", "On Wi-Fi, every few hours, without opening the app: the sync, the episodes you keep on the phone, new podcast episodes, articles, the weekly backup."
+                + (night.isEmpty() ? "" : "\n" + night), Night.on(), (b, on) -> { app.prefs().edit().putBoolean("night_on", on).apply(); Night.schedule(this); });
+        Ui.pickRow(g, "Going away", "Take along what you need for a trip", v -> Trip.open(this));
         Ui.add(l, g, 0);
         l.addView(Ui.hint(this, "Exchanged: known and looked-up words, waiting cards, where you stopped in videos and books, and the time you spent watching and reading."));
 

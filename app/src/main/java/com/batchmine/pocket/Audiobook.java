@@ -270,6 +270,24 @@ final class Audiobook {
         else Ui.dialog(a).setTitle("You are on mobile data").setMessage("Copy the audiobook over it? " + size()).setPositiveButton("Copy now", (d, w) -> go.run()).setNegativeButton("Not now", null).show();
     }
 
+    static boolean here(String key) { return sound(key).length() > 1000 && facts(key).isFile(); }
+
+    /** The audiobook of the PC's book KEY to the phone, with the times of its words, without the book being open (24 Dec 2026). */
+    static Jobs.Job along(String key, String title, String lang) {
+        return new Jobs.Job("ab:" + key, title + " · audiobook", j -> {
+            App app = App.get();
+            PcLink pc = app.pc();
+            if (pc == null) throw new IOException("the PC is not linked any more");
+            Map<String, Object> m = pc.get("/api/pocket/bookaudio?key=" + key, 30000);
+            if (!Boolean.TRUE.equals(m.get("have"))) throw new IOException("The PC has no audiobook of it");
+            PcWork.book(j, key, lang);                                    // the text the times belong to
+            Files.write(facts(key).toPath(), Json.write(m).getBytes(StandardCharsets.UTF_8));
+            Map<String, Object> q = new LinkedHashMap<>();
+            q.put("id", Json.str(m.get("id"), "")); q.put("lang", lang); q.put("kb", kb());
+            PcPods.get(j, PcPods.ask(j, q, "The PC makes it small"), sound(key));
+        });
+    }
+
     // ---------------------------------------------------------------- playing
     /** Opens the bar and plays: from FROM {chapter, paragraph}, else from where you stopped, else from the page you are on. */
     private void start(int[] from) {

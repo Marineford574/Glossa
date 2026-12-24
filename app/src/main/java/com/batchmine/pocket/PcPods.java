@@ -130,33 +130,80 @@ final class PcPods {
         return l;
     }
 
+    /** As after a new start of the app. */
+    static void forgetForTest() { RAW.clear(); ASKED.clear(); busy = offline = false; }
+
     static boolean asked(String lang) { return ASKED.containsKey(lang); }
 
-    /** Asks the PC for its podcasts when the last answer is older than two minutes (or NOW); CHANGED runs when there is something new to show. */
-    static void refresh(String lang, boolean now, Runnable changed) {
+    /** Asks the PC for its podcasts when the last answer is older than two minutes (or NOW); with the PC off the phone reads the feeds itself.
+     *  CHANGED runs when there is something new to show. -> false: nothing was asked, so CHANGED will not run. */
+    static boolean refresh(String lang, boolean now, Runnable changed) {
         App app = App.get();
         PcLink pc = app.pc();
         Long at = ASKED.get(lang);
-        if (pc == null || busy || (!now && at != null && System.currentTimeMillis() - at < 120000)) return;
+        if (busy || (!now && at != null && System.currentTimeMillis() - at < 120000)) return false;
+        List<Object> had = raw(lang);
+        if (pc == null && had.isEmpty()) return false;
         busy = true;
         app.bg(() -> {
             List<Object> got = null;
-            try { got = Json.arr(pc.get("/api/pocket/podcasts?lang=" + PcLink.enc(lang), 60000).get("shows")); } catch (IOException ignored) { }
+            boolean gone = false;
+            try {
+                if (pc != null) try {
+                    PodFeeds.tell(pc, lang);
+                    List<Object> list = Json.arr(pc.get("/api/pocket/podcasts?lang=" + PcLink.enc(lang), 60000).get("shows"));
+                    PodFeeds.learn(pc, lang, list);
+                    got = PodFeeds.with(lang, list, had);
+                } catch (IOException e) { gone = true; }
+                if (got == null) got = PodFeeds.refresh(lang, had, now);
+            } catch (RuntimeException e) { app.report("the podcasts could not be read", e); }
             String js = got == null ? "" : Json.write(got);
             List<Object> l = got;
+            boolean off = gone;
             app.post(() -> {
                 boolean first = !ASKED.containsKey(lang), was = offline;
                 busy = false;
-                offline = l == null;
+                offline = off;
                 ASKED.put(lang, System.currentTimeMillis());
-                boolean other = l != null && !js.equals(Json.write(raw(lang)));
-                if (other) {
-                    RAW.put(lang, l);
-                    app.bg(() -> { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's podcast list was not kept", e); } });
-                }
+                boolean since = raw(lang) != had;                          // one was followed or left meanwhile: asked again soon
+                if (since) ASKED.remove(lang);
+                boolean other = l != null && !since && !js.equals(Json.write(raw(lang)));
+                if (other) store(lang, l, js);
                 if (first || other || now || was != offline) changed.run();
             });
         });
+        return true;
+    }
+
+    private static void store(String lang, List<Object> l, String js) {
+        App app = App.get();
+        RAW.put(lang, l);
+        app.bg(() -> { synchronized (RAW) { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's podcast list was not kept", e); } } });
+    }
+
+    static boolean follows(String lang, String show) { for (Object o : raw(lang)) if (show.equals(Json.obj(o).get("show"))) return true; return false; }
+
+    /** Follows a podcast from the phone: it is in the list at once, and its newest two episodes come over Wi-Fi. The PC follows it too when it answers. */
+    static void follow(android.content.Context a, String lang, PodFeeds.Found x) {
+        List<Object> l = new ArrayList<>();
+        l.add(PodFeeds.show(x.id, x.feed, Collections.emptyMap()));
+        for (Object o : raw(lang)) if (!x.id.equals(Json.obj(o).get("show"))) l.add(o);
+        PodFeeds.follow(lang, x);
+        store(lang, l, Json.write(l));
+        ASKED.remove(lang);
+        if (!App.get().prefs().contains("podkeep_" + x.id)) keep(x.id, 2);
+        upkeep(a, lang);
+    }
+
+    /** Stops following it here and on the PC. Its copies go; where you stopped is kept. */
+    static void leave(String lang, Show s) {
+        for (Ep e : s.eps) { Jobs.cancel(e.job()); if (e.copy) drop(e); }
+        List<Object> l = new ArrayList<>();
+        for (Object o : raw(lang)) if (!s.id.equals(Json.obj(o).get("show"))) l.add(o);
+        PodFeeds.leave(lang, s.id);
+        keep(s.id, 0);
+        store(lang, l, Json.write(l));
+        ASKED.remove(lang);
     }
 
     static File audioDir() {
@@ -217,18 +264,21 @@ final class PcPods {
     // ---------------------------------------------------------------- copies
     static int kb() { return App.get().prefs().getInt("pod_kb", 32); }
 
-    /** Episodes to the phone, one after the other in the background. QUIET: the ones a show keeps by itself (nothing is said or asked). */
-    static void copy(Activity a, List<Ep> es, boolean quiet) {
+    /** Episodes to the phone, one after the other in the background. */
+    static void copy(Activity a, List<Ep> es) {
         if (es.isEmpty()) return;
         String lang = App.get().lang();
         Runnable go = () -> {
-            for (Ep e : es) Jobs.add(a, job(e, lang));
-            if (!quiet) Ui.toast(a, es.size() == 1 ? "Copying to the phone. You can go on using the app." : "Copying " + es.size() + " episodes to the phone. You can go on using the app.");
+            for (Ep e : es) { App.get().prefs().edit().remove(auto(e)).apply(); Jobs.add(a, job(e, lang)); }
+            Ui.toast(a, es.size() == 1 ? "Copying to the phone. You can go on using the app." : "Copying " + es.size() + " episodes to the phone. You can go on using the app.");
         };
         if (!metered(a)) go.run();
-        else if (!quiet) Ui.dialog(a).setTitle("You are on mobile data").setMessage(es.size() == 1 ? "Copy this episode over it?" : "Copy " + es.size() + " episodes over it?")
+        else Ui.dialog(a).setTitle("You are on mobile data").setMessage(es.size() == 1 ? "Copy this episode over it?" : "Copy " + es.size() + " episodes over it?")
                 .setPositiveButton("Copy now", (d, w) -> go.run()).setNegativeButton("Not now", null).show();
     }
+
+    /** The same with nothing said or asked. */
+    static void take(android.content.Context a, List<Ep> es, String lang) { for (Ep e : es) Jobs.add(a, job(e, lang)); }
 
     private static Jobs.Job job(Ep e, String lang) {
         Map<String, Object> sh = new LinkedHashMap<>(), kept = new LinkedHashMap<>();
@@ -240,7 +290,7 @@ final class PcPods {
     /** Copies that were not finished when the app was closed go on when it opens again. */
     static void register() { Jobs.maker("pod", m -> job(new Ep(Json.obj(m.get("ep")), new Show(Json.obj(m.get("show")))), Json.str(m.get("lang"), App.get().lang()))); }
 
-    static boolean metered(Activity a) {
+    static boolean metered(android.content.Context a) {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager) a.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
         return cm != null && cm.isActiveNetworkMetered();
     }
@@ -435,7 +485,7 @@ final class PcPods {
             if (snd != null && snd.getParentFile() != null && snd.getParentFile().equals(audioDir())) //noinspection ResultOfMethodCallIgnored
                 snd.delete();
         } catch (IOException x) { App.get().report("could not take " + e.name + " off the phone", x); }
-        App.get().prefs().edit().putBoolean("vstream_" + e.here.getName(), true).apply();
+        App.get().prefs().edit().putBoolean("vstream_" + e.here.getName(), true).remove(auto(e)).apply();
     }
 
     // ---------------------------------------------------------------- shows that keep their next episodes on the phone by themselves
@@ -443,17 +493,30 @@ final class PcPods {
 
     static void keep(String show, int n) { App.get().prefs().edit().putInt("podkeep_" + show, n).apply(); }
 
-    /** For the shows that do so: the heard copies go, and the next ones come (only on Wi-Fi). */
-    static void upkeep(Activity a, List<Show> shows) {
-        if (offline || metered(a)) return;
-        for (Show s : shows) {
+    /** Set for a copy that came by itself: it may go by itself when newer episodes take its place. */
+    private static String auto(Ep e) { return "podauto_" + e.key; }
+
+    /** The N episodes S keeps here: the newest not heard of a podcast, the next ones of a series. */
+    static List<Ep> wanted(Show s, int n) {
+        List<Ep> out = new ArrayList<>();
+        for (int k = s.series() ? Math.max(0, s.eps.indexOf(s.next())) : 0; k < s.eps.size() && out.size() < n; k++) if (!s.eps.get(k).done) out.add(s.eps.get(k));
+        return out;
+    }
+
+    /** For the podcasts that do so: the heard copies go, and the new or next episodes come (only on Wi-Fi). */
+    static void upkeep(android.content.Context a, String lang) {
+        if (metered(a)) return;
+        SharedPreferences sp = App.get().prefs();
+        for (Show s : shows(lang)) {
             int n = keeps(s.id);
             if (n <= 0) continue;
-            int have = 0;
-            for (Ep e : s.eps) if (e.copy) { if (e.done && System.currentTimeMillis() - e.touched > 6L * 3600000) drop(e); else if (!e.done) have++; }
-            List<Ep> get = new ArrayList<>();
-            for (Ep e : s.toCopy(Math.max(0, n - have))) { Jobs.Job j = Jobs.get(e.job()); if (j == null) get.add(e); }     // (one that failed is not tried on its own again until the app restarts)
-            copy(a, get, true);
+            List<Ep> want = wanted(s, n);
+            for (Ep e : s.eps) if (e.copy && (e.done ? System.currentTimeMillis() - e.touched > 6L * 3600000 : !e.started() && !want.contains(e) && sp.getBoolean(auto(e), false))) drop(e);
+            for (Ep e : want) {
+                if (e.copy || offline && e.url.isEmpty() || Jobs.get(e.job()) != null) continue;       // (one that failed is not tried on its own again until the app restarts)
+                sp.edit().putBoolean(auto(e), true).apply();
+                Jobs.add(a, job(e, lang));
+            }
         }
     }
 

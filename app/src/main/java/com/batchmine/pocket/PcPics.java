@@ -71,10 +71,17 @@ final class PcPics {
         if (NONE.contains(w)) return;
         if (w.startsWith("yt:")) { youtube(w.substring(3), f, w); return; }                      // a suggested video: YouTube's own picture
         PcLink pc = app.pc();
+        if (w.startsWith("podcover:") && (pc == null || PcPods.offline)) {                       // a podcast followed here: the picture its feed names
+            String img = PodFeeds.image(w.substring(9));
+            if (img.matches("(?i)https?://\\S+")) web(img, f, w);
+            return;
+        }
         if (pc == null) return;
         try { pc.download("/api/pocket/" + w.substring(0, w.indexOf(':')) + "?id=" + PcLink.enc(w.substring(w.indexOf(':') + 1)), f, null); }
         catch (IOException e) {
             if (!String.valueOf(e.getMessage()).contains("answered 4")) throw e;
+            String img = w.startsWith("podcover:") ? PodFeeds.image(w.substring(9)) : "";           // (the PC does not follow it yet)
+            if (img.matches("(?i)https?://\\S+")) { web(img, f, w); return; }
             NONE.add(w);
         }
     }
@@ -135,9 +142,13 @@ final class PcPics {
 
     private static void youtube(String id, File f, String w) {
         if (!id.matches("[\\w-]{11}")) { NONE.add(w); return; }
+        web("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg", f, w);
+    }
+
+    private static void web(String url, File f, String w) {
         File part = new File(f.getPath() + ".part");
         try {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg").openConnection();
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(12000);
             try (java.io.InputStream in = c.getInputStream()) { java.nio.file.Files.copy(in, part.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }

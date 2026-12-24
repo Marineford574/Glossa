@@ -230,46 +230,7 @@ final class PcLists {
         }
     }
 
-    // ---------------------------------------------------------------- Read: Articles (RSS on the PC) and Highlights
-    static void articles(MainActivity a) {
-        App app = App.get();
-        PcLink pc = app.pc();
-        if (pc == null) return;
-        String lang = app.lang();
-        LinearLayout res = Ui.col(a);
-        res.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 14));
-        res.addView(Ui.hint(a, "asking the PC…"));
-        Dialog d = Ui.sheet(a, "Articles", Ui.scroll(a, res), true);
-        app.bg(() -> {
-            try {
-                Map<String, Object> r = pc.get("/api/wr/articles?lang=" + PcLink.enc(lang), 90000);
-                app.post(() -> {
-                    res.removeAllViews();
-                    List<Object> items = Json.arr(r.get("items"));
-                    if (items.isEmpty()) res.addView(Ui.hint(a, Json.arr(r.get("feeds")).isEmpty() ? "No feeds yet: add RSS feeds on the PC (Read → Articles)." : "No articles in your feeds right now."));
-                    for (Object o : items.subList(0, Math.min(80, items.size()))) {
-                        Map<String, Object> x = Json.obj(o);
-                        String link = Json.str(x.get("link"), ""), key = Json.str(x.get("key"), "");
-                        String sub = Json.str(x.get("feed"), "") + (key.isEmpty() ? "" : " · opened before");
-                        Ui.add(res, Ui.item(a, Json.str(x.get("title"), link), sub, v -> {
-                            Ui.dismiss(d);
-                            if (!key.isEmpty()) { a.fetchPcBook(key, lang); return; }
-                            Map<String, Object> b = new LinkedHashMap<>();
-                            b.put("lang", lang); b.put("text", link);
-                            Ui.toast(a, "The PC is making the article readable…");
-                            app.bg(() -> {
-                                try {
-                                    Map<String, Object> o2 = pc.post("/api/reader/open", b, 90000);
-                                    app.post(() -> a.fetchPcBook(Json.str(o2.get("key"), ""), lang));
-                                } catch (IOException e) { app.post(() -> Ui.alert(a, "Could not open the article", MainActivity.explain(e))); }
-                            });
-                        }), 6);
-                    }
-                });
-            } catch (IOException e) { app.post(() -> { res.removeAllViews(); res.addView(Ui.hint(a, MainActivity.explain(e))); }); }
-        });
-    }
-
+    // ---------------------------------------------------------------- Read: Highlights
     /** Highlights of every book: the phone's own (press and hold a paragraph in a book) and the PC's quotes. */
     static void highlights(MainActivity a) {
         App app = App.get();

@@ -328,6 +328,25 @@ public class CoreTest {
           {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
       for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
     }
+    {   // 24 Dec 2026: feeds read by the phone
+      Feed pf = Feed.parse(("<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- a > b --><rss xmlns:itunes='x'><channel><title><![CDATA[Slow & easy]]></title><itunes:author>Anna</itunes:author><language>de-DE</language>"
+          + "<itunes:image href=\"https://a.b/i.jpg?x=1&amp;y=2\"/><item><title>Folge 2 &amp;amp; mehr</title><guid isPermaLink=\"false\"> g-2 </guid><pubDate>Tue, 22 Dec 2026 08:30:00 +0100</pubDate>"
+          + "<itunes:duration>1:02:03</itunes:duration><enclosure url=\"https://a.b/2.mp3?a=1&amp;b=2\" length=\"1234\" type=\"audio/mpeg\"/></item>"
+          + "<item><title>Folge 1</title><pubDate>15 Dec 2026 08:30 EST</pubDate><itunes:duration>95</itunes:duration><enclosure url='https://a.b/1.mp3'/></item></channel></rss>").getBytes("UTF-8"), "text/xml");
+      Feed.Item f2 = pf.items.get(0), f1 = pf.items.get(1);
+      check("feed: a podcast", pf.title.equals("Slow & easy") && pf.author.equals("Anna") && pf.lang.equals("de") && pf.image.equals("https://a.b/i.jpg?x=1&y=2") && pf.items.size() == 2
+          && f2.title.equals("Folge 2 & mehr") && f2.audio.equals("https://a.b/2.mp3?a=1&b=2") && f2.size == 1234 && f2.dur == 3723 && f2.guid.equals("g-2") && f1.guid.equals("https://a.b/1.mp3") && f1.dur == 95, pf.title + " " + f2.title);
+      check("feed: dates", f2.date == java.time.Instant.parse("2026-12-22T07:30:00Z").getEpochSecond() && f1.date == java.time.Instant.parse("2026-12-15T13:30:00Z").getEpochSecond(), f2.date + " " + f1.date);
+      check("feed: the same names as on the PC", Feed.id("https://feeds.example.com/x").equals("7bd2f27325d4"), Feed.id("https://feeds.example.com/x"));
+      Feed at = Feed.parse("<feed xmlns='a' xml:lang='it'><title>Sito</title><entry><title type='html'>Il &lt;b&gt;gatto&lt;/b&gt;</title><id>tag:1</id><link rel='self' href='https://a.b/self'/><link href='https://a.b/gatto'/>"
+          + "<updated>2026-12-24T10:00:00Z</updated><content type='xhtml'><div><p>Uno</p><p>Due</p></div></content></entry></feed>");
+      check("feed: Atom", at.lang.equals("it") && at.items.get(0).title.equals("Il gatto") && at.items.get(0).link.equals("https://a.b/gatto") && at.items.get(0).html.contains("<p>Due</p>") && at.items.get(0).date == java.time.Instant.parse("2026-12-24T10:00:00Z").getEpochSecond(), at.items.get(0).html);
+      Feed bad = Feed.parse("<rss><channel><title>Rotto</title><item><title>A &nbsp;B</title><link>https://a.b/a</link><description>x <br> y</item><item><title>C</title><link>https://a.b/c</link></item></channel>");
+      check("feed: mistakes in it do not matter", bad.items.size() == 2 && bad.items.get(0).title.equals("A B") && bad.items.get(1).link.equals("https://a.b/c"), bad.items.size() + "");
+      check("feed: named by a page", "https://a.b/rss.xml".equals(Feed.of("<head><link rel=stylesheet href='/x.css'><link rel='alternate' type='application/rss+xml' title='Commenti' href='/c'><link type=\"application/rss+xml\" href=\"/rss.xml\" /></head>", "https://a.b/x/y")) && Feed.of("<p>no</p>", "https://a.b/") == null, "");
+      String no = ""; try { Feed.parse("<html><body>no</body></html>"); } catch (java.io.IOException e) { no = e.getMessage(); }
+      check("feed: a page is none", no.contains("not a feed") && Feed.address("feed://a.b/c").equals("https://a.b/c") && Feed.address("a.b") == null, no);
+    }
     {   // 24 Dec 2026: web pages as text, finding in a book, bookmarks in step with the PC
       String page = "<!DOCTYPE html><html lang=\"it-IT\"><head><title>Il gatto | Sito</title><meta property=\"og:title\" content=\"Il gatto &amp; il cane\"><style>p{}</style></head><body class=\"has-sidebar\">"
           + "<nav><ul><li><a href=/>Home</a><li><a href=/a>Notizie di oggi e di ieri</a></ul></nav><div class=\"wrap\"><div class=\"content\"><h1>Il gatto &amp; il cane</h1>"

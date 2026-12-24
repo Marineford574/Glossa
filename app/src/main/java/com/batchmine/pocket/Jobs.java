@@ -39,6 +39,7 @@ public final class Jobs extends Service {
         volatile String note = "", error = "";
         volatile int percent;
         volatile boolean cancelled;
+        private volatile boolean paused;              // Android wants the phone back: it waits, and goes on the next time
         volatile Thread thread;                       // the one that works on it (woken when it is cancelled)
 
         Job(String id, String title, Body body) { this(id, title, COPY, body); }
@@ -106,15 +107,17 @@ public final class Jobs extends Service {
     static void unlisten(Listener l) { LISTEN.remove(l); }
 
     /** Puts a job in the queue (the same id waiting or running already: nothing happens; one that failed starts again). */
-    static void add(Activity a, Job j) {
+    static void add(Context c, Job j) {
         if (!put(j)) return;
+        resting = false;
         write();
-        if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        Activity a = c instanceof Activity ? (Activity) c : null;             // (from Night there is no screen: its own job keeps the app awake, and Android allows no such notification)
+        if (a != null && Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 && !App.get().prefs().getBoolean("asked_notes", false)) {
             App.get().prefs().edit().putBoolean("asked_notes", true).apply();
             a.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9);
         }
-        try { a.startForegroundService(new Intent(a, Jobs.class)); } catch (RuntimeException ignored) { }     // refused: it works on as long as the app is open
+        if (a != null) try { a.startForegroundService(new Intent(a, Jobs.class)); } catch (RuntimeException ignored) { }     // refused: it works on as long as the app is open
         changed(true);
         work(j.lane);
     }
@@ -162,7 +165,7 @@ public final class Jobs extends Service {
     static synchronized void forgetForTest() { ALL.clear(); restored = false; }
 
     /** Once, when the app opens: what was not finished goes on (over mobile data, and after three times, only when asked to). */
-    static void restore(Activity a) {
+    static void restore(Context a) {
         List<Object> had;
         synchronized (Jobs.class) {
             if (restored) return;
@@ -192,6 +195,35 @@ public final class Jobs extends Service {
         changed(true);
     }
 
+    /** What Night began stops for now, because Android wants its time back: it waits, and goes on where it was the next time. */
+    static void rest() {
+        synchronized (Jobs.class) {
+            if (service != null) return;                          // you opened the app meanwhile: its own notification keeps the work going
+            resting = true;
+            for (Job j : ALL.values()) {
+                j.tries = 0;                                      // (it was stopped on purpose, it did not break off)
+                if (!j.state.equals("running")) continue;
+                j.paused = j.cancelled = true;
+                if (j.thread != null) j.thread.interrupt();
+            }
+        }
+        write();
+    }
+
+    private static boolean resting;
+
+    /** The app is in front again, or Night's next hour has come. */
+    static void wake(Context c) {
+        boolean some = false;
+        synchronized (Jobs.class) {
+            resting = false;
+            for (Job j : ALL.values()) some |= j.active();
+        }
+        if (!some) return;
+        if (c instanceof Activity && service == null) try { c.startForegroundService(new Intent(c, Jobs.class)); } catch (RuntimeException ignored) { }
+        for (int lane = 0; lane < WIDE.length; lane++) work(lane);
+    }
+
     static void cancel(String id) {
         Job j;
         synchronized (Jobs.class) {
@@ -219,7 +251,7 @@ public final class Jobs extends Service {
                 while (true) {
                     Job j = null;
                     synchronized (Jobs.class) {
-                        for (Job x : ALL.values()) if (x.lane == lane && x.state.equals("waiting") && !AT.contains(x.id)) { j = x; break; }
+                        if (!resting) for (Job x : ALL.values()) if (x.lane == lane && x.state.equals("waiting") && !AT.contains(x.id)) { j = x; break; }
                         if (j == null || BUSY[lane] > WIDE[lane]) { BUSY[lane]--; gone = true; break; }
                         j.state = "running";
                         j.thread = Thread.currentThread();
@@ -235,8 +267,11 @@ public final class Jobs extends Service {
                         j.thread = null;
                         AT.remove(j.id);
                         Thread.interrupted();                       // a cancel that came late must not stop the next job
+                        boolean later = j.paused && !err.isEmpty();
+                        if (j.paused) { j.paused = false; j.cancelled = false; }
+                        if (later) err = "";
                         j.error = err;
-                        j.state = err.isEmpty() ? "done" : "failed";
+                        j.state = later ? "waiting" : err.isEmpty() ? "done" : "failed";
                     }
                     write();
                     if (!err.isEmpty() && !j.cancelled) { String t = j.title + ": " + err; app.post(() -> Ui.toast(app, t.length() > 200 ? t.substring(0, 200) + "…" : t)); }     // (Watch shows it too, with "Try again")

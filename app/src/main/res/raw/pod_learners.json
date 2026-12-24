@@ -1,0 +1,54 @@
+{
+  "about": "Podcasts for learners, per language and level (Listen → Podcasts → Add a podcast → For learners). Feeds checked 14 Dec 2026 against podnews.net; an entry without a feed (or whose feed stops working) is found by name in Apple's podcast directory when you subscribe.",
+  "levels": [
+    {"k": "start", "name": "Starting out", "cefr": "A1–A2", "classical": "First steps"},
+    {"k": "mid", "name": "Getting there", "cefr": "A2–B1", "classical": "Clear, simple spoken"},
+    {"k": "up", "name": "Real speed", "cefr": "B2+", "classical": "Free conversation"}
+  ],
+  "shows": [
+    {"id": "de-cbg", "lang": "de", "level": "start", "title": "Coffee Break German", "author": "Radio Lingua", "feed": "https://feeds.acast.com/public/shows/0c3c53a1-180f-435a-9453-cec3883b4ada", "note": "A course in short lessons: explained in English at first, more and more German as the seasons go on."},
+    {"id": "de-simple", "lang": "de", "level": "start", "title": "Simple German", "author": "Gregor Schafroth", "feed": "https://anchor.fm/s/c5b6ae98/podcast/rss", "note": "Slow German on everyday topics, in simple words."},
+    {"id": "de-slow", "lang": "de", "level": "mid", "title": "Slow German", "author": "Annik Rubens", "feed": "https://feed.slowgerman.com/feed/mp3", "note": "Life in Germany, told slowly and clearly by one speaker."},
+    {"id": "de-topthema", "lang": "de", "level": "mid", "title": "Top-Thema mit Vokabeln", "author": "DW Deutsch lernen", "feed": "https://rss.dw.com/xml/DKpodcast_topthemamitvokabeln_de", "text": true, "note": "B1: a short current report each week, with the text and a word list on the DW site."},
+    {"id": "de-lgn", "lang": "de", "level": "up", "title": "Langsam gesprochene Nachrichten", "author": "DW Deutsch lernen", "feed": "https://rss.dw.com/xml/DKpodcast_lgn_de", "text": true, "note": "B2: the day's real news read slowly, with the text on the DW site."},
+    {"id": "de-easy", "lang": "de", "level": "up", "title": "Easy German", "author": "Cari, Manuel and the Easy German team", "feed": "https://proxyfeed.svmaudio.com/feeds/easygerman/feed.xml", "note": "Two hosts talk at natural speed about life in Germany and learning German."},
+
+    {"id": "fr-cbf", "lang": "fr", "level": "start", "title": "Coffee Break French", "author": "Radio Lingua", "feed": "https://feeds.acast.com/public/shows/47990e88-454b-4e3b-bf78-75a172c33184", "note": "A course in short lessons, explained in English, more French as it goes on."},
+    {"id": "fr-pff", "lang": "fr", "level": "start", "title": "PodcastFrancaisFacile.com", "author": "Podcast Français Facile", "feed": "https://www.podcastfrancaisfacile.com/feed", "text": true, "note": "Short dialogues and lessons (FLE), with the text on the site."},
+    {"id": "fr-histoires", "lang": "fr", "level": "mid", "title": "Histoires faciles", "author": "Adelaide Tilly", "feed": "https://feed.ausha.co/yXx0qUxORLMw", "note": "Easy stories told at a slow pace."},
+    {"id": "fr-nouvelles", "lang": "fr", "level": "mid", "title": "Nouvelles en français facile", "author": "UR – Utbildningsradion", "feed": "https://feeds.ur.se/rss/pod/Nouvelles-en-francais-facile-32.xml", "note": "Short news in simple French, recorded in Paris."},
+    {"id": "fr-inner", "lang": "fr", "level": "mid", "title": "InnerFrench", "author": "Hugo", "feed": "https://podcast.innerfrench.com/feed.xml", "note": "B1–B2: one speaker on interesting topics, clear and a little slower than natural."},
+    {"id": "fr-fa", "lang": "fr", "level": "up", "title": "Podcast Français Authentique", "author": "Johan Tekfak", "feed": "https://francaisauthentique.libsyn.com/rss", "note": "Everyday spoken French and how to learn it, all in French."},
+
+    {"id": "it-cbi", "lang": "it", "level": "start", "title": "Coffee Break Italian", "author": "Radio Lingua", "feed": "https://feeds.acast.com/public/shows/86766c5f-1580-450f-9376-bd74b57fcfbb", "note": "A course in short lessons, explained in English, more Italian as it goes on."},
+    {"id": "it-easy", "lang": "it", "level": "mid", "title": "Easy Italian", "author": "Matteo and Raffaele", "feed": "https://feeds.fireside.fm/easyitalian/rss", "note": "Real conversations about life in Italy, made for learners."},
+    {"id": "it-ime", "lang": "it", "level": "mid", "title": "Podcast 100% in Italiano", "author": "Italy Made Easy", "feed": "https://feed.pod.co/italy-made-easy-podcast", "note": "All in Italian, clear and calm."},
+    {"id": "it-auto", "lang": "it", "level": "up", "title": "Italiano Automatico", "author": "Alberto Arrighini", "feed": "https://italianoautomatico.podomatic.com/rss2.xml", "note": "Natural Italian on learning, culture and life."},
+
+    {"id": "es-cbs", "lang": "es", "level": "start", "title": "Coffee Break Spanish", "author": "Radio Lingua", "feed": "https://feeds.acast.com/public/shows/985e7c00-8945-4e0d-a4da-b93049180ce1", "note": "A course in short lessons, explained in English, more Spanish as it goes on."},
+    {"id": "es-espanolistos", "lang": "es", "level": "mid", "title": "Españolistos", "author": "Españolistos", "feed": "https://feeds.soundcloud.com/users/soundcloud:users:250273737/sounds.rss", "note": "Easy conversations about everyday topics."},
+    {"id": "es-unlimited", "lang": "es", "level": "mid", "title": "Unlimited Spanish", "author": "Òscar Pellus", "feed": "https://rss.libsyn.com/shows/73741/destinations/320894.xml", "note": "Stories and questions-and-answers (TPRS) that make you understand and answer in Spanish."},
+    {"id": "es-hoy", "lang": "es", "level": "up", "title": "Hoy Hablamos", "author": "Hoy Hablamos", "feed": "https://www.hoyhablamos.com/category/podcast/feed/", "note": "A daily episode on Spain, its language and its culture."},
+
+    {"id": "ru-max", "lang": "ru", "level": "mid", "title": "Russian with Max", "author": "Max", "feed": "https://anchor.fm/s/6f65684/podcast/rss", "text": true, "note": "A2–B1: slow, clear Russian about culture, travel and daily life, with transcripts and word lists."},
+    {"id": "ru-ina", "lang": "ru", "level": "mid", "title": "Learn Russian Podcast with Ina", "author": "Ina (Russian in Context)", "feed": "https://anchor.fm/s/5219ebe4/podcast/rss", "note": "Slow, natural speech on real-life topics."},
+    {"id": "ru-progress", "lang": "ru", "level": "up", "title": "Russian Progress", "author": "Артём Назаров", "feed": "https://russianprogress.com/category/%d0%bf%d0%be%d0%b4%d0%ba%d0%b0%d1%81%d1%82%d1%8b/feed/", "text": true, "note": "B1–C1: all in Russian, with transcripts on the site."},
+
+    {"id": "ja-teppei", "lang": "ja", "level": "start", "title": "Nihongo con Teppei", "author": "Teppei", "feed": "http://teppeisensei.com/index20.rdf", "note": "Short, very easy episodes all in Japanese, made to be listened to every day."},
+    {"id": "ja-tn", "lang": "ja", "level": "mid", "title": "Japanese with Teppei and Noriko", "author": "Teppei and Noriko", "feed": "https://teppeinorikojapanese.com/feed/podcast/", "note": "Two teachers chat in natural but clear Japanese."},
+    {"id": "ja-yuyu", "lang": "ja", "level": "mid", "title": "YUYUの日本語Podcast", "author": "YUYU", "feed": "https://anchor.fm/s/cda85d4/podcast/rss", "note": "Everyday topics in clear Japanese."},
+    {"id": "ja-tij", "lang": "ja", "level": "mid", "title": "Thinking in Japanese", "author": "IISAKU", "feed": "https://rss.buzzsprout.com/673871.rss", "note": "Slow-paced talks on many topics, with a word list each episode."},
+    {"id": "ja-haru", "lang": "ja", "level": "up", "title": "Haru no Nihongo (N2–N1)", "author": "Haruka", "feed": "https://anchor.fm/s/26aec4fc/podcast/rss", "note": "N2–N1: Japanese culture, news and daily life."},
+
+    {"id": "la-latinitium", "lang": "la", "level": "mid", "title": "Latinitium", "author": "Latinitium", "feed": "https://feeds.acast.com/public/shows/608b68df6bae694b9287cb27", "note": "In Latin: expressions, literature and history, clearly spoken."},
+    {"id": "la-qd", "lang": "la", "level": "up", "title": "Quomodo Dicitur? Podcast", "author": "Quomodo Dicitur", "q": "Quomodo Dicitur Podcast", "note": "Three Latin teachers talk in Latin about everything."},
+    {"id": "la-lac", "lang": "la", "level": "up", "title": "Latinitas Animi Causa", "author": "Andreas, Ilsa and Clara", "feed": "https://anchor.fm/s/706fc1cc/podcast/rss", "note": "Conversations in Latin about daily life, teaching and the ancient authors."},
+
+    {"id": "grc-hellenison", "lang": "grc", "level": "mid", "title": "ἑλλήνισον!", "author": "Leandros and Josep", "feed": "https://anchor.fm/s/49c83608/podcast/rss", "note": "Two friends practise speaking Ancient Greek; a new episode every month."},
+    {"id": "grc-argos", "lang": "grc", "level": "mid", "title": "Ἄργος ἀκροᾶται", "author": "Your Ancient Greek Podcast", "q": "Your Ancient Greek Podcast", "match": "argos", "note": "Short talks in Ancient Greek about texts and topics."},
+    {"id": "grc-ellenizometha", "lang": "grc", "level": "up", "title": "Ἑλληνιζώμεθα", "author": "Andrew Morehouse and Seumas MacDhòmhnaill", "q": "Ellenizometha", "note": "Two hosts talk in Ancient Greek about all kinds of things."},
+
+    {"id": "hr-llc", "lang": "hr", "level": "start", "title": "Let's Learn Croatian", "author": "Uncle Mike, Tony D and DJ Moe", "feed": "https://rss.buzzsprout.com/534793.rss", "note": "Phrases and culture for beginners, explained in English."},
+    {"id": "hr-sbs", "lang": "hr", "level": "mid", "title": "Easy Croatian – Lagani hrvatski", "author": "SBS Croatian", "q": "Lagani hrvatski", "note": "Slow-paced Croatian news for learners, from SBS and Macquarie University."}
+  ]
+}

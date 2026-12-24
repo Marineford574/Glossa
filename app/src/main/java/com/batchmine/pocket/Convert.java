@@ -196,4 +196,19 @@ final class Convert {
         }
         get.addAll(s.toCopy(Math.max(0, n - have)));
     }
+
+    /** The series of LANG that keep their next episodes on the phone: watched copies go, the next ones come (only over Wi-Fi, while the PC answers). */
+    static void upkeep(android.content.Context a, String lang) {
+        if (App.get().pc() == null || PcVideos.offline || PcPods.metered(a)) return;
+        List<Map<String, Object>> get = new java.util.ArrayList<>();
+        for (PcVideos.Series s : PcVideos.series(lang)) {
+            int n = keeps(s.key);
+            if (n <= 0) continue;
+            List<PcVideos.Item> drop = new java.util.ArrayList<>(), next = new java.util.ArrayList<>();
+            plan(s, n, System.currentTimeMillis(), drop, next);
+            for (PcVideos.Item i : drop) if (Json.bool(i.raw.get("done"), false) && i.here != null) MainActivity.dropFile(i.here);       // only when the PC knows that it was watched
+            for (PcVideos.Item i : next) if (Jobs.get(i.job()) == null) get.add(i.raw);
+        }
+        Stream.copyQuietly(a, get, lang);
+    }
 }
