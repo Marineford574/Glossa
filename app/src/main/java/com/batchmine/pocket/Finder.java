@@ -2,9 +2,7 @@ package com.batchmine.pocket;
 
 import android.app.Dialog;
 import android.content.Intent;
-import android.text.Editable;
 import android.text.SpannableString;
-import android.text.TextWatcher;
 import android.text.style.StyleSpan;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,34 +37,34 @@ final class Finder {
 
     private static boolean all(String plain, String[] parts) { return Plain.all(plain, parts); }
 
+    @SuppressWarnings("unchecked")
     static void open(MainActivity a) {
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 16));
-        EditText q = Ui.input(a, "", "A title, a word, a line, a setting");
-        q.setSingleLine(true);
-        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        Ui.add(l, q, 14);
+        java.util.function.Consumer<String>[] typed = new java.util.function.Consumer[1];
+        LinearLayout box = (LinearLayout) Kit.search(a, "", "A title, a word, a line, a setting", s -> typed[0].accept(s));
+        EditText q = (EditText) box.getChildAt(1);
+        Ui.add(l, box, 14);
+        LinearLayout none = Kit.empty(a, R.drawable.ic_mn_search, "Search everything", "Your words, videos, podcasts, books and settings, and every line of your subtitles and books on this phone.", null, null);
+        l.addView(none);
         LinearLayout names = Ui.col(a), lines = Ui.col(a);
         l.addView(names);
         l.addView(lines);
         Dialog d = Ui.sheet(a, "Search", Ui.scroll(a, l), true);
         int[] turn = {0};
         Runnable[] later = new Runnable[1];
-        q.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int i, int n, int m) { }
-            @Override public void onTextChanged(CharSequence s, int i, int n, int m) { }
-            @Override public void afterTextChanged(Editable e) {
-                int my = ++turn[0];
-                String text = e.toString().trim().replaceAll("\\s+", " ");
-                if (later[0] != null) q.removeCallbacks(later[0]);
-                names.removeAllViews();
-                lines.removeAllViews();
-                if (text.length() < 2) return;
-                show(a, d, names, names(a, d, text), 4);
-                later[0] = () -> lines(a, d, lines, text, () -> my == turn[0]);        // the lines when you stop typing
-                q.postDelayed(later[0], 350);
-            }
-        });
+        typed[0] = s -> {
+            int my = ++turn[0];
+            String text = s.trim().replaceAll("\\s+", " ");
+            if (later[0] != null) q.removeCallbacks(later[0]);
+            names.removeAllViews();
+            lines.removeAllViews();
+            none.setVisibility(text.length() < 2 ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (text.length() < 2) return;
+            show(a, d, names, names(a, d, text), 4);
+            later[0] = () -> lines(a, d, lines, text, () -> my == turn[0]);        // the lines when you stop typing
+            q.postDelayed(later[0], 350);
+        };
         d.setOnDismissListener(x -> turn[0]++);
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         q.requestFocus();

@@ -130,24 +130,12 @@ final class PcLists {
     /** What the phone knows by itself: words by state (the PC's 1–4 / x). */
     private static void localStats(MainActivity a, LinearLayout l) {
         com.batchmine.pocket.core.WordStore ws = App.get().store();
-        String[][] lv = {{"1", "Seen"}, {"2", "Suggested"}, {"3", "Learning"}, {"4", "Known"}, {"x", "Ignored"}};
+        String[][] lv = {{"1", "Seen"}, {"2", "Suggested"}, {"3", "Learning"}, {"4", "Marked known"}, {"x", "Ignored"}};
         Kit.add(l, Kit.sectionHead(a, "Your words", null, null), 8);
-        LinearLayout row = Ui.row(a);
-        for (String[] s : lv) {
-            LinearLayout c = Ui.col(a);
-            c.setGravity(android.view.Gravity.CENTER);
-            TextView n = Ui.text(a, String.valueOf(ws.levelCount(s[0])), 18, Ui.TEXT);
-            n.setTypeface(Ui.bold());
-            n.setGravity(android.view.Gravity.CENTER);
-            c.addView(n);
-            TextView t = Ui.text(a, s[1], 11, Ui.DIM);
-            t.setGravity(android.view.Gravity.CENTER);
-            c.addView(t);
-            row.addView(c, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        l.addView(row);
-        l.addView(Ui.hint(a, ws.knownCount() + " known words in all (with the PC's known-word list)"));
-        l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 14)));
+        Kit.add(l, Kit.tiles(a, Kit.stat(a, String.format(java.util.Locale.getDefault(), "%,d", ws.knownCount()), "known words, with the PC's list", true, null)), 8);
+        List<android.view.View> st = new java.util.ArrayList<>();
+        for (String[] s : lv) if (!"x".equals(s[0])) st.add(Kit.stat(a, String.valueOf(ws.levelCount(s[0])), s[1], false, null));
+        Kit.add(l, Kit.tiles(a, st.toArray(new android.view.View[0])), 18);
         long now = System.currentTimeMillis();
         int[] today = Review.done(ws.lang, 1, now), month = Review.done(ws.lang, 30, now);
         if (month[0] > 0) {
@@ -165,14 +153,20 @@ final class PcLists {
         else {
             int cards = (int) Json.num(w.get("cards"), 0), cp = (int) Json.num(w.get("cards_prev"), 0);
             int min = (int) Json.num(w.get("minutes"), 0), mp = (int) Json.num(w.get("minutes_prev"), 0);
-            res.addView(Ui.text(a, cards + " cards (" + delta(cards, cp) + " on last week) · " + min + " min watched (" + delta(min, mp) + ")", 14, Ui.TEXT));
             Map<String, Object> kn = Json.obj(w.get("known"));
-            if (!kn.isEmpty()) res.addView(Ui.hint(a, (int) Json.num(kn.get("now"), 0) + " known words, +" + (int) Json.num(kn.get("gained"), 0) + " since " + Json.str(kn.get("since"), "")));
-            res.addView(new Bars(a, Json.arr(w.get("days"))), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(a, 110)));
+            List<android.view.View> ts = new java.util.ArrayList<>();
+            ts.add(Kit.stat(a, String.valueOf(cards), "cards, " + delta(cards, cp) + " on last week", false, null));
+            ts.add(Kit.stat(a, String.valueOf(min), "minutes, " + delta(min, mp) + " on last week", false, null));
+            if (!kn.isEmpty()) ts.add(Kit.stat(a, "+" + (int) Json.num(kn.get("gained"), 0), "known words since " + Json.str(kn.get("since"), ""), false, null));
+            Kit.add(res, Kit.tiles(a, ts.toArray(new android.view.View[0])), 10);
+            LinearLayout chart = Kit.card(a, null);
+            chart.addView(Ui.text(a, "Cards made each day", 13, Ui.DIM));
+            chart.addView(new Bars(a, Json.arr(w.get("days"))), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(a, 110)));
+            Kit.add(res, chart, 10);
             List<Object> watched = Json.arr(w.get("watched"));
             for (int i = 0; i < Math.min(5, watched.size()); i++) {
                 Map<String, Object> t = Json.obj(watched.get(i));
-                res.addView(Ui.hint(a, "▶ " + Json.str(t.get("title"), "?") + " · " + Math.round(Json.num(t.get("minutes"), 0)) + " min · " + (int) Json.num(t.get("cards"), 0) + " cards"));
+                res.addView(Ui.hint(a, Json.str(t.get("title"), "?") + " · " + Math.round(Json.num(t.get("minutes"), 0)) + " min · " + (int) Json.num(t.get("cards"), 0) + " cards"));
             }
         }
         Kit.add(res, Kit.actionCard(a, "Next to mine", "Videos and books with many sentences of one new word", "Open", v -> NextUp.mine(a)), 16);
@@ -237,7 +231,8 @@ final class PcLists {
         String lang = app.lang();
         LinearLayout res = Ui.col(a);
         res.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 14));
-        Kit.add(res, Kit.sectionHead(a, "On the phone", null, null), 4);
+        android.view.View head = Kit.sectionHead(a, "On the phone", null, null);
+        Kit.add(res, head, 4);
         int n = 0;
         for (Map.Entry<String, ?> e : app.prefs().getAll().entrySet()) {
             if (!e.getKey().startsWith("hl_") || !(e.getValue() instanceof String)) continue;
@@ -255,7 +250,8 @@ final class PcLists {
                 }
             } catch (org.json.JSONException ignored) { }
         }
-        if (n == 0) res.addView(Ui.hint(a, "None yet: in a book, press and hold a paragraph to highlight a sentence."));
+        android.view.View none = n > 0 ? null : Kit.empty(a, R.drawable.ic_q_quote, "No highlights yet", "In a book, press and hold a paragraph and choose Highlight. The sentences you like are collected here.", null, null);
+        if (none != null) { head.setVisibility(android.view.View.GONE); res.addView(none); }
         LinearLayout pcPart = Ui.col(a);
         res.addView(pcPart);
         Ui.sheet(a, "Highlights", Ui.scroll(a, res), true);
@@ -265,8 +261,9 @@ final class PcLists {
             try {
                 List<Object> qs = Json.arr(pc.get("/api/wr/quotes?lang=" + PcLink.enc(lang), 30000).get("quotes"));
                 app.post(() -> {
-                    Kit.add(pcPart, Kit.sectionHead(a, "On the PC", null, null), 16);
-                    if (qs.isEmpty()) pcPart.addView(Ui.hint(a, "No quotes in the PC's books."));
+                    if (qs.isEmpty()) return;
+                    if (none != null) none.setVisibility(android.view.View.GONE);
+                    Kit.add(pcPart, Kit.sectionHead(a, "On the PC", null, null), 8);
                     for (Object o : qs.subList(0, Math.min(150, qs.size()))) {
                         Map<String, Object> q = Json.obj(o);
                         String key = Json.str(q.get("key"), "");

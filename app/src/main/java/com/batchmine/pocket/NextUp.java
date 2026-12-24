@@ -62,7 +62,7 @@ final class NextUp {
                 } catch (IOException | RuntimeException ignored) { }
                 app.prefs().edit().putString("rnext_" + b.id, n + ":" + System.currentTimeMillis()).apply();
             }
-            app.post(() -> { counting = false; if (!a.isFinishing()) a.changed(); });
+            app.post(() -> { counting = false; if (!a.isFinishing()) a.changedLater(); });
         });
     }
 
@@ -84,7 +84,7 @@ final class NextUp {
             if (a.shelfOf(b.id) != 0 || app.prefs().getLong("rt_" + b.id, 0) > 0) continue;          // finished, put away, or begun: that is under Continue
             if (old(b.id)) todo.add(b);
             int p = pct(b.id);
-            if (p > 0) out.add(new Pick(b.id, b.title, p, "on this phone", v -> a.openBook(b)));
+            if (p > 0) out.add(new Pick(b.id, b.title, p, Json.str(Details.get(Details.bookKey(b.id)).get("creator"), "on this phone"), v -> a.openBook(b)));
         }
         if (!lang.equals("hr") || app.dicts.has(lang)) count(a, todo);
         for (Object o : Json.arr(PcMore.raw("readers_" + lang).get("readers"))) {
@@ -106,11 +106,10 @@ final class NextUp {
         List<Pick> ps = picks(a);
         if (ps.isEmpty()) return;
         Kit.add(l, Kit.sectionHead(a, "What to read next", "More", v -> a.toReaders()), 8);
-        for (int i = 0; i < Math.min(3, ps.size()); i++) {
-            Pick p = ps.get(i);
-            String how = "You know " + p.pct + "% of its words" + (p.sub.isEmpty() ? "" : " · " + p.sub);
-            Kit.add(l, Kit.pictureRow(a, a.bookCover(p.id, p.title, 40, 56), p.title, how, null, p.open, null), i + 1 == Math.min(3, ps.size()) ? Kit.GAP : 8);
-        }
+        LinearLayout row = Ui.row(a);
+        row.setGravity(android.view.Gravity.TOP);
+        for (Pick p : ps.subList(0, Math.min(10, ps.size()))) row.addView(ReadLib.pick(a, p.id, p.title, p.sub, p.pct, 108, p.open));
+        Kit.add(l, ReadLib.side(a, row));
     }
 
     // ---------------------------------------------------------------- Next to mine

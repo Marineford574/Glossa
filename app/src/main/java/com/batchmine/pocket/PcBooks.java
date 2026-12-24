@@ -1,0 +1,66 @@
+package com.batchmine.pocket;
+
+import com.batchmine.pocket.core.Json;
+import com.batchmine.pocket.core.PcLink;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** The Read library of the PC (24 Dec 2026): its books with place, author, how much of them is known, your shelves and series. Kept on the phone, so the
+ *  library is there at once and with the PC off, as PcVideos does it for the videos. */
+final class PcBooks {
+    private PcBooks() { }
+
+    private static final Map<String, Map<String, Object>> RAW = new HashMap<>();
+    private static final Map<String, Long> ASKED = new HashMap<>();
+    private static boolean busy;
+    /** The PC did not answer the last time it was asked. */
+    static boolean offline;
+
+    private static File file(String lang) { return new File(App.get().dir("pclists"), "library_" + lang + ".json"); }
+
+    /** What the PC said last: {docs: [...], shelves: [...], of: {key: [shelf ids]}, series: {key: {name, n}}}; empty when it was never asked. */
+    static Map<String, Object> raw(String lang) {
+        Map<String, Object> m = RAW.get(lang);
+        if (m == null) {
+            try { m = Json.obj(Json.parse(new String(Files.readAllBytes(file(lang).toPath()), StandardCharsets.UTF_8))); }
+            catch (IOException | RuntimeException e) { m = new LinkedHashMap<>(); }
+            RAW.put(lang, m);
+        }
+        return m;
+    }
+
+    static List<Object> docs(String lang) { return Json.arr(raw(lang).get("docs")); }
+
+    /** Asks when the last answer is older than two minutes (or NOW); CHANGED runs when there is something new to show (or NOW). */
+    static void refresh(String lang, boolean now, Runnable changed) {
+        App app = App.get();
+        PcLink pc = app.pc();
+        Long at = ASKED.get(lang);
+        if (pc == null || busy || (!now && at != null && System.currentTimeMillis() - at < 120000)) return;
+        busy = true;
+        app.bg(() -> {
+            Map<String, Object> got = null;
+            try { got = pc.get("/api/reader/list?lang=" + PcLink.enc(lang), 60000); } catch (IOException | RuntimeException ignored) { /* offline */ }
+            Map<String, Object> m = got;
+            String js = m == null ? "" : Json.write(m);
+            app.post(() -> {
+                busy = false;
+                offline = m == null;
+                ASKED.put(lang, System.currentTimeMillis());
+                boolean other = m != null && !js.equals(Json.write(raw(lang)));
+                if (other) {
+                    RAW.put(lang, m);
+                    app.bg(() -> { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's library was not kept", e); } });
+                }
+                if (other || now) changed.run();
+            });
+        });
+    }
+}

@@ -90,8 +90,8 @@ final class Kit {
     /** A heading over a block, with an optional link at the right ("All 12"). */
     static LinearLayout sectionHead(Context c, CharSequence title, CharSequence action, View.OnClickListener l) {
         LinearLayout r = Ui.row(c);
-        TextView t = Ui.text(c, title, 16, Ui.TEXT);          // Material 3 title medium
-        t.setTypeface(Ui.medium());
+        TextView t = Ui.text(c, title, 17, Ui.TEXT);          // the one heading of every page (Ui.title looks the same)
+        t.setTypeface(Ui.bold());
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && l != null) {
             TextView a = Ui.text(c, action, 14, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
@@ -237,35 +237,6 @@ final class Kit {
         return card;
     }
 
-    /** The big card of the Read page: the cover at the left, a coloured label, title, detail lines and the progress at the bottom. */
-    static LinearLayout heroSide(Context c, View cover, String label, String title, String sub, String foot, float progress, View.OnClickListener l) {
-        LinearLayout card = Ui.row(c);
-        card.setGravity(Gravity.TOP);
-        card.setBackground(Ui.press(Ui.CARD, 0, dp(c, RADIUS + 2)));
-        card.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
-        card.addView(cover);
-        LinearLayout txt = Ui.col(c);
-        txt.setPadding(dp(c, 14), 0, 0, 0);
-        TextView lb = Ui.text(c, label, 12, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
-        lb.setTypeface(Ui.medium());
-        lb.setLetterSpacing(0.04f);
-        txt.addView(lb);
-        TextView t = Ui.text(c, title, 16, Ui.TEXT);             // Material 3 title medium; two lines at most
-        t.setTypeface(Ui.medium());
-        t.setMaxLines(2);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(0, dp(c, 4), 0, 0);
-        txt.addView(t);
-        if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, Ui.DIM); s.setPadding(0, dp(c, 4), 0, 0); txt.addView(s); }
-        View pr = Ui.progress(c, progress);
-        ((LinearLayout.LayoutParams) pr.getLayoutParams()).topMargin = dp(c, 12);
-        txt.addView(pr);
-        if (foot != null && !foot.isEmpty()) { TextView f = Ui.text(c, foot, 12, Ui.DIM); f.setPadding(0, dp(c, 6), 0, 0); txt.addView(f); }
-        card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.setOnClickListener(l);
-        return card;
-    }
-
     /** A number tile: the big number, a small label under it (accent number when it asks for something). */
     static LinearLayout stat(Context c, String number, String label, boolean hot, View.OnClickListener l) {
         LinearLayout t = Ui.col(c);
@@ -284,6 +255,9 @@ final class Kit {
 
     /** Tiles side by side with an even gap. */
     static LinearLayout tiles(Context c, View... ts) {
+        if (ts.length > 3 && bigText(c)) {
+            return even(grid(c, java.util.Arrays.asList(ts), 2, 8));
+        }
         LinearLayout r = Ui.row(c);
         r.setGravity(Gravity.TOP);
         for (int i = 0; i < ts.length; i++) {
@@ -361,7 +335,7 @@ final class Kit {
         if (row != null) for (int k = items.size() % cols; k > 0 && k < cols; k++) {      // empty cells keep the last row's widths even
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 1, 1f);
             p.leftMargin = dp(c, gapDp);
-            row.addView(new View(c), p);
+            row.addView(new android.widget.Space(c), p);
         }
         return g;
     }
@@ -384,6 +358,209 @@ final class Kit {
         if (l != null) t.setOnClickListener(l);
         if (hold != null) t.setOnLongClickListener(hold);
         return t;
+    }
+
+    /** A tool as a small tile: its icon over its name, with a number at the corner when something waits there. For rows of three or four, so that
+     *  every tool of a page is in view and none is cut off at the edge. */
+    static View tool(Context c, int icon, String name, String says, String count, View.OnClickListener l) {
+        FrameLayout f = new FrameLayout(c);
+        f.setBackground(Ui.press(Ui.CARD, 0, dp(c, RADIUS)));
+        LinearLayout t = Ui.col(c);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(c, 4), dp(c, 12), dp(c, 4), dp(c, 10));
+        t.addView(Ui.icon(c, icon, 22, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.2f)), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
+        TextView n = Ui.text(c, name, 12, Ui.TEXT);
+        n.setTypeface(Ui.medium());
+        n.setGravity(Gravity.CENTER);
+        n.setMaxLines(2);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        n.setPadding(0, dp(c, 6), 0, 0);
+        t.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        f.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        if (count != null && !count.isEmpty()) {
+            TextView b = Ui.text(c, count, 11, Ui.ON_ACC);
+            b.setTypeface(Ui.bold());
+            b.setGravity(Gravity.CENTER);
+            b.setMinWidth(dp(c, 18));
+            b.setPadding(dp(c, 5), dp(c, 1), dp(c, 5), dp(c, 2));
+            b.setBackground(Ui.round(Ui.ACCENT, dp(c, 99)));
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            p.topMargin = p.rightMargin = dp(c, 6);
+            f.addView(b, p);
+        }
+        f.setContentDescription(says == null ? name : name + ": " + says);
+        f.setOnClickListener(l);
+        return f;
+    }
+
+    /** The text is set so large on this phone that four tiles in a row no longer hold a word each. */
+    static boolean bigText(Context c) {
+        android.content.res.Configuration f = c.getResources().getConfiguration();
+        return f.fontScale > 1.25f && f.screenWidthDp < 600;
+    }
+
+    /** Tools in rows of COLS, all of one row as high as the highest. */
+    static View tools(Context c, int cols, List<View> ts) {
+        if (cols == 4 && bigText(c)) cols = ts.size() > 4 ? 3 : 2;              // four in a row would break their names in the middle
+        return even(grid(c, ts, cols, 8));
+    }
+
+    /** Every tile of a row as high as the highest one. The empty cells too: with one cell that is not, Android gives the row that cell's height (1 dot). */
+    private static LinearLayout even(LinearLayout grid) {
+        for (int r = 0; r < grid.getChildCount(); r++) {
+            ViewGroup row = (ViewGroup) grid.getChildAt(r);
+            for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).getLayoutParams().height = ViewGroup.LayoutParams.MATCH_PARENT;
+        }
+        return grid;
+    }
+
+    /** The pages of a tab, as words with a line under the open one (they take less room than chips, so all of them are in view). */
+    static View tabs(Context c, String[] names, int on, Picked then) {
+        LinearLayout r = Ui.row(c);
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            FrameLayout f = new FrameLayout(c);
+            TextView t = Ui.text(c, names[i], 14, i == on ? Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f) : Ui.DIM);
+            t.setTypeface(Ui.medium());
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            f.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            if (i == on) {
+                View line = new View(c);
+                line.setBackground(Ui.round(Ui.ACCENT, dp(c, 2)));
+                f.addView(line, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 3), Gravity.BOTTOM));
+            }
+            f.setPadding(0, 0, 0, 0);
+            f.setSelected(i == on);
+            f.setContentDescription(names[i]);
+            f.setOnClickListener(v -> then.at(k));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44));
+            if (i > 0) p.leftMargin = dp(c, 20);
+            r.addView(f, p);
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(r);
+        LinearLayout box = Ui.col(c);
+        box.addView(hs);
+        View base = new View(c);
+        base.setBackgroundColor(Ui.mix(Ui.BG, Ui.TEXT, 0.10f));
+        box.addView(base, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 1))));
+        return box;
+    }
+
+    /** A button with an icon and a word ("Last read", "Filter"); ON: something other than the usual is chosen. */
+    static View iconChip(Context c, int icon, String name, String says, boolean on, View.OnClickListener l) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(c, 10), 0, dp(c, 14), 0);
+        r.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 8)));
+        r.addView(Ui.icon(c, icon, 18, on ? Ui.onTonal() : Ui.DIM), new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18)));
+        TextView t = Ui.text(c, name, 14, on ? Ui.onTonal() : Ui.TEXT);
+        t.setTypeface(Ui.medium());
+        t.setSingleLine(true);
+        t.setPadding(dp(c, 7), 0, 0, 0);
+        r.addView(t);
+        r.setMinimumHeight(dp(c, 36));
+        r.setContentDescription(says);
+        r.setOnClickListener(l);
+        return r;
+    }
+
+    /** The parts of a library as round chips with how many are in each; an empty one is left out (the first and the open one stay). */
+    static View lists(Context c, String[] names, int[] n, int on, Picked then) {
+        LinearLayout r = Ui.row(c);
+        for (int i = 0; i < names.length; i++) {
+            final int at = i;
+            if (n[i] == 0 && i > 0 && on != i) continue;
+            TextView t = Ui.text(c, names[i] + "  " + n[i], 14, i == on ? Ui.onTonal() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
+            t.setTypeface(Ui.medium());
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+            t.setBackground(Ui.press(i == on ? Ui.tonal() : Ui.mix(Ui.BG, Ui.TEXT, 0.08f), 0, dp(c, 99)));
+            t.setSelected(i == on);
+            t.setOnClickListener(v -> then.at(at));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 34));
+            p.rightMargin = dp(c, 8);
+            r.addView(t, p);
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(r);
+        return hs;
+    }
+
+    /** Ways to look at a list, as icons side by side, the one in use lit. */
+    static View views(Context c, int[] icons, String[] names, int on, Picked then) {
+        LinearLayout r = Ui.row(c);
+        r.setBackground(Ui.round(Ui.mix(Ui.BG, Ui.TEXT, 0.08f), dp(c, 8)));
+        for (int i = 0; i < icons.length; i++) {
+            final int k = i;
+            android.widget.ImageView v = Ui.icon(c, icons[i], 20, i == on ? Ui.onTonal() : Ui.DIM);
+            v.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
+            v.setBackground(Ui.press(i == on ? Ui.tonal() : 0x00000000, 0, dp(c, 8)));
+            v.setSelected(i == on);
+            v.setContentDescription(names[i]);
+            v.setOnClickListener(x -> then.at(k));
+            r.addView(v, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 36)));
+        }
+        return r;
+    }
+
+    /** A round search field with its glass. The text is told to THEN as it is typed. */
+    static View search(Context c, String now, String hint, java.util.function.Consumer<String> then) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackground(Ui.round(Ui.CARD, dp(c, 99)));
+        r.setPadding(dp(c, 14), 0, dp(c, 6), 0);
+        r.addView(Ui.icon(c, R.drawable.ic_mn_search, 20, Ui.DIM), new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
+        android.widget.EditText e = Ui.input(c, now, hint);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        e.setBackground(null);
+        e.setTextSize(15);
+        e.setMinHeight(dp(c, 44));
+        e.setPadding(dp(c, 10), 0, dp(c, 6), 0);
+        r.addView(e, new LinearLayout.LayoutParams(0, dp(c, 44), 1f));
+        TextView x = Ui.text(c, "✕", 15, Ui.DIM);
+        x.setGravity(Gravity.CENTER);
+        x.setContentDescription("Clear the search");
+        x.setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
+        x.setOnClickListener(v -> e.setText(""));
+        r.addView(x, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 44)));
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void afterTextChanged(android.text.Editable s) { x.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE); then.accept(s.toString()); }
+        });
+        return r;
+    }
+
+    /** What stands in the middle of a page that has nothing to show yet: a picture, what belongs here, and how it gets here. */
+    static LinearLayout empty(Context c, int icon, String title, String says, String button, View.OnClickListener l) {
+        LinearLayout e = Ui.col(c);
+        e.setGravity(Gravity.CENTER_HORIZONTAL);
+        e.setPadding(dp(c, 24), dp(c, 40), dp(c, 24), dp(c, 24));
+        LinearLayout round = Ui.row(c);
+        round.setGravity(Gravity.CENTER);
+        round.setBackground(Ui.round(Ui.tonal(), dp(c, 99)));
+        round.addView(Ui.icon(c, icon, 28, Ui.onTonal()), new LinearLayout.LayoutParams(dp(c, 28), dp(c, 28)));
+        e.addView(round, new LinearLayout.LayoutParams(dp(c, 64), dp(c, 64)));
+        TextView t = Ui.text(c, title, 17, Ui.TEXT);
+        t.setTypeface(Ui.medium());
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(c, 16), 0, dp(c, 4));
+        e.addView(t);
+        TextView s = Ui.text(c, says, 14, Ui.DIM);
+        s.setGravity(Gravity.CENTER);
+        s.setLineSpacing(0, 1.15f);
+        e.addView(s);
+        if (button != null) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.topMargin = dp(c, 16);
+            e.addView(textButton(c, button, button, true, l), p);
+        }
+        return e;
     }
 
     /** A view with a fixed height (pictures inside tiles and rows). */

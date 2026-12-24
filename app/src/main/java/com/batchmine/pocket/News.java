@@ -264,7 +264,9 @@ final class News {
             List<Object> items = Json.arr(m.get("items"));
             res.removeAllViews();
             if (asking || !say.isEmpty()) res.addView(Ui.hint(a, asking ? "Looking for new ones…" : say));
-            if (items.isEmpty() && !asking) res.addView(Ui.hint(a, Json.arr(m.get("feeds")).isEmpty() ? "No sites yet. Add a newspaper or a blog in " + com.batchmine.pocket.core.Lang.name(lang) + ": its address is enough." : "No articles right now."));
+            if (items.isEmpty() && !asking) res.addView(Json.arr(m.get("feeds")).isEmpty()
+                    ? Kit.empty(a, R.drawable.ic_q_news, "No sites yet", "Add a newspaper or a blog in " + com.batchmine.pocket.core.Lang.name(lang) + ". Its address is enough.", null, null)
+                    : Kit.empty(a, R.drawable.ic_q_news, "No articles right now", "Your sites have nothing new.", null, null));
             for (Object o : items.subList(0, Math.min(80, items.size()))) {
                 Map<String, Object> x = Json.obj(o);
                 String link = Json.str(x.get("link"), "");

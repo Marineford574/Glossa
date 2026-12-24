@@ -3,10 +3,10 @@ package com.batchmine.pocket;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.batchmine.pocket.core.BookSort;
 import com.batchmine.pocket.core.Json;
 import com.batchmine.pocket.core.PcLink;
 
@@ -53,7 +53,7 @@ final class PcMore {
     }
 
     /** Asks for PATH when the last answer is older than MAXAGE (ms; 0: now); CHANGED runs on the screen's thread when there is something new to show. */
-    private static void refresh(String key, String path, long maxAge, Runnable changed) {
+    static void refresh(String key, String path, long maxAge, Runnable changed) {
         App app = App.get();
         PcLink pc = app.pc();
         Long at = ASKED.get(key);
@@ -143,7 +143,7 @@ final class PcMore {
         App app = App.get();
         String key = "history_" + app.lang();
         refresh(key, "/api/pocket/history?n=300&lang=" + PcLink.enc(app.lang()), 60000, redraw(a));
-        Ui.add(l, a.strip(chipViews(a, new String[]{"Everything", "Watched", "Heard", "Read"}, histKind, k -> { histKind = k; histShown = 60; a.changed(); })), 4);
+        Ui.add(l, Kit.tabs(a, new String[]{"Everything", "Watched", "Heard", "Read"}, histKind, k -> { histKind = k; histShown = 60; a.changed(); }), 10);
         List<Map<String, Object>> rows = new ArrayList<>();
         String[] kinds = {"", "video", "audio", "text"};
         for (Object o : Json.arr(raw(key).get("items"))) if (histKind == 0 || kinds[histKind].equals(Json.str(Json.obj(o).get("type"), ""))) rows.add(Json.obj(o));
@@ -207,7 +207,7 @@ final class PcMore {
     private static int rdView;                          // 0 for you, 1 essentials, 2 routes, 3 all
     private static int rdLevel;                         // 0 any
     private static String rdPeriod = "", rdTheme = "", rdFind = "", rdLang = "";
-    private static int rdShown = 40;
+    private static int rdShown = 60;
     /** The ones being made on the PC for this phone: id → what it does now. */
     private static final Map<String, String> MAKING = new LinkedHashMap<>();
 
@@ -226,7 +226,7 @@ final class PcMore {
     static View readers(MainActivity a, LinearLayout l) {
         App app = App.get();
         String lang = app.lang(), key = "readers_" + lang;
-        if (!lang.equals(rdLang)) { rdLang = lang; rdLevel = 0; rdPeriod = rdTheme = rdFind = ""; rdShown = 40; }
+        if (!lang.equals(rdLang)) { rdLang = lang; rdLevel = 0; rdPeriod = rdTheme = rdFind = ""; rdShown = 60; }
         refresh(key, "/api/pocket/readers?lang=" + PcLink.enc(lang), 10 * 60000, redraw(a));
         Map<String, Object> r = raw(key);
         Map<String, Map<String, Object>> by = new LinkedHashMap<>();
@@ -237,10 +237,8 @@ final class PcMore {
         }
         LinearLayout list = Ui.col(a);
         Runnable[] draw = new Runnable[1];
-        EditText find = Ui.input(a, rdFind, String.format(Locale.ENGLISH, "Find a title or an author (%,d)", by.size()));
-        find.setSingleLine(true);
-        Ui.add(l, find, 4);
-        Ui.add(l, a.strip(chipViews(a, new String[]{"For you", "Essentials", "Routes", "All"}, rdView, k -> { rdView = k; rdShown = 40; rdFind = ""; a.changed(); })), 10);
+        Ui.add(l, Kit.search(a, rdFind, String.format(Locale.ENGLISH, "Find a title or an author (%,d)", by.size()), t -> { rdFind = t.trim(); rdShown = 60; draw[0].run(); }), 4);
+        Ui.add(l, Kit.tabs(a, new String[]{"For you", "Essentials", "Routes", "All"}, rdView, k -> { rdView = k; rdShown = 60; rdFind = ""; a.changed(); }), 12);
         draw[0] = () -> {
             list.removeAllViews();
             if (!rdFind.isEmpty()) { rows(a, list, matching(by.values(), rdFind), names(r, "levels", "n"), draw[0], true); return; }
@@ -276,11 +274,6 @@ final class PcMore {
                 rows(a, list, xs, lv, draw[0], true);
             }
         };
-        find.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence x, int s, int b, int c) { }
-            @Override public void onTextChanged(CharSequence x, int s, int b, int c) { rdFind = x.toString().trim(); rdShown = 40; draw[0].run(); }
-            @Override public void afterTextChanged(android.text.Editable e) { }
-        });
         draw[0].run();
         l.addView(list);
         return Ui.scroll(a, l);
@@ -294,11 +287,11 @@ final class PcMore {
         if (!picks.isEmpty()) {
             Ui.add(list, Kit.sectionHead(a, "Suggested for you", null, null), 8);
             if (!level.isEmpty()) list.addView(Ui.hint(a, "Your level now: " + level));
-            for (Object o : picks) { Map<String, Object> e = by.get(Json.str(Json.obj(o).get("id"), "")); if (e != null) Ui.add(list, reader(a, e, Json.str(Json.obj(o).get("reason"), "")), 8); }
+            for (Object o : picks) { Map<String, Object> e = by.get(Json.str(Json.obj(o).get("id"), "")); if (e != null) Ui.add(list, reader(a, e, Json.str(Json.obj(o).get("reason"), "")), 2); }
         }
         if (!had.isEmpty()) {
             Ui.add(list, Kit.sectionHead(a, "Yours", null, null), 12);
-            for (Map<String, Object> x : had) Ui.add(list, reader(a, x, null), 8);
+            covers(a, list, had);
         }
         if (picks.isEmpty() && had.isEmpty()) list.addView(Ui.hint(a, "No suggestions in this language yet: choose one from Essentials or All."));
     }
@@ -333,20 +326,78 @@ final class PcMore {
             List<String> keys = new ArrayList<>(names.keySet()), shown = new ArrayList<>();
             shown.add("Any");
             for (String k : keys) shown.add(names.get(k));
-            Ui.choose(a, what, shown.toArray(new String[0]), now.isEmpty() ? 0 : keys.indexOf(now) + 1, k -> { then.it(k == 0 ? "" : keys.get(k - 1)); rdShown = 40; a.changed(); });
+            Ui.choose(a, what, shown.toArray(new String[0]), now.isEmpty() ? 0 : keys.indexOf(now) + 1, k -> { then.it(k == 0 ? "" : keys.get(k - 1)); rdShown = 60; a.changed(); });
         });
     }
 
+    /** A text of the PC's list, as something that can be sorted like the books. */
+    private static final class Text extends BookSort.Row { Map<String, Object> x; }
+
+    private static final String[][] RD_SORTS = {{"level", "By level"}, {"easy", "Easiest first"}, {"fit", "Best for learning"}, {"title", "Title"}, {"author", "Author"}, {"short", "Shortest first"},
+            {"long", "Longest first"}, {"old", "Oldest first"}, {"new", "Newest first"}};
+
+    /** The texts, in the chosen order, as covers or as a list. AGAIN draws them anew after a choice; COUNT: how many there are is said. */
     private static void rows(MainActivity a, LinearLayout list, List<Map<String, Object>> xs, Map<String, String> levels, Runnable again, boolean count) {
-        if (count) list.addView(Ui.hint(a, xs.isEmpty() ? "Nothing fits. Try fewer words or another filter." : String.format(Locale.ENGLISH, "%,d", xs.size()) + (xs.size() == 1 ? " text" : " texts")));
-        String was = "";
-        for (int i = 0; i < Math.min(rdShown, xs.size()); i++) {
-            String lv = levels.getOrDefault(String.valueOf((int) Json.num(xs.get(i).get("level"), 0)), "");
-            if (!lv.equals(was)) Ui.add(list, Kit.sectionHead(a, lv, null, null), 8);
-            was = lv;
-            Ui.add(list, reader(a, xs.get(i), null), 8);
+        if (xs.isEmpty()) { if (count) list.addView(Ui.hint(a, "Nothing fits. Try fewer words or another filter.")); return; }
+        android.content.SharedPreferences sp = App.get().prefs();
+        String by = sp.getString("rd_sort", "level");
+        boolean asList = sp.getBoolean("rd_list", false);
+        int at = 0;
+        String[] names = new String[RD_SORTS.length];
+        for (int i = 0; i < names.length; i++) { names[i] = RD_SORTS[i][1]; if (RD_SORTS[i][0].equals(by)) at = i; }
+        int on = at;
+        LinearLayout bar = Ui.row(a);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bar.addView(Kit.iconChip(a, R.drawable.ic_q_sort, names[on], "Sorted: " + names[on], false, v -> Ui.choose(a, "Sort the texts", names, on, i -> { sp.edit().putString("rd_sort", RD_SORTS[i][0]).apply(); again.run(); })));
+        TextView n = Ui.text(a, count ? String.format(Locale.ENGLISH, "%,d", xs.size()) + (xs.size() == 1 ? " text" : " texts") : "", 13, Ui.DIM);
+        n.setPadding(Ui.dp(a, 12), 0, 0, 0);
+        bar.addView(n, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(Kit.views(a, new int[]{R.drawable.ic_q_covers, R.drawable.ic_q_list}, new String[]{"Covers", "List"}, asList ? 1 : 0, i -> { sp.edit().putBoolean("rd_list", i == 1).apply(); again.run(); }));
+        Ui.add(list, bar, 12);
+        List<Map<String, Object>> sorted = xs;
+        if (on > 0) {
+            List<Text> ts = new ArrayList<>();
+            for (Map<String, Object> x : xs) {
+                Text t = new Text();
+                t.x = x; t.title = Json.str(x.get("title"), ""); t.author = Json.str(x.get("author"), "");
+                t.known = x.get("pct") == null ? -1 : (int) Json.num(x.get("pct"), 0);
+                t.chars = (long) Json.num(x.get("words"), 0);
+                t.year = (int) Json.num(x.get("year"), 0);
+                ts.add(t);
+            }
+            BookSort.sort(ts, by);
+            sorted = new ArrayList<>();
+            for (Text t : ts) sorted.add(t.x);
         }
-        if (xs.size() > rdShown) Kit.add(list, Ui.small(a, "Show more", v -> { rdShown += 60; again.run(); }));
+        String was = "";
+        List<Map<String, Object>> part = new ArrayList<>();
+        for (int i = 0; i < Math.min(rdShown, sorted.size()); i++) {
+            String lv = on > 0 ? "" : levels.getOrDefault(String.valueOf((int) Json.num(sorted.get(i).get("level"), 0)), "");
+            if (!lv.equals(was)) {
+                put(a, list, part, asList);
+                Ui.add(list, Kit.sectionHead(a, lv, null, null), 8);
+            }
+            was = lv;
+            part.add(sorted.get(i));
+        }
+        put(a, list, part, asList);
+        if (sorted.size() > rdShown) Kit.add(list, Ui.button(a, "Show more", v -> { rdShown += 60; again.run(); }));
+    }
+
+    private static void put(MainActivity a, LinearLayout list, List<Map<String, Object>> part, boolean asList) {
+        if (part.isEmpty()) return;
+        if (asList) for (Map<String, Object> x : part) Ui.add(list, reader(a, x, null), 2); else covers(a, list, part);
+        part.clear();
+    }
+
+    private static void covers(MainActivity a, LinearLayout list, List<Map<String, Object>> xs) {
+        List<View> cells = new ArrayList<>();
+        for (Map<String, Object> x : xs) {
+            String now = MAKING.get(Json.str(x.get("id"), ""));
+            cells.add(ReadLib.pick(a, x.get("key") == null ? "none" : "pc" + Json.str(x.get("key"), ""), Json.str(x.get("title"), "?"), now != null ? now : Json.str(x.get("author"), ""),
+                    x.get("pct") == null ? -1 : (int) Json.num(x.get("pct"), 0), 0, v -> about(a, x)));
+        }
+        Ui.add(list, Kit.grid(a, cells, a.getResources().getConfiguration().screenWidthDp >= 600 ? 6 : 3, 14), 18);
     }
 
     private static boolean here(Map<String, Object> x) { return x.get("key") != null && new File(App.get().dir("books"), "pc" + Json.str(x.get("key"), "") + ".json").isFile(); }
@@ -359,8 +410,11 @@ final class PcMore {
         int words = (int) Json.num(x.get("words"), 0);
         if (words > 0) bits.add(words >= 1000 ? Math.round(words / 1000f) + "k words" : words + " words");
         String sub = now != null ? now : (note == null || note.isEmpty() ? "" : note + "\n") + String.join(" · ", bits);
-        TextView end = now != null ? null : Kit.textButton(a, here(x) ? "Read" : "Get", (here(x) ? "Read " : "Get ") + title, !here(x), v -> get(a, x));
-        return Kit.pictureRow(a, a.bookCover(x.get("key") == null ? "none" : "pc" + Json.str(x.get("key"), ""), title, 44, 62), title, sub, end, v -> about(a, x), null);
+        View end = now != null ? null : Kit.iconButton(a, here(x) ? R.drawable.ic_pl_play : R.drawable.ic_mn_down, (here(x) ? "Read " : "Get ") + title, false, v -> get(a, x));
+        LinearLayout row = Kit.pictureRow(a, Covers.of(a, x.get("key") == null ? "none" : "pc" + Json.str(x.get("key"), ""), title, author, 52, 78), title, sub, end, v -> about(a, x), null);
+        row.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 12)));
+        row.setPadding(0, Ui.dp(a, 7), 0, Ui.dp(a, 7));
+        return row;
     }
 
     /** What it is, why it matters, how hard it looks; and the button. */
@@ -517,7 +571,7 @@ final class PcMore {
     }
 
     private static void topic(MainActivity a, String lang) {
-        EditText t = Ui.input(a, "", "Cooking, history, chess…");
+        android.widget.EditText t = Ui.input(a, "", "Cooking, history, chess…");
         t.setSingleLine(true);
         LinearLayout box = Ui.col(a);
         box.setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0);
@@ -551,9 +605,5 @@ final class PcMore {
     }
 
     // ----------------------------------------------------------------
-    private static List<View> chipViews(MainActivity a, String[] names, int on, Kit.Picked then) {
-        List<View> out = new ArrayList<>();
-        for (int i = 0; i < names.length; i++) { int k = i; out.add(Kit.chip(a, names[i], i == on, v -> then.at(k))); }
-        return out;
-    }
+
 }

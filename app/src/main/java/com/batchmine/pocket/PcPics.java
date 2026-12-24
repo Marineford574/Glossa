@@ -8,6 +8,8 @@ import com.batchmine.pocket.core.PcLink;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,7 +30,7 @@ final class PcPics {
         view.setTag(key);
         for (String w : wanted) {
             Bitmap b = MEM.get(w);
-            if (b != null) { view.setImageBitmap(b); return; }
+            if (b != null) { view.setImageDrawable(new Thumbs.Pic(b)); return; }
             if (!NONE.contains(w)) break;                            // a better one may still come
         }
         App app = App.get();
@@ -36,7 +38,7 @@ final class PcPics {
             for (String w : wanted) {
                 Bitmap b = load(app, w);
                 if (b == null) continue;
-                app.post(() -> { if (key.equals(view.getTag())) view.setImageBitmap(b); });
+                app.post(() -> { if (key.equals(view.getTag())) view.setImageDrawable(new Thumbs.Pic(b)); });
                 return;
             }
         });
@@ -77,6 +79,18 @@ final class PcPics {
             return;
         }
         if (pc == null) return;
+        if (w.startsWith("book:")) {                                                             // the cover of a book of the PC
+            if (PcBooks.offline) return;
+            File part = new File(f.getPath() + ".new");
+            try {
+                pc.download("/api/reader/cover.jpg?key=" + PcLink.enc(w.substring(5)), part, null);
+                if (part.length() > 200) Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);      // (a tiny one stands in while the PC still makes it)
+            } catch (IOException e) {
+                if (!String.valueOf(e.getMessage()).contains("answered 4")) throw e;
+                NONE.add(w);
+            } finally { part.delete(); }
+            return;
+        }
         try { pc.download("/api/pocket/" + w.substring(0, w.indexOf(':')) + "?id=" + PcLink.enc(w.substring(w.indexOf(':') + 1)), f, null); }
         catch (IOException e) {
             if (!String.valueOf(e.getMessage()).contains("answered 4")) throw e;
