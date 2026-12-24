@@ -11,8 +11,6 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
-import android.media.MediaPlayer;
-import android.media.PlaybackParams;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -31,7 +29,7 @@ public final class Listen extends Service {
     /** The one that plays now (null: none). The player asks it where it got to. */
     static Listen now;
 
-    private MediaPlayer mp;
+    private Exo mp;
     private MediaSession session;
     private AudioManager am;
     private AudioFocusRequest focus;
@@ -60,7 +58,7 @@ public final class Listen extends Service {
     static int[] takeOver(String path) {
         Listen l = now;
         if (l == null || !l.path.equals(path)) return null;
-        int[] r = {l.position(), l.mp != null && l.prepared && l.mp.isPlaying() ? 1 : 0};
+        int[] r = {l.position(), l.plays() ? 1 : 0};
         l.stopSelf();
         return r;
     }
@@ -105,7 +103,9 @@ public final class Listen extends Service {
         foreground(true);
     }
 
-    int position() { try { return mp != null && prepared ? mp.getCurrentPosition() : 0; } catch (IllegalStateException e) { return 0; } }
+    int position() { return mp != null && prepared ? mp.at() : 0; }
+
+    private boolean plays() { return mp != null && prepared && mp.plays(); }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -153,36 +153,28 @@ public final class Listen extends Service {
             @Override public void onStop() { stopSelf(); }
             @Override public void onCustomAction(String what, android.os.Bundle b) { if (MARK.equals(what)) mark(); }
             @Override public boolean onMediaButtonEvent(Intent i) { return markKey(i.getParcelableExtra(Intent.EXTRA_KEY_EVENT)) || super.onMediaButtonEvent(i); }
-            @Override public void onSeekTo(long ms) { try { if (prepared) mp.seekTo((int) ms); state(); } catch (IllegalStateException ignored) { } }
+            @Override public void onSeekTo(long ms) { if (prepared) { mp.seekTo((int) ms); state(); } }
         });
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Glossa Pocket · headphone mode").build());
         session.setActive(true);
-        mp = new MediaPlayer();
-        mp.setAudioAttributes(aa);
-        mp.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
-        try {
-            mp.setDataSource(this, Uri.parse(uri));
-            mp.setOnPreparedListener(p -> {
-                prepared = true;
-                Tracks.use(p, App.get().lang(), Player.soundOf(new java.io.File(path)));
-                try { if (speed != 1f) p.setPlaybackParams(new PlaybackParams().setSpeed(speed)); } catch (RuntimeException ignored) { }
-                p.seekTo(pos);
-                p.start();
-                counting();
-                state();
-                foreground(false);
-            });
-            mp.setOnCompletionListener(p -> ended());
-            mp.setOnErrorListener((p, what, extra) -> {
-                App.get().post(() -> android.widget.Toast.makeText(this, "Headphone mode: this video's sound cannot play on its own (" + what + ")", android.widget.Toast.LENGTH_LONG).show());
-                stopSelf(); return true;
-            });
-            mp.prepareAsync();
-        } catch (java.io.IOException | RuntimeException e) {
-            App.get().report("Headphone mode could not open the video", e);
+        Exo m = mp = new Exo(this, true);
+        m.onReady = () -> {
+            prepared = true;
+            m.start();
+            counting();
+            state();
+            foreground(false);
+        };
+        m.onEnd = this::ended;
+        m.onFail = e -> {
+            App.get().report("Headphone mode: " + e.getErrorCodeName(), e);
+            Ui.toast(this, Exo.away(e) ? "Headphone mode stopped: the PC does not answer" : "Headphone mode: the sound of this video cannot play on its own");
             stopSelf();
-        }
+        };
+        m.onDeaf = (what, kind) -> { if (what.equals("audio")) { Ui.toast(this, "This phone cannot play the sound of this video (" + Exo.kindName(kind) + ")"); stopSelf(); } };
+        m.speed(speed);
+        m.open(Uri.parse(uri), pos, App.get().lang(), Player.soundOf(new java.io.File(path)));
         try { registerReceiver(noisy, new android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); } catch (RuntimeException ignored) { }
     }
 
@@ -211,7 +203,7 @@ public final class Listen extends Service {
         if (ch == AudioManager.AUDIOFOCUS_GAIN) { if (held) resume(); return; }
         if (ch != AudioManager.AUDIOFOCUS_LOSS && ch != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) return;
         boolean on = held;
-        try { on |= mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+        on |= plays();
         stop(on && ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
     }
 
@@ -219,9 +211,7 @@ public final class Listen extends Service {
     private static final int STEP = 10;
     private final Runnable count = new Runnable() {
         @Override public void run() {
-            boolean on = false;
-            try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
-            if (!on) return;
+            if (!plays()) return;
             Stopwatch.listened(book.isEmpty() ? "watch" : "read", book.isEmpty() ? "v:" + new java.io.File(path).getName() : "b:" + book, STEP);
             savePos();
             sleeper.postDelayed(this, STEP * 1000L);
@@ -230,19 +220,19 @@ public final class Listen extends Service {
 
     private void counting() { sleeper.removeCallbacks(count); sleeper.postDelayed(count, STEP * 1000L); }
 
-    private void toggle() { if (mp != null && prepared && mp.isPlaying()) pause(); else resume(); }
+    private void toggle() { if (plays()) pause(); else resume(); }
 
     private void pause() { stop(false); }
 
     /** AWHILE: it will go on by itself. */
     private void stop(boolean awhile) {
         held = awhile;
-        try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (IllegalStateException ignored) { }
+        if (plays()) mp.pause();
         savePos(); state(); foreground(false);
     }
 
     private void resume() {
-        try { if (mp != null && prepared && !mp.isPlaying()) { if (am != null && focus != null) am.requestAudioFocus(focus); mp.start(); counting(); } } catch (IllegalStateException ignored) { }
+        if (mp != null && prepared && !mp.plays()) { if (am != null && focus != null) am.requestAudioFocus(focus); mp.start(); counting(); }
         held = false;
         state(); foreground(false);
     }
@@ -251,7 +241,7 @@ public final class Listen extends Service {
     private void step(int dir) {
         if (mp == null || !prepared) return;
         if (starts.length == 0) {                                        // no lines to go by: half a minute on, a quarter back
-            try { mp.seekTo(Math.max(0, Math.min(mp.getDuration() - 1000, position() + (dir > 0 ? 30000 : -15000)))); } catch (IllegalStateException ignored) { }
+            mp.seekTo(Math.max(0, Math.min(mp.length() - 1000, position() + (dir > 0 ? 30000 : -15000))));
             state();
             return;
         }
@@ -262,7 +252,8 @@ public final class Listen extends Service {
         int to = dir > 0 ? cur + 1 : (inside && t - starts[cur] > 1.2 ? cur : cur - 1);     // "previous" early in a line goes to the one before it
         if (dir < 0 && !inside && cur >= 0) to = cur;
         to = Math.max(0, Math.min(starts.length - 1, to));
-        try { mp.seekTo((int) Math.max(0, starts[to] * 1000 - 150)); if (!mp.isPlaying()) resume(); } catch (IllegalStateException ignored) { }
+        mp.seekTo((int) Math.max(0, starts[to] * 1000 - 150));
+        if (!mp.plays()) resume();
         state();
     }
 
@@ -301,8 +292,7 @@ public final class Listen extends Service {
 
     private void state() {
         if (session == null) return;
-        boolean on = false;
-        try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+        boolean on = plays();
         PlaybackState.Builder st = new PlaybackState.Builder();
         if (book.isEmpty()) st.addCustomAction(new PlaybackState.CustomAction.Builder(MARK, "Mark this line", R.drawable.ic_pl_star_o).build());      // (Android 13 and later draw the buttons from these)
         session.setPlaybackState(st
@@ -318,8 +308,7 @@ public final class Listen extends Service {
     private void foreground(boolean first) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Headphone mode", NotificationManager.IMPORTANCE_LOW));
-        boolean on = false;
-        try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
+        boolean on = plays();
         Intent back = (book.isEmpty() ? new Intent(this, Player.class).putExtra("path", path) : new Intent(this, Reader.class).putExtra("id", book)).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_pl_play)
@@ -349,7 +338,7 @@ public final class Listen extends Service {
 
     private void release() {
         try { unregisterReceiver(noisy); } catch (RuntimeException ignored) { }
-        if (mp != null) { try { mp.release(); } catch (RuntimeException ignored) { } mp = null; }
+        if (mp != null) { mp.release(); mp = null; }
         prepared = held = false;
         if (session != null) { session.setActive(false); session.release(); session = null; }
         if (am != null && focus != null) am.abandonAudioFocusRequest(focus);
