@@ -61,6 +61,18 @@ public class VidsTest {
         throw new AssertionError(id + " did not finish");
     }
 
+    /** One came from the PC, the other was added on the phone: the PC's is the one with its id, however the phone lists them. */
+    @Test public void theOneWithTheIdBeforeTheOneWithTheName() throws Exception {
+        File d = Vids.place("01.mkv", DARK, 19, "Dark", false), r = Vids.place("01.mkv", "", 4, "Roma", false);
+        Files.write(d.toPath(), new byte[19]);
+        Files.write(r.toPath(), new byte[4]);
+        assertEquals("[01 (Roma).mkv, 01.mkv]", java.util.Arrays.asList(java.util.Arrays.stream(Vids.all()).map(File::getName).toArray()).toString());
+        assertEquals(d, Vids.local(video(DARK, "Dark", "sub1", 19), null));
+        assertEquals(d, Vids.find(Vids.all(), "01.mkv", DARK));
+        assertEquals("either could be meant", null, Vids.find(Vids.all(), "01.mkv", ""));
+        assertEquals(r, Vids.find(new File[]{r}, "01.mkv", ""));
+    }
+
     @Test public void twoCopiesWithTheSameName() throws Exception {
         android.app.Activity a = Robolectric.buildActivity(android.app.Activity.class).setup().get();
         Map<String, Object> dark = video(DARK, "Dark", "sub1", 19), roma = video(ROMA, "Roma", "sub2", 4);

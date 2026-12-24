@@ -27,7 +27,9 @@ final class Vids {
 
     static File[] all() {
         File[] fs = App.get().videoDir().listFiles((d, n) -> Player.isVideo(n));
-        return fs == null ? new File[0] : fs;
+        if (fs == null) return new File[0];
+        java.util.Arrays.sort(fs);                                            // (the phone lists them in any order; what is found must not depend on it)
+        return fs;
     }
 
     static boolean isLink(File f) { return f.getName().toLowerCase(Locale.ROOT).endsWith(".vlink"); }
@@ -76,13 +78,25 @@ final class Vids {
     static File local(Map<String, Object> v, String pod) {
         String name = Stream.safe(Json.str(v.get("name"), "")), id = Json.str(v.get("id"), "");
         long size = (long) Json.num(v.get("size"), 0);
-        File link = null;
+        File best = null;
+        int top = -1;
         for (File f : all()) {
             if (!same(f, name, id, size, pod)) continue;
-            if (!isLink(f)) return f;
-            if (link == null || !Stream.isStream(f)) link = f;
+            int n = (isLink(f) ? 0 : 4) + (!id.isEmpty() && id.equals(idOf(f)) ? 2 : 0) + (isLink(f) && Stream.isStream(f) ? 0 : 1);       // known by its id before one that only has the name
+            if (n > top) { top = n; best = f; }
         }
-        return link;
+        return best;
+    }
+
+    /** The one of FS that the PC calls WANT with the id ID (may be ""): by its id, else by its name when only one can be meant. */
+    static File find(File[] fs, String want, String id) {
+        File named = null;
+        for (File f : fs) {
+            String mine = idOf(f);
+            if (!id.isEmpty() && !mine.isEmpty()) { if (id.equals(mine)) return f; continue; }
+            if (Player.videoName(f).equalsIgnoreCase(want) && !twice(f, fs)) named = f;
+        }
+        return named;
     }
 
     /**
