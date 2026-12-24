@@ -134,6 +134,7 @@ public final class SubSearch {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("source", "Podnapisi");
             r.put("name", !rel.isEmpty() ? Json.str(rel.get(0), "?") : Json.str(s.get("title"), "?"));
+            r.put("title", Json.str(s.get("title"), ""));
             r.put("season", s.get("season")); r.put("episode", s.get("episode")); r.put("full_season", false);
             r.put("hi", Json.write(s.get("flags") == null ? "" : s.get("flags")).toLowerCase(Locale.ROOT).contains("hearing"));
             r.put("url", dl.startsWith("http") ? dl : podnapisi + dl);
@@ -166,18 +167,27 @@ public final class SubSearch {
 
     /** The subtitle text of one result (a zip is opened and the right episode picked); EXT[0] gets the extension. */
     public static String fetch(String url, String lang, int season, int episode, String[] ext) throws IOException {
+        return open(download(url), lang, season, episode, ext);
+    }
+
+    public static byte[] download(String url) throws IOException {
         if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1")) throw new IOException("not a download address");
-        byte[] data = get(url, MAX, url.startsWith(jimaku.substring(0, jimaku.indexOf("/api"))) ? jimakuKey : null);
+        return get(url, MAX, url.startsWith(jimaku.substring(0, jimaku.indexOf("/api"))) ? jimakuKey : null);
+    }
+
+    /** The subtitle text in DATA (a file, or a zip of them). */
+    public static String open(byte[] data, String lang, int season, int episode, String[] ext) throws IOException {
         byte[] raw = data;
         ext[0] = ".srt";
         if (data.length > 2 && data[0] == 'P' && data[1] == 'K') {
             try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(data))) {
-                String best = null; byte[] bestData = null; int bestScore = Integer.MAX_VALUE;
+                String best = null; byte[] bestData = null; int bestScore = Integer.MAX_VALUE, many = 0;
                 java.util.zip.ZipEntry e;
                 while ((e = z.getNextEntry()) != null) {
                     String n = e.getName().toLowerCase(Locale.ROOT);
                     int kind = n.endsWith(".srt") ? 0 : n.endsWith(".vtt") ? 1 : n.endsWith(".ass") ? 2 : n.endsWith(".ssa") ? 3 : -1;
                     if (e.isDirectory() || kind < 0) continue;
+                    many++;
                     ByteArrayOutputStream bo = new ByteArrayOutputStream();
                     byte[] b = new byte[8192];
                     int k;
@@ -187,6 +197,7 @@ public final class SubSearch {
                     if (score < bestScore) { bestScore = score; best = n; bestData = bo.toByteArray(); }
                 }
                 if (best == null) throw new IOException("the download holds no subtitle file");
+                if (many > 1 && bestScore >= 1000) throw new IOException("the download has " + many + " subtitle files, but none for this episode");
                 raw = bestData;
                 ext[0] = best.substring(best.lastIndexOf('.'));
             }
@@ -198,7 +209,12 @@ public final class SubSearch {
 
     public static boolean matchesEpisode(String base, int season, int episode) {
         int s = Math.max(season, 1);
-        Matcher m = Pattern.compile("s0*" + s + "[ ._-]*e0*" + episode + "\\b|\\b0*" + s + "x0*" + episode + "\\b|\\be0*" + episode + "\\b|[ ._-]0*" + episode + "[ ._-]").matcher(base);
+        Matcher says = Pattern.compile("s0*(\\d{1,2})[ ._-]*e0*(\\d{1,3})(?!\\d)|(?<![\\p{L}\\p{N}])0*(\\d{1,2})x0*(\\d{1,3})(?!\\d)").matcher(base);
+        if (says.find()) {                                    // the name says it: no other number in it counts
+            boolean x = says.group(1) == null;
+            return Integer.parseInt(says.group(x ? 3 : 1)) == s && Integer.parseInt(says.group(x ? 4 : 2)) == episode;
+        }
+        Matcher m = Pattern.compile("s0*" + s + "[ ._-]*e0*" + episode + "\\b|\\b0*" + s + "x0*" + episode + "\\b|\\be0*" + episode + "\\b|(?:^|[ ._-])0*" + episode + "[ ._-]").matcher(base);
         return m.find();
     }
 }

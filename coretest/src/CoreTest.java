@@ -295,6 +295,8 @@ public class CoreTest {
     }
     {
       check("subsearch: episode name in a zip", SubSearch.matchesEpisode("show.s02e05.720p.srt", 2, 5) && !SubSearch.matchesEpisode("show.s02e06.srt", 2, 5) && SubSearch.matchesEpisode("show 2x05.srt", 2, 5), "");
+      check("subsearch: another number in the name does not count", !SubSearch.matchesEpisode("2.broke.girls.s01e05.srt", 1, 2) && SubSearch.matchesEpisode("05 - la fuga.srt", 1, 5), "");
+      subPick();
     }
     {
       java.io.File bka = java.nio.file.Files.createTempDirectory("bk_a").toFile(), bkb = java.nio.file.Files.createTempDirectory("bk_b").toFile();
@@ -563,4 +565,30 @@ public class CoreTest {
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }
+  static Map<String, Object> found(String name, String source, Object season, Object episode, boolean full) {
+    Map<String, Object> r = new java.util.LinkedHashMap<>();
+    r.put("name", name); r.put("source", source); r.put("season", season); r.put("episode", episode); r.put("full_season", full);
+    return r;
+  }
+
+  /** Which of the subtitles found belong to an episode, and the best first. */
+  static void subPick() {
+    List<Map<String, Object>> rs = new ArrayList<>();
+    rs.add(found("Dark.S01E03.German.HDTV.x264-ABC", "Podnapisi", 1.0, 3.0, false));
+    rs.add(found("Dark.S01E04.WEB.x264-NTb", "Podnapisi", 1.0, 3.0, false));            // the name says another one
+    rs.add(found("Dark S02E03 WEB", "SubDL", 2.0, 3.0, false));
+    rs.add(found("Dark Matter S01E03 1080p WEB", "Podnapisi", 1.0, 3.0, false));
+    rs.add(found("Dunkel.S01E03.WEB", "Podnapisi", 1.0, 3.0, false));                   // only the words were looked for: another series
+    rs.add(found("Dark.S01.1080p.NF.WEB-DL.DDP5.1.x264-NTb", "SubDL", 1.0, null, true));
+    rs.add(found("Dark S01E01-E10 BluRay", "SubDL", null, null, false));
+    rs.add(found("Dark subtitles", "SubDL", 1.0, null, false));                           // does not say which episode
+    StringBuilder b = new StringBuilder();
+    for (Map<String, Object> r : com.batchmine.pocket.core.SubPick.order(rs, "Dark", 1, 3, "Dark.S01E03.1080p.NF.WEB-DL.DDP5.1.x264-NTb.mkv")) b.append(r.get("name")).append('|');
+    check("subtitles of a season: the right ones, the ones made for this file first", b.toString().equals("Dark.S01.1080p.NF.WEB-DL.DDP5.1.x264-NTb|Dark.S01E03.German.HDTV.x264-ABC|Dark S01E01-E10 BluRay|"), b.toString());
+    StringBuilder t = new StringBuilder();
+    for (int k = 0; k < 40; k++) t.append(k + 1).append("\n00:").append(k < 10 ? "0" : "").append(k).append(":05,000 --> 00:").append(k < 10 ? "0" : "").append(k).append(":07,000\nRiga ").append(k).append("\n\n");
+    check("subtitles as long as the video", com.batchmine.pocket.core.SubPick.plausible(t.toString(), 2500) && com.batchmine.pocket.core.SubPick.plausible(t.toString(), 0)
+        && !com.batchmine.pocket.core.SubPick.plausible(t.toString(), 1200) && !com.batchmine.pocket.core.SubPick.plausible(t.toString(), 6000) && !com.batchmine.pocket.core.SubPick.plausible("1\n00:00:01,000 --> 00:00:02,000\nx\n", 0), "");
+  }
+
 }
