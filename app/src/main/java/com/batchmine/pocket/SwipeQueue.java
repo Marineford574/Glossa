@@ -90,7 +90,7 @@ final class SwipeQueue {
                     new Deck(a, pc, lang, lines, keptItems, closed).show();
                 });
             } catch (IOException | RuntimeException e) {
-                app.post(() -> Ui.alert(a, "Could not get the queue", e instanceof IOException ? MainActivity.explain((IOException) e) : String.valueOf(e.getMessage())));
+                app.post(() -> Ui.alert(a, "Could not get the queue", MainActivity.explain(e)));
             }
         });
     }
@@ -141,6 +141,7 @@ final class SwipeQueue {
             tip.setGravity(Gravity.CENTER);
             root.addView(tip);
             d.setContentView(root);
+            Ui.edges(root);
             d.setOnDismissListener(x -> { stopSound(); if (closed != null) closed.run(); });
             try { d.show(); } catch (RuntimeException ignored) { return; }
             draw();
@@ -271,7 +272,7 @@ final class SwipeQueue {
             b.put("id", l.item); b.put("lid", l.lid); b.put("keep", keep);
             app.bg(() -> {
                 try { pc.post("/api/automine/decide", b, 15000); }
-                catch (IOException | RuntimeException e) { app.post(() -> Ui.toast(a, "The PC did not take it: " + e.getMessage())); }
+                catch (IOException | RuntimeException e) { app.post(() -> Ui.toast(a, "The PC did not take it: " + MainActivity.explain(e))); }
             });
         }
 
@@ -332,7 +333,7 @@ final class SwipeQueue {
                     Map<String, Object> b = new LinkedHashMap<>();
                     b.put("id", iid);
                     try { Map<String, Object> r = pc.post("/api/automine/make", b, 600000); ok += (int) Json.num(r.get("lines"), 0); if (r.containsKey("error")) err = Json.str(r.get("error"), ""); }
-                    catch (IOException | RuntimeException e) { err = e.getMessage(); }
+                    catch (IOException | RuntimeException e) { err = MainActivity.explain(e); }
                 }
                 int okF = ok; String errF = err;
                 app.post(() -> Ui.toast(a, errF == null ? (okF > 0 ? okF + " cards made" : "Cards made") : "Cards: " + errF));

@@ -138,7 +138,7 @@ public final class App extends Application {
             try { r.run(); }
             catch (Throwable e) {
                 report("Something went wrong (the app stayed open)", e);
-                post(() -> android.widget.Toast.makeText(this, "Something went wrong: " + e + " (details in Settings → Problem report)", android.widget.Toast.LENGTH_LONG).show());
+                post(() -> android.widget.Toast.makeText(this, com.batchmine.pocket.core.Why.INSIDE, android.widget.Toast.LENGTH_LONG).show());
             }
         });
     }
@@ -152,7 +152,7 @@ public final class App extends Application {
             try { r.run(); }
             catch (RuntimeException e) {
                 report("Something went wrong on the screen (the app stayed open)", e);
-                android.widget.Toast.makeText(this, "Something went wrong: " + e + " (details in Settings → Problem report)", android.widget.Toast.LENGTH_LONG).show();
+                android.widget.Toast.makeText(this, com.batchmine.pocket.core.Why.INSIDE, android.widget.Toast.LENGTH_LONG).show();
             }
         });
     }

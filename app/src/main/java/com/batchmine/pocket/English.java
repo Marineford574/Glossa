@@ -126,7 +126,7 @@ final class English {
         App app = App.get();
         WORK.execute(() -> {
             String err = "";
-            try { fetch(paras); } catch (IOException | RuntimeException e) { err = String.valueOf(e.getMessage()); }
+            try { fetch(paras); } catch (IOException | RuntimeException e) { err = MainActivity.explain(e); }
             String r = err;
             app.post(() -> then.accept(r));
         });

@@ -221,7 +221,7 @@ final class SpeakPartner {
             short[] pcm = null;
             String err = "";
             try { pcm = ear.hear(() -> recording && alive, v -> App.get().post(() -> level.setScaleX(recording ? v : 0))); }
-            catch (RuntimeException e) { err = "The microphone does not answer: " + e.getMessage(); }
+            catch (RuntimeException e) { err = "The microphone does not answer: another app may be using it. Close it, then try again."; }
             recording = false;
             short[] got = pcm;
             String why = err;

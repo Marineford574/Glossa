@@ -82,7 +82,7 @@ public final class AnkiDroid {
         v.put("preferred_name", (dot > 0 ? name.substring(0, dot) : name).replace(' ', '_'));
         Uri res;
         try { res = c.getContentResolver().insert(MEDIA, v); }
-        catch (RuntimeException e) { throw new IOException("AnkiDroid did not take the " + (audio ? "sound" : "picture") + ": " + e.getMessage()); }
+        catch (RuntimeException e) { throw new IOException("AnkiDroid did not take the " + (audio ? "sound" : "picture") + ". Open AnkiDroid once, then try again.", e); }
         if (res == null || res.getLastPathSegment() == null) throw new IOException("AnkiDroid did not take the " + (audio ? "sound" : "picture"));
         String stored = res.getLastPathSegment();
         AnkiMedia.keep(file, stored);                                        // AnkiDroid takes files and does not give them back: for the reviews here
@@ -98,7 +98,7 @@ public final class AnkiDroid {
         v.put("tags", tags);
         Uri note;
         try { note = cr.insert(NOTES, v); }
-        catch (RuntimeException e) { throw new IOException("AnkiDroid did not add the card: " + e.getMessage()); }
+        catch (RuntimeException e) { throw new IOException("AnkiDroid did not add the card. Open AnkiDroid once, then try again.", e); }
         if (note == null) throw new IOException("AnkiDroid did not add the card (is the first field empty, or the note type changed?)");
         Uri cards = Uri.withAppendedPath(note, "cards");
         try (Cursor cur = cr.query(cards, new String[]{"ord"}, null, null, null)) {

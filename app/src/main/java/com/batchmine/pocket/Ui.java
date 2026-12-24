@@ -199,6 +199,31 @@ public final class Ui {
         int f = d.getSystemUiVisibility() & ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10);
         if (LIGHT) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (android.os.Build.VERSION.SDK_INT >= 26 ? 0x10 : 0);     // 0x10: light navigation bar
         d.setSystemUiVisibility(f);
+        View page = a.findViewById(android.R.id.content);
+        if (android.os.Build.VERSION.SDK_INT < 30 || page == null) return;
+        page.setBackground(new android.graphics.drawable.ColorDrawable(BG) {      // where the app draws under the bars itself: their colours
+            private final android.graphics.Paint p = new android.graphics.Paint();
+            @Override public void draw(android.graphics.Canvas k) {
+                super.draw(k);
+                if (page.getPaddingBottom() == 0) return;
+                p.setColor(CARD);
+                k.drawRect(0, page.getHeight() - page.getPaddingBottom(), page.getWidth(), page.getHeight(), p);
+            }
+        });
+        edges(page);
+    }
+
+    /** Keeps what is in V clear of the phone's bars, the camera and the keyboard. An app built for Android 15 draws under them; before that
+     *  Android keeps the window clear itself and tells V that there is nothing to do. */
+    public static void edges(View v) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
+        v.setOnApplyWindowInsetsListener((x, in) -> {
+            android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+            x.setPadding(l + i.left, t + i.top, r + i.right, b + i.bottom);
+            return android.view.WindowInsets.CONSUMED;
+        });
+        if (v.isAttachedToWindow()) v.requestApplyInsets();
     }
 
     /** The PC's word colours ("cards" mode): background and underline per state. */
@@ -296,7 +321,7 @@ public final class Ui {
         TextView t = text(c, s, 17, TEXT);
         t.setTypeface(Ui.bold());
         t.setPadding(0, dp(c, 14), 0, dp(c, 8));
-        return t;
+        return Columns.head(t);
     }
 
     public static TextView hint(Context c, CharSequence s) {
@@ -425,7 +450,7 @@ public final class Ui {
         t.setLetterSpacing(0.08f);
         t.setPadding(dp(c, 4), dp(c, 18), 0, dp(c, 6));
         t.setTag("section");                                    // MainActivity.settings() groups the page by these
-        return t;
+        return Columns.head(t);
     }
 
     /** A group of settings rows in one card, with lines between them (.srow inside a card on the PC). */
@@ -681,6 +706,7 @@ public final class Ui {
         box.addView(head);
         box.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, full ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         d.setContentView(box);
+        edges(box);
         android.view.Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));

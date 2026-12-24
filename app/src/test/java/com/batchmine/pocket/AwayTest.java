@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
@@ -296,5 +297,33 @@ public class AwayTest {
         ShadowLooper.idleMainLooper();
         assertNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog());
         m.finish();
+    }
+
+    /** Android 15 ends the work of an app after six hours: the copies wait, are not marked as failed, and go on by themselves. */
+    @Test public void copiesGoOnAfterTheSixHours() throws Exception {
+        java.util.concurrent.CountDownLatch began = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean may = new java.util.concurrent.atomic.AtomicBoolean();
+        Jobs.Job j = new Jobs.Job("six", "A long copy", Jobs.COPY, me -> {
+            began.countDown();
+            for (int k = 0; !may.get(); k++) {
+                try { Thread.sleep(20); } catch (InterruptedException e) { throw new java.io.IOException("stopped"); }
+                if (me.cancelled) throw new java.io.IOException("cancelled");
+            }
+        });
+        Jobs.add(app, j);
+        assertTrue(began.await(10, TimeUnit.SECONDS));
+        org.robolectric.android.controller.ServiceController<Jobs> sc = Robolectric.buildService(Jobs.class).create().startCommand(0, 1);
+        sc.get().onTimeout(1, 1);
+        until("it waits", () -> j.state.equals("waiting"));
+        assertEquals("not a failure", "", j.error);
+        JobScheduler js = (JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        JobInfo rest = js.getPendingJob(7202);
+        assertNotNull("it goes on later", rest);
+        assertEquals(JobInfo.NETWORK_TYPE_UNMETERED, rest.getNetworkType());
+        assertTrue("and says so", Shadows.shadowOf((android.app.NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications().stream()
+                .anyMatch(n -> String.valueOf(n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)).equals("One copy is paused")));
+        may.set(true);
+        Jobs.wake(app);
+        until("it is done", () -> j.state.equals("done"));
     }
 }

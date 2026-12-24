@@ -90,7 +90,7 @@ final class Stress {
                     }
                     if (chapter == c) keep(f);
                 }
-            } catch (IOException | RuntimeException e) { err = String.valueOf(e.getMessage()); }
+            } catch (IOException | RuntimeException e) { err = MainActivity.explain(e); }
             String why = err;
             app.post(() -> { if (busy == c) busy = -1; if (why.isEmpty() && chapter == c) complete = c; else if (!why.isEmpty()) say.accept(why); });
         });

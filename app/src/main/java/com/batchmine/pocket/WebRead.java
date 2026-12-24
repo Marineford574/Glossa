@@ -68,7 +68,7 @@ final class WebRead {
         b.lang = lang;
         b.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + "w";
         try { b.write(new File(App.get().dir("books"), b.id + ".json")); }
-        catch (IOException e) { Ui.alert(a, "Could not keep the page", String.valueOf(e.getMessage())); return; }
+        catch (IOException e) { Ui.alert(a, "Could not keep the page", MainActivity.explain(e)); return; }
         a.changed();
         open(a, b.id);
     }
@@ -124,7 +124,7 @@ final class WebRead {
     }
 
     /** What went wrong, in words. */
-    static String why(Exception e) { return e instanceof java.net.UnknownHostException ? "No internet, or there is no such site." : e instanceof java.net.SocketTimeoutException ? "The site did not answer in time." : String.valueOf(e.getMessage()); }
+    static String why(Exception e) { return e instanceof java.net.UnknownHostException ? "No internet, or there is no such site." : e instanceof java.net.SocketTimeoutException ? "The site did not answer in time." : MainActivity.explain(e); }
 
     private static byte[] all(InputStream in) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();

@@ -142,7 +142,7 @@ public final class AnkiReview extends Activity {
         if (anki.isShutdown()) return;
         anki.execute(() -> {
             try { w.run(); }
-            catch (IOException e) { app.post(() -> { if (my == turn && !isFinishing()) failed(String.valueOf(e.getMessage())); }); }
+            catch (IOException e) { app.post(() -> { if (my == turn && !isFinishing()) failed(MainActivity.explain(e)); }); }
         });
     }
     private interface Work { void run() throws IOException; }

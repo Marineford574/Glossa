@@ -210,7 +210,7 @@ final class PcBar {
         final String to = older ? "/api/remote/cmd" : "/api/pocket/now";
         h.post(() -> {
             try { pc.post(to, body, 4000); }
-            catch (IOException e) { ui.post(() -> { if (on) Ui.toast(a, "The PC did not take that: " + e.getMessage()); }); }
+            catch (IOException e) { ui.post(() -> { if (on) Ui.toast(a, "The PC did not take that: " + MainActivity.explain(e)); }); }
             again(900);                                                    // the Player picks an order up within about a second
         });
     }
