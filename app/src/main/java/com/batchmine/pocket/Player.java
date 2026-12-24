@@ -459,12 +459,13 @@ public final class Player extends Activity {
                 tick();
                 return;
             }
-            video.start();
+            if (Tv.on()) sendToTv(null); else video.start();                  // the TV is on already: the next episode goes there too
             h.removeCallbacksAndMessages(null);
             tick();
         };
         queue = getIntent().getStringArrayExtra("queue");
         video.exo.onEnd = this::finishVideo;
+        if (Tv.on(file.getPath())) onTheTv();                                // it plays there: this window is its remote control again
         video.exo.onFail = this::failed;
         video.exo.onDeaf = this::cannot;
         video.open(Convert.playUri(file, app.lang()), go >= 0 ? (int) (Math.max(0, go - 1.5) * 1000) : on ? at - 2000 : 0, app.lang(), soundOf(file));
@@ -525,6 +526,7 @@ public final class Player extends Activity {
         Ui.choose(this, "Sound track (for the whole series)", names, soundOf(file) + 1, k -> {
             app.prefs().edit().putInt("atrk_" + (showKey().isEmpty() ? file.getName() : showKey()), k - 1).apply();
             video.exo.sound(k - 1);
+            if (video.onTv()) sendToTv(null);
         });
     }
 
@@ -1000,7 +1002,14 @@ public final class Player extends Activity {
     }
 
     // ---------------------------------------------------------------- game controller (Pad.java)
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return Pad.key(this, e, "player", this::pad) || super.dispatchKeyEvent(e); }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int c = e.getKeyCode();
+        if (video != null && video.onTv() && (c == android.view.KeyEvent.KEYCODE_VOLUME_UP || c == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {        // the TV's sound
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) { setVolume(volume() + (c == android.view.KeyEvent.KEYCODE_VOLUME_UP ? 0.05f : -0.05f)); hint("Sound of the TV " + Math.round(volume() * 100) + "%"); }
+            return true;
+        }
+        return Pad.key(this, e, "player", this::pad) || super.dispatchKeyEvent(e);
+    }
 
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) { return Pad.motion(this, e, "player", this::pad) || super.dispatchGenericMotionEvent(e); }
 
@@ -1414,6 +1423,7 @@ public final class Player extends Activity {
             m.item(R.drawable.ic_pl_ffw, "Intro, credits, gaps, fast lines…", null, null, this::linesTools);
         }
         m.head("Picture");
+        m.item(R.drawable.ic_pl_tv, video.onTv() ? "On " + Tv.now.name() + "…" : "Play on the TV…", video.onTv() ? null : "The phone keeps the lines and is the remote control", null, this::tv);
         if (queue != null && queue.length > 0) m.item(R.drawable.ic_pl_next, "Next episode", null, null, this::playNextInQueue);
         if (many) m.item(R.drawable.ic_mn_clock, "Subtitle timing…", null, delay == 0 ? "on time" : String.format(Locale.ROOT, "%+.1f s", delay), this::delayDialog);
         m.item(R.drawable.ic_pl_fs, "Turn the picture", null, null, () -> action("rotate"));
@@ -1603,7 +1613,7 @@ public final class Player extends Activity {
 
     static String speedLabel(float s) { return (s == (int) s ? String.valueOf((int) s) : String.valueOf(s)) + "×"; }
 
-    private void applySpeed() { video.exo.speed(gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed); }
+    private void applySpeed() { video.speed(gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed); }
 
     private void setDelay(double d) {
         delay = Math.round(d * 10) / 10.0;
@@ -1998,11 +2008,15 @@ public final class Player extends Activity {
         d[0] = Ui.sheet(this, "Many lines", Ui.scroll(this, l), true);
     }
 
+    private final Runnable ticker = this::tick;
+
     private void tick() {
+        h.removeCallbacks(ticker);                             // (only one at a time)
         if (isFinishing() || video == null) return;
         try {
             if (sheetUp && video.isPlaying()) video.pause();          // whatever started it (a repeat, primed listening, the end of a seek)
             int pos = video.getCurrentPosition();
+            if (video.onTv()) tvAt = pos;
             double t = pos / 1000.0;
             playState(video.isPlaying(), pos);
             tl.set(pos, video.getDuration());
@@ -2012,7 +2026,7 @@ public final class Player extends Activity {
             statusUpdate();
             {                                                        // the controls go when the video plays and nobody touches the screen (the PC hides them too), in every layout
                 int hideMs = hideAfterMs();
-                if (!video.isPlaying() || "read".equals(primePhase) || hideMs <= 0 || System.currentTimeMillis() - lastTouch < hideMs) { if (!uiOn) setUi(true); }
+                if (!video.isPlaying() || video.onTv() || "read".equals(primePhase) || hideMs <= 0 || System.currentTimeMillis() - lastTouch < hideMs) { if (!uiOn) setUi(true); }
                 else if (uiOn) setUi(false);
             }
             if (playIcon != null) playIcon.setImageResource(video.isPlaying() ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play);
@@ -2048,7 +2062,7 @@ public final class Player extends Activity {
         } catch (RuntimeException e) {
             if (!tickFailed) { tickFailed = true; app.report("Player: showing a line", e); Ui.toast(this, "This line could not be shown: the details are in Settings → Problem report"); }
         }
-        h.postDelayed(this::tick, 120);
+        h.postDelayed(ticker, 120);
     }
 
     private void showLine(int i) {
@@ -2220,9 +2234,10 @@ public final class Player extends Activity {
 
     private android.media.AudioManager audio() { return (android.media.AudioManager) getSystemService(AUDIO_SERVICE); }
 
-    private float volume() { return audio().getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) Math.max(1, audio().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)); }
+    private float volume() { return video.onTv() ? (float) Tv.now.volume() : audio().getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) Math.max(1, audio().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)); }
 
     private void setVolume(float v) {
+        if (video.onTv()) { Tv.now.volume(v); return; }
         int to = Math.round(v * audio().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
         try { if (to != audio().getStreamVolume(android.media.AudioManager.STREAM_MUSIC)) audio().setStreamVolume(android.media.AudioManager.STREAM_MUSIC, to, 0); }
         catch (SecurityException ignored) { /* "do not disturb" keeps it */ }
@@ -2288,7 +2303,7 @@ public final class Player extends Activity {
         sheetUp = true;
         primePhase = "";                                     // primed listening must not play on after its reading time
         h.removeCallbacksAndMessages(null);
-        h.postDelayed(this::tick, 120);
+        h.postDelayed(ticker, 120);
         String nm = nameOf(word);
         if (nm != null) { Ui.alert(this, word, nm); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
@@ -2800,7 +2815,8 @@ public final class Player extends Activity {
     @Override protected void onResume() {
         super.onResume();
         Stopwatch.start("watch", file == null ? "" : "v:" + file.getName(), () -> video != null && video.isPlaying());     // counts while the video plays, and for a while after a touch
-        if (file != null && video != null) {                           // headphone mode played on while the screen was off: go on from there
+        if (file != null && video != null) { tvHears(true); tvChanged(); }
+        if (file != null && video != null && !video.onTv()) {          // headphone mode played on while the screen was off: go on from there
             int[] got = Listen.takeOver(file.getPath());
             String[] on = got == null ? Listen.wentOn(file.getPath()) : null;
             if (on != null) {                                          // it is at a later episode by now
@@ -2831,25 +2847,75 @@ public final class Player extends Activity {
         Listen.start(this, file.getPath(), (converting ? Convert.stream(Convert.pcId(file), 1080, app.lang()) : Convert.playUri(file, app.lang())).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 
+    // ---------------------------------------------------------------- on the TV (24 Dec 2026)
+    /** This video goes to the TV: to SCREEN, or (null) to the one that is on. */
+    private void sendToTv(Tv.Screen screen) {
+        int at = video.getCurrentPosition(), len = video.getDuration();
+        boolean play = !video.exo.ready() || video.isPlaying() || !video.onTv();
+        List<Exo.Sound> ls = video.exo.sounds();
+        List<String> langs = new ArrayList<>();
+        for (Exo.Sound s : ls) langs.add(s.lang);
+        int sound = Tracks.pick(langs, app.lang(), soundOf(file));
+        String[] subs = Tv.subs(main, delay, this::trFor);
+        video.pause();
+        app.bg(() -> {
+            Tv.Item i = Tv.item(file, sound, app.lang());
+            i.title = niceTitle(); i.subs = subs; i.at = at; i.length = Math.max(0, len); i.play = play; i.speed = speed;
+            app.post(() -> {
+                if (screen != null) Tv.start(this, screen, i); else if (Tv.now != null) Tv.now.send(i);        // tvChanged hears when it is there
+            });
+        });
+    }
+
+    /** The phone's picture gives way to the sign that it is on the TV. */
+    private void onTheTv() {
+        if (isFinishing() || Tv.now == null) return;
+        video.toTv(this::tv);
+        h.removeCallbacks(ticker);
+        tick();
+    }
+
+    private void tvHears(boolean on) {
+        Tv.onChange = on ? this::tvChanged : null;
+        Tv.onEnd = on ? () -> { if (video.onTv()) finishVideo(); } : null;
+        Tv.onProblem = on ? s -> Ui.alert(this, "On the TV", s) : null;
+    }
+
+    private int tvAt;                                        // the last place on the TV, for going on here
+
+    private void tvChanged() {
+        if (!video.onTv() && Tv.on(file.getPath())) onTheTv();
+        if (video.onTv()) tvAt = video.getCurrentPosition();
+        else if (video.wasOnTv()) { video.fromTv(Math.max(0, tvAt - 1000)); shown = -2; Ui.toast(this, "Back on the phone"); }
+    }
+
+    /** The TVs to choose from, or what can be set while one plays. */
+    private void tv() {
+        if (video.onTv()) TvSheet.playing(this, () -> { tvAt = video.getCurrentPosition(); Tv.now.leave(); }); else TvSheet.choose(this, this::sendToTv);
+    }
+
     private boolean goOn;                                    // it played when the window went away, and headphone mode did not take over
 
     @Override protected void onStop() {
         super.onStop();
-        if (video != null) { video.pause(); video.exo.rest(); }        // the small window is closed, or the app is away: other apps may need the phone's decoder
+        if (video != null && !video.onTv()) { video.pause(); video.exo.rest(); }        // the small window is closed, or the app is away: other apps may need the phone's decoder
     }
 
     @Override protected void onStart() {
         super.onStart();
-        if (video != null) video.exo.wake();
+        if (video != null && !video.onTv()) video.exo.wake();
     }
 
     /** Whether the video is there: until then (and after an error) it says it is at 0:00, which is not your place. */
-    private boolean loaded() { return video.exo.ready(); }
+    private boolean loaded() { return video.exo.ready() || video.onTv(); }
 
     @Override protected void onPause() {
         super.onPause();
-        handOver();
+        boolean tv = video != null && video.onTv();
+        tvHears(false);
+        if (!tv) handOver();
         Stopwatch.stop();
+        if (tv) return;                                                // the TV plays on, and keeps the place itself
         if (video != null && file != null && !loaded()) video.pause();                    // not loaded yet, or it cannot play: the place of last time stays
         else if (video != null && file != null) {
             float pos = video.getCurrentPosition() / 1000f, dur = Math.max(0, video.getDuration()) / 1000f;

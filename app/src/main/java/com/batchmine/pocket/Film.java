@@ -47,19 +47,60 @@ final class Film extends FrameLayout {
         super.onMeasure(ws, hs);
     }
 
+    // ---------------------------------------------------------------- on the TV (Tv): the phone's own picture rests, the buttons go to the TV
+    private boolean away;
+    private android.widget.TextView sign;
+
+    boolean onTv() { return away && Tv.now != null; }
+
+    /** It was there, but the TV has gone. */
+    boolean wasOnTv() { return away && Tv.now == null; }
+
+    /** The picture goes to the TV; TAP on the sign that says so. */
+    void toTv(Runnable tap) {
+        away = true;
+        exo.pause(); exo.rest();
+        removeCallbacks(showWait); wait.setVisibility(View.GONE);
+        if (sign == null) {
+            sign = Ui.text(getContext(), "", 15, 0xFFEEEEEE);
+            sign.setGravity(Gravity.CENTER);
+            sign.setPadding(Ui.dp(getContext(), 18), Ui.dp(getContext(), 14), Ui.dp(getContext(), 18), Ui.dp(getContext(), 14));
+            sign.setCompoundDrawablePadding(Ui.dp(getContext(), 8));
+            android.graphics.drawable.Drawable d = getContext().getDrawable(R.drawable.ic_pl_tv).mutate();
+            d.setTint(0xFFEEEEEE);
+            sign.setCompoundDrawablesWithIntrinsicBounds(null, d, null, null);
+            addView(sign, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        }
+        picture.setVisibility(View.INVISIBLE);
+        setBackgroundColor(0xFF000000);
+        sign.setText("Playing on " + (Tv.now == null ? "the TV" : Tv.now.name()));
+        sign.setOnClickListener(v -> tap.run());
+        sign.setVisibility(View.VISIBLE);
+    }
+
+    /** Back on the phone, paused at AT. */
+    void fromTv(int at) {
+        away = false;
+        if (sign != null) sign.setVisibility(View.GONE);
+        picture.setVisibility(View.VISIBLE);
+        exo.pause(); exo.wake(); exo.seekTo(at);
+    }
+
+    void speed(float s) { exo.speed(s); if (onTv()) Tv.now.speed(s); }
+
     void open(Uri u, int at, String lang, int chosen) { exo.open(u, at, lang, chosen); }
 
-    void start() { exo.start(); }
+    void start() { if (onTv()) Tv.now.play(); else exo.start(); }
 
-    void pause() { exo.pause(); }
+    void pause() { if (onTv()) Tv.now.pause(); else exo.pause(); }
 
-    boolean isPlaying() { return exo.plays(); }
+    boolean isPlaying() { return onTv() ? Tv.now.plays() : exo.plays(); }
 
-    void seekTo(int ms) { exo.seekTo(ms); }
+    void seekTo(int ms) { if (onTv()) Tv.now.seek(ms); else exo.seekTo(ms); }
 
-    int getCurrentPosition() { return exo.at(); }
+    int getCurrentPosition() { return onTv() ? Tv.now.at() : exo.at(); }
 
-    int getDuration() { return exo.length(); }
+    int getDuration() { return onTv() && Tv.now.length() > 0 ? Tv.now.length() : exo.length(); }
 
     void release() { removeCallbacks(showWait); exo.release(); }
 }

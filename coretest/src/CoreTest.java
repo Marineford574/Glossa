@@ -97,6 +97,17 @@ public class CoreTest {
     check("session: only a video", Plan.of(15, h).toString().equals("{watch=15}"), Plan.of(15, h));
   }
 
+  /** 24 Dec 2026: what a TV gets. */
+  private static void onTv() {
+    check("tv: a part of a file", Arrays.toString(com.batchmine.pocket.core.TvKind.range("bytes=10-19", 100)).equals("[10, 19]") && Arrays.toString(com.batchmine.pocket.core.TvKind.range("bytes=90-", 100)).equals("[90, 99]")
+        && Arrays.toString(com.batchmine.pocket.core.TvKind.range("bytes=-5", 100)).equals("[95, 99]") && com.batchmine.pocket.core.TvKind.range("bytes=100-", 100) == null && com.batchmine.pocket.core.TvKind.range("bytes=a-b", 100) == null, "");
+    java.util.function.Function<String, Boolean> plays = j -> com.batchmine.pocket.core.TvKind.plays(Json.obj(Json.parse(j)));
+    check("tv: what plays as it is", plays.apply("{\"box\":\"mp4\",\"v\":\"h264\",\"a\":\"aac\",\"h\":1080}") && !plays.apply("{\"box\":\"mkv\",\"v\":\"h264\",\"a\":\"aac\",\"h\":1080}")
+        && !plays.apply("{\"box\":\"mp4\",\"v\":\"h264\",\"a\":\"ac3\",\"h\":1080}") && !plays.apply("{\"box\":\"mp4\",\"v\":\"h264\",\"a\":\"aac\",\"h\":1080,\"bits\":10}"), "");
+    String v = com.batchmine.pocket.core.TvKind.vtt(Arrays.asList(new Subs.Cue(1, 2, "a\n\nb"), new Subs.Cue(3661.5, 3662, "c")), -1.5, k -> k == 0 ? "a\n\nb" : "c");
+    check("tv: subtitles", v.equals("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\na\nb\n\n01:01:00.000 --> 01:01:00.500\nc\n"), v);
+  }
+
   /** 24 Dec 2026: a side of an Anki card as a page, and which sounds belong to it. */
   private static void ankiCard() {
     List<String> files = Arrays.asList("bild.webp", "satz.ogg", "wort.mp3");
@@ -548,6 +559,7 @@ public class CoreTest {
     why();
     practise();
     ankiCard();
+    onTv();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

@@ -74,6 +74,8 @@ dependencies {
     // plays videos and sound (Exo.java): Google's ExoPlayer. 1.9.5 is the newest that builds with compileSdk 35
     implementation 'androidx.media3:media3-exoplayer:1.9.5'
     implementation 'androidx.media3:media3-exoplayer-hls:1.9.5'
+    // sends a video to the TV (CastScreen.java): Google Cast
+    implementation 'com.google.android.gms:play-services-cast-framework:22.3.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }
