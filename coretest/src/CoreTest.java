@@ -97,6 +97,22 @@ public class CoreTest {
     check("session: only a video", Plan.of(15, h).toString().equals("{watch=15}"), Plan.of(15, h));
   }
 
+  /** 24 Dec 2026: a side of an Anki card as a page, and which sounds belong to it. */
+  private static void ankiCard() {
+    List<String> files = Arrays.asList("bild.webp", "satz.ogg", "wort.mp3");
+    String q = "<style>.card{color:red}</style>[anki:play:q:0]<b>Hund</b>", a = "<style>.card{color:red}</style>[anki:play:q:0]<b>Hund</b><hr id=answer>[anki:play:a:0]<img src=\"bild.webp\">[[type:Word]]";
+    check("anki: the question's sound", AnkiCard.sounds(q, a, false, files).toString().equals("[satz.ogg]"), AnkiCard.sounds(q, a, false, files));
+    check("anki: the answer plays only its own", AnkiCard.sounds(q, a, true, files).toString().equals("[wort.mp3]"), AnkiCard.sounds(q, a, true, files));
+    check("anki: the same sound on both sides", AnkiCard.sounds("[anki:play:q:0]", "x<hr id=\"answer\">[anki:play:a:0]", true, Arrays.asList("satz.ogg")).toString().equals("[satz.ogg]"), "");
+    check("anki: an older AnkiDroid names them", AnkiCard.sounds("[sound:a &amp; b.mp3]", "", false, Arrays.asList("a & b.mp3")).toString().equals("[a & b.mp3]"), "");
+    check("anki: no sound at all", AnkiCard.sounds("Hund", "dog", true, Arrays.asList("bild.webp")).isEmpty(), "");
+    String p = AnkiCard.page(q, a, true, files, 1, true, "#000000", "#ffffff");
+    check("anki: the page has the card's own look and its night style", p.contains("class=\"card card2 nightMode night_mode\"") && p.contains(".card{color:red}"), "");
+    check("anki: the sounds are signs to tap, the typing box is gone", p.contains("glossa://play/satz.ogg") && p.contains("glossa://play/wort.mp3") && !p.contains("[anki:") && !p.contains("[[type:"), p);
+    check("anki: no night style on a light page", !AnkiCard.page(q, a, false, files, 0, false, "#fff", "#000").contains("night"), "");
+    check("anki: the times are plain text", AnkiCard.when("<\u206810\u2069m").equals("<10m"), "");
+  }
+
   private static void library() {
     BookSort.Row p = book("Prozess", "Franz Kafka", 82, 1925, 400000, .4f, 300, "classics"), e = book("Émile", "Erich Kästner", 96, 1929, 200000, 0, 0, "children"),
         z = book("Zeit", "", -1, 0, 0, 0, 0), a = book("Aeneis", "Vergil", 100, -19, 900000, 1, 200, "classics"), v = book("Verwandlung", "Franz Kafka", 91, 1915, 90000, .1f, 400);
@@ -531,6 +547,7 @@ public class CoreTest {
     library();
     why();
     practise();
+    ankiCard();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

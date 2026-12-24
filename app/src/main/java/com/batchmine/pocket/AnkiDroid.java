@@ -85,6 +85,7 @@ public final class AnkiDroid {
         catch (RuntimeException e) { throw new IOException("AnkiDroid did not take the " + (audio ? "sound" : "picture") + ". Open AnkiDroid once, then try again.", e); }
         if (res == null || res.getLastPathSegment() == null) throw new IOException("AnkiDroid did not take the " + (audio ? "sound" : "picture"));
         String stored = res.getLastPathSegment();
+        AnkiMedia.keep(file, stored);                                        // AnkiDroid takes files and does not give them back: for the reviews here
         return audio ? "[sound:" + stored + "]" : "<img src=\"" + stored + "\">";
     }
 
@@ -130,6 +131,114 @@ public final class AnkiDroid {
             return null;
         }
         return new int[]{due, nw};
+    }
+
+    // ---------------------------------------------------------------- reviewing (24 Dec 2026)
+    private static final Uri SCHEDULE = Uri.parse("content://" + AUTH + "/schedule");
+
+    /** A deck with what waits in it today: {learning, reviews, new} (a parent's count holds its children). */
+    static final class Waiting {
+        final long id; final String name; final int[] n;
+        Waiting(long id, String name, int[] n) { this.id = id; this.name = name; this.n = n; }
+        int all() { return n[0] + n[1] + n[2]; }
+    }
+
+    /** A card whose turn it is, both sides filled in by AnkiDroid. */
+    static final class Turn {
+        long note; int ord;
+        String[] when = new String[0];                           // when it comes back after Again, Hard, Good, Easy
+        List<String> media = new ArrayList<>();
+        String question = "", answer = "";
+    }
+
+    private static IOException refused(RuntimeException e) {
+        return new IOException(e instanceof SecurityException ? "AnkiDroid's permission is missing: allow it (Settings → Cards)" : "AnkiDroid did not answer: open AnkiDroid once, then try again");
+    }
+
+    private static int[] counts(String js) {
+        int[] n = new int[3];
+        try { org.json.JSONArray a = new org.json.JSONArray(js); for (int i = 0; i < 3; i++) n[i] = a.optInt(i); } catch (org.json.JSONException | NullPointerException ignored) { }
+        return n;
+    }
+
+    /** The decks with something to do today, as AnkiDroid orders them. */
+    static List<Waiting> waiting(Context c) throws IOException {
+        List<Waiting> out = new ArrayList<>();
+        try (Cursor cur = c.getContentResolver().query(DECKS, new String[]{"deck_id", "deck_name", "deck_count"}, null, null, null)) {
+            if (cur == null) throw new IOException("AnkiDroid did not answer: open AnkiDroid once, then try again");
+            while (cur.moveToNext()) { Waiting w = new Waiting(cur.getLong(0), cur.getString(1), counts(cur.getString(2))); if (w.all() > 0) out.add(w); }
+        } catch (RuntimeException e) { throw refused(e); }
+        return out;
+    }
+
+    static int[] counts(Context c, long deck) throws IOException {
+        try (Cursor cur = c.getContentResolver().query(Uri.withAppendedPath(DECKS, String.valueOf(deck)), new String[]{"deck_count"}, null, null, null)) {
+            return cur != null && cur.moveToFirst() ? counts(cur.getString(0)) : new int[3];
+        } catch (RuntimeException e) { throw refused(e); }
+    }
+
+    /** The next MOST cards of a deck, in AnkiDroid's order. SIDES: with their text (else only which files they need). */
+    static List<Turn> next(Context c, long deck, int most, boolean sides) throws IOException {
+        List<Turn> out = new ArrayList<>();
+        try (Cursor cur = c.getContentResolver().query(SCHEDULE, new String[]{"note_id", "ord", "next_review_times", "media_files"}, "limit=?, deckID=?", new String[]{String.valueOf(most), String.valueOf(deck)}, null)) {
+            if (cur == null) throw new IOException("AnkiDroid did not answer: open AnkiDroid once, then try again");
+            while (cur.moveToNext()) {
+                Turn t = new Turn();
+                t.note = cur.getLong(0);
+                t.ord = cur.getInt(1);
+                try {
+                    org.json.JSONArray w = new org.json.JSONArray(cur.getString(2)), m = new org.json.JSONArray(cur.getString(3));
+                    t.when = new String[w.length()];
+                    for (int i = 0; i < t.when.length; i++) t.when[i] = com.batchmine.pocket.core.AnkiCard.when(w.optString(i));
+                    for (int i = 0; i < m.length(); i++) t.media.add(m.optString(i));
+                } catch (org.json.JSONException | NullPointerException ignored) { /* a card without files */ }
+                out.add(t);
+            }
+            if (sides) for (Turn t : out)
+                try (Cursor k = c.getContentResolver().query(card(t), new String[]{"question", "answer"}, null, null, null)) {
+                    if (k == null || !k.moveToFirst()) throw new IOException("AnkiDroid did not give the card");
+                    t.question = k.getString(0); t.answer = k.getString(1);
+                }
+        } catch (RuntimeException e) { throw refused(e); }
+        return out;
+    }
+
+    private static Uri card(Turn t) { return NOTES.buildUpon().appendPath(String.valueOf(t.note)).appendPath("cards").appendPath(String.valueOf(t.ord)).build(); }
+
+    /** HOW 1 Again, 2 Hard, 3 Good, 4 Easy: AnkiDroid works out the date itself, as if it was answered there. */
+    static void answer(Context c, Turn t, int how, long ms) throws IOException {
+        ContentValues v = new ContentValues();
+        v.put("answer_ease", how);
+        v.put("time_taken", Math.max(0, Math.min(ms, 60000)));
+        tell(c, t, v);
+    }
+
+    /** Not today ("buried") or not any more ("suspended"). */
+    static void away(Context c, Turn t, String what) throws IOException {
+        ContentValues v = new ContentValues();
+        v.put(what, 1);
+        tell(c, t, v);
+    }
+
+    private static void tell(Context c, Turn t, ContentValues v) throws IOException {
+        v.put("note_id", t.note);
+        v.put("ord", t.ord);
+        try { if (c.getContentResolver().update(SCHEDULE, v, null, null) < 1) throw new IOException("AnkiDroid did not take the answer"); }
+        catch (RuntimeException e) { throw refused(e); }
+    }
+
+    static void flag(Context c, Turn t, int colour) throws IOException {
+        ContentValues v = new ContentValues();
+        v.put("flags", colour);
+        try { c.getContentResolver().update(card(t), v, null, null); }
+        catch (IllegalArgumentException e) { throw new IOException("This AnkiDroid is too old for that: update it"); }
+        catch (RuntimeException e) { throw refused(e); }
+    }
+
+    /** AnkiDroid's own sync with AnkiWeb (it opens for a moment). */
+    static void sync(Context c) {
+        try { c.startActivity(new Intent("com.ichi2.anki.DO_SYNC").setPackage(PKG).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        catch (RuntimeException e) { openAnkiDroid(c); }
     }
 
     public static void openAnkiDroid(Context c) {

@@ -108,6 +108,8 @@ public final class Night extends JobService {
         int ready = 0;
         for (String l : app.usedLangs()) ready += News.ready(l);
         if (ready > 0) say.add(ready + (ready == 1 ? " article ready" : " articles ready"));
+        int files = AnkiMedia.ahead(c);                                       // the sounds and pictures of the Anki cards due today
+        if (files > 0) say.add(files + (files == 1 ? " card file" : " card files"));
         AutoBackup.maybe();
         note(say, had);                                                       // (should Android stop it during the copies)
         while (Jobs.active() > 0) Thread.sleep(1000);
