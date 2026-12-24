@@ -1480,6 +1480,7 @@ public final class MainActivity extends Activity {
         Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, s.pictures()), done == s.eps.size() ? "Watch again" : n.pos > 5 ? "Continue" : "Play", s.name,
                 (film ? "" : n.label() + " · ") + (n.pos > 5 && !n.done ? "at " + Ui.time(n.pos) + " · " : "") + (n.copy ? "on the phone" : "from the PC"), done / (float) s.eps.size(), v -> playPc(s, n)), 12);
         if (PcVideos.offline) Ui.add(l, Ui.hint(this, "The PC does not answer now: only the episodes on the phone play."), 8);
+        View subsForAll = film ? null : Kit.assist(this, "Subtitles for all…", "Subtitles for every episode in one go", false, v -> SeasonSubs.pc(this, s, this::findSubs, this::makeSubs));
         List<PcVideos.Item> next = s.toCopy(3), all = new ArrayList<>();
         long size = 0;
         for (PcVideos.Item i : s.eps) if (!i.copy) { all.add(i); size += i.size; }
@@ -1498,9 +1499,14 @@ public final class MainActivity extends Activity {
                 for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
                 Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); Convert.upkeep(this, app.lang()); show(); });
             }));
+            acts.add(subsForAll);
             if (s.copies() > 0) acts.addAll(copyActs(s));
             Kit.add(l, strip(acts), 12);
-        } else if (s.copies() > 0) Kit.add(l, strip(copyActs(s)), 12);
+        } else if (s.copies() > 0) {
+            List<View> acts = copyActs(s);
+            if (subsForAll != null) acts.add(0, subsForAll);
+            Kit.add(l, strip(acts), 12);
+        }
         for (PcVideos.Item i : s.eps) {
             float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
             View pic = Kit.sized(pcPicture(0, i.label(), i.done ? 1f : dur > 30 ? (float) (i.pos / dur) : 0f, "poster:" + i.id), 104, 58);
@@ -2215,6 +2221,7 @@ public final class MainActivity extends Activity {
         hero.addView(Details.block(this, "pseries:" + key, "series", showName(eps), hn.toString(), this::show));
         Ui.add(l, hero, 12);
         Flow acts = new Flow(this, 8);
+        acts.addView(Kit.assist(this, "Subtitles for all…", "Subtitles for every episode in one go", false, v -> SeasonSubs.phone(this, key, showName(eps), eps, this::findSubs, this::makeSubs)));
         acts.addView(Kit.assist(this, "Save as a playlist", "Save these episodes as a playlist", false, v -> { List<String> nm = new ArrayList<>(); for (File f : eps) nm.add(f.getName()); newPlaylist(nm, showName(eps)); }));
         acts.addView(Kit.assist(this, "Remove from the phone…", "Remove this series from the phone", false, v -> removeVideos("“" + showName(eps) + "” (" + eps.size() + " videos)", new ArrayList<>(eps), () -> openShow = null)));
         Ui.add(l, acts, 12);

@@ -124,10 +124,9 @@ public class MadeTest {
         ((EditText) find(all, "Here is the cat.")).setText("There's the cat!");
         ((android.widget.CheckBox) find(all, "tomcat")).setChecked(false);
         tap("Make it again");
-        until(() -> Notes.notes.containsKey(102L) && Made.all().size() == 1);
+        until(() -> Notes.notes.containsKey(102L) && Made.all().size() == 1 && Made.all().get(0).note == 102);      // listed first, its number a moment later
         assertEquals("gatto\u001fEcco il <b>gatto</b>.\u001fThere's the cat!\u001fcat", Notes.notes.get(102L));
         assertEquals("the old one is gone", 1, Notes.notes.size());
-        assertEquals(102, Made.all().get(0).note);
     }
 
     @Test public void seenFirst() throws Exception {
@@ -147,8 +146,7 @@ public class MadeTest {
         assertEquals(1, app.store("it").pending().size());
         assertTrue(Made.waits(Made.all().get(0)));
         tap("Undo");
-        until(() -> app.store("it").pending().isEmpty());
-        assertTrue(Made.all().isEmpty());
+        until(() -> app.store("it").pending().isEmpty() && Made.all().isEmpty());          // the list is cleared a moment after the queue
     }
 
     @Test public void oneThatThePcMadeIsTakenBackThere() throws Exception {
