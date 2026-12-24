@@ -7,6 +7,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.batchmine.pocket.core.Json;
+import com.batchmine.pocket.core.PcLink;
 import com.batchmine.pocket.core.Subs;
 
 import java.util.ArrayList;
@@ -163,24 +164,88 @@ final class Grammar {
         return f;
     }
 
+    /** A point: what it is, its forms (the ones you have met marked), where you met it, what to watch out for, and a short drill. The table and the
+     *  guide come from the PC and are kept, so a point opened once is there without it. */
     static void detail(Activity a, String lang, Point p, Runnable changed) {
         LinearLayout l = Ui.col(a);
         int pad = Ui.dp(a, 18);
         l.setPadding(pad, 0, pad, pad);
-        if (!p.level.isEmpty()) Ui.add(l, Kit.fact(a, p.level, "level"), 8);
-        Ui.add(l, Ui.text(a, p.explain, 16, Ui.TEXT), 10);
+        LinearLayout more = Ui.col(a), table = Ui.col(a);
+        if (!p.level.isEmpty()) { LinearLayout r = Ui.row(a); r.addView(Kit.fact(a, p.level, "level")); Ui.add(l, r, 8); }
+        Ui.add(l, Ui.text(a, Drill.rich(p.explain), 16, Ui.TEXT), 10);
         if (!p.example.isEmpty()) Ui.add(l, Ui.text(a, "e.g. " + p.example, 15, Ui.DIM), 12);
-        if (!p.ex.isEmpty()) {
-            Ui.add(l, Ui.text(a, "Met in your videos" + (p.n > 0 ? " (" + p.n + "×)" : ""), 13, Ui.DIM), 6);
-            for (String[] e : p.ex) Ui.add(l, Ui.text(a, "• " + e[0] + (e[1].isEmpty() ? "" : "  — " + e[1]), 14, Ui.TEXT), 4);
-        }
+        String kp = "gp_" + lang + "_" + p.id, kg = "gg_" + lang + "_" + p.id, q = "?lang=" + PcLink.enc(lang) + "&id=" + PcLink.enc(p.id);
+        Ui.add(l, Ui.primary(a, "Practise: ten questions", v -> Drill.point(a, lang, p.id, p.name, null)), 16);
+        l.addView(table);
+        l.addView(more);
         Dialog[] d = new Dialog[1];
+        Runnable draw = () -> {
+            table.removeAllViews();
+            more.removeAllViews();
+            forms(a, table, PcMore.raw(kp), Json.obj(PcMore.raw(kg).get("guide")));
+            guide(a, more, p, PcMore.raw(kp), Json.obj(PcMore.raw(kg).get("guide")));
+        };
+        draw.run();
         String cur = status(lang, p);
         int at = 0;
         for (int i = 0; i < ST_KEYS.length; i++) if (ST_KEYS[i].equals(cur)) at = i;
-        Ui.add(l, Ui.text(a, "Learning: pointed out in the word card and after an episode. Synced with the PC's Grammar page.", 12, Ui.DIM), 6);
+        Ui.add(l, Ui.text(a, "Learning: pointed out in the word card and after an episode, and it comes back in the points to review. The PC's Grammar page has the same.", 12, Ui.DIM), 6);
         l.addView(Kit.chips(a, ST_NAMES, at, i -> { setStatus(lang, p, ST_KEYS[i]); Ui.toast(a, p.name + ": " + ST_NAMES[i].toLowerCase()); Ui.dismiss(d[0]); if (changed != null) changed.run(); }));
         d[0] = Ui.sheet(a, p.name, Ui.scroll(a, l), false);
+        Runnable fresh = () -> { if (d[0].isShowing()) draw.run(); };
+        PcMore.refresh(kp, "/api/grammar/point" + q, 10 * 60000L, fresh);
+        PcMore.refresh(kg, "/api/grammar/guide" + q, 6 * 3600000L, fresh);
+    }
+
+    private static void forms(Activity a, LinearLayout l, Map<String, Object> pt, Map<String, Object> guide) {
+        List<Object> t = Json.arr(pt.get("table")), marks = Json.arr(pt.get("marks")), f = Json.arr(guide.get("forms"));
+        boolean same = Json.write(t).equals(Json.write(f));
+        if (!t.isEmpty()) {
+            Ui.add(l, Drill.table(a, t, marks, -1, -1), 6);
+            if (!marks.isEmpty()) Ui.add(l, Ui.text(a, "Green: forms you have met in your videos and books.", 12, Ui.DIM), 6);
+        }
+        if (!f.isEmpty() && !same) Ui.add(l, Drill.table(a, f, null, -1, -1), 6);
+        if (l.getChildCount() > 0) l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 10)));
+    }
+
+    private static void guide(Activity a, LinearLayout l, Point p, Map<String, Object> pt, Map<String, Object> g) {
+        String intro = Json.str(g.get("intro"), "");
+        if (!intro.isEmpty()) Ui.add(l, Ui.text(a, Drill.rich(intro), 15, Ui.TEXT), 14);
+        List<Object> best = Json.arr(pt.get("best"));
+        if (!best.isEmpty() || !p.ex.isEmpty()) {
+            head(a, l, "Where you met it" + (p.n > 0 ? " (" + p.n + "×)" : ""));
+            if (!best.isEmpty()) for (Object o : best) { Map<String, Object> e = Json.obj(o); met(a, l, Json.str(e.get("text"), ""), Json.str(e.get("title"), "")); }
+            else for (String[] e : p.ex) met(a, l, e[0], e[1]);
+        }
+        points(a, l, "Good to know", Json.arr(g.get("notes")));
+        points(a, l, "Typical mistakes", Json.arr(g.get("mistakes")));
+        String c = Json.str(g.get("contrast"), "");
+        if (!c.isEmpty()) { head(a, l, "Not to be mixed up with"); Ui.add(l, Ui.text(a, Drill.rich(c), 15, Ui.TEXT), 6); }
+        if (l.getChildCount() > 0) l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 12)));
+    }
+
+    private static void head(Activity a, LinearLayout l, String s) {
+        TextView t = Ui.text(a, s, 14, Ui.ACCENT);
+        t.setTypeface(Ui.medium());
+        t.setPadding(0, Ui.dp(a, 10), 0, 0);
+        Ui.add(l, t, 6);
+    }
+
+    private static void met(Activity a, LinearLayout l, String text, String title) {
+        if (text.isEmpty()) return;
+        l.addView(Ui.text(a, text, 16, Ui.TEXT));
+        Ui.add(l, Ui.text(a, title, 12, Ui.DIM), 8);
+    }
+
+    private static void points(Activity a, LinearLayout l, String name, List<Object> xs) {
+        if (xs.isEmpty()) return;
+        head(a, l, name);
+        for (Object x : xs) {
+            LinearLayout r = Ui.row(a);
+            r.addView(Ui.text(a, "•", 15, Ui.DIM), new LinearLayout.LayoutParams(Ui.dp(a, 16), LinearLayout.LayoutParams.WRAP_CONTENT));
+            r.addView(Ui.text(a, Drill.rich(Json.str(x, "")), 15, Ui.TEXT), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Ui.add(l, r, 6);
+        }
     }
 
     private static int filter;                     // 0 all, 1 learning, 2 known, 3 new
@@ -212,10 +277,15 @@ final class Grammar {
             }
             if (list.getChildCount() == 0) list.addView(Ui.hint(a, "None here."));
         };
+        List<android.view.View> ts = new ArrayList<>();
+        ts.add(Kit.tool(a, R.drawable.ic_q_school, "Review", "the points you are learning that are due", null, v -> Drill.mixed(a, lang, "reviews", null)));
+        ts.add(Kit.tool(a, R.drawable.ic_rd_listen, "By ear", "hear a line, type the missing word", null, v -> Drill.mixed(a, lang, "listen", null)));
+        ts.add(Kit.tool(a, R.drawable.ic_q_text, "Word order", "put the words of a line in order", null, v -> Drill.mixed(a, lang, "order", null)));
+        Ui.add(l, Kit.tools(a, 3, ts), 14);
         l.addView(Kit.chips(a, new String[]{"All", "Learning", "Known", "New"}, filter, i -> { filter = i; Ui.dismiss(d[0]); page(a); }));
-        Ui.add(l, new android.view.View(a), 8);
+        l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 12)));
         l.addView(list);
         draw[0].run();
-        d[0] = Ui.sheet(a, "Grammar · " + Kit.langName(lang), Ui.scroll(a, l), true);
+        d[0] = Ui.sheet(a, "Grammar · " + com.batchmine.pocket.core.Lang.name(lang), Ui.scroll(a, l), true);
     }
 }

@@ -48,6 +48,8 @@
         <service android:name=".Jobs" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- while the phone charges on Wi-Fi: the sync, the next episodes, articles to read (24 Dec 2026) -->
         <service android:name=".Night" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- the review by ear, with the screen off (24 Dec 2026) -->
+        <service android:name=".Ear" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".Listen" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden">

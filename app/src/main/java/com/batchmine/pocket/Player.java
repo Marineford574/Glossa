@@ -1376,10 +1376,12 @@ public final class Player extends Activity {
                         Subs.Cue c = main.get(now);
                         PcLists.keepClip(this, file, c.start + delay, c.end + delay, c.text.replace('\n', ' '), niceTitle());
                     }));
-            m.item(R.drawable.ic_mn_mic, "Say it after them", "Record yourself and see how close you are", null, this::chorus);
+            m.item(R.drawable.ic_mn_mic, "Say it after them", "Record yourself and see how close you are", null, () -> chorus(false));
+            m.item(R.drawable.ic_pl_repeat, "Say it back", "Hear a line once, say it from memory, then compare", null, () -> chorus(true));
             m.head("Lines and cards");
             m.item(R.drawable.ic_pl_items, "All lines", null, main.size() + "", this::linesDialog);
             m.item(R.drawable.ic_mn_cards, "Make cards from many lines…", "The marked ones, the new words, or lines with one new word", null, this::cardsMenu);
+            if (app.pc() != null) m.item(R.drawable.ic_q_ask, "Talk about this episode", "Out loud, with the AI on the PC: it asks, you answer, it corrects you", null, this::talk);
             m.item(R.drawable.ic_mn_study, "Warm-up, wrap-up and grammar…", null, null, this::studyMenu);
             m.item(R.drawable.ic_pl_ffw, "Intro, credits, gaps, fast lines…", null, null, this::linesTools);
         }
@@ -1399,11 +1401,22 @@ public final class Player extends Activity {
     }
 
     /** Chorus with the line on screen. */
-    private void chorus() {
+    private void chorus(boolean memory) {
         int i = main.isEmpty() ? -1 : Math.max(0, Subs.around(main, video.getCurrentPosition() / 1000.0 - delay));
         if (i < 0) { Ui.toast(this, "No line here"); return; }
         video.pause();
-        Chorus.show(this, videoUri(file), main, i, delay);
+        double late = delay;
+        android.net.Uri u = videoUri(file);
+        if (memory) Chorus.memory(this, k -> u, main, i, k -> late); else Chorus.show(this, u, main, i, late);
+    }
+
+    /** The speaking partner, about what was seen so far (the whole episode when it has only begun). */
+    void talk() {
+        double t = video.getCurrentPosition() / 1000.0 - delay, end = main.isEmpty() ? 0 : main.get(main.size() - 1).end;
+        video.pause();
+        StringBuilder seen = new StringBuilder(), all = new StringBuilder();
+        for (Subs.Cue c : main) { String s = c.text.replace('\n', ' ') + "\n"; all.append(s); if (c.start <= t) seen.append(s); }
+        SpeakPartner.open(this, lang, niceTitle(), (seen.length() < 400 || t > end - 60 ? all : seen).toString(), "episode", file.getName(), null);
     }
 
     private void studyMenu() {
