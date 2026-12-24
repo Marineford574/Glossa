@@ -43,7 +43,7 @@ final class WebRead {
                 if (b.chapters.isEmpty()) throw new IOException("There is no article on this page that can be read as text. Some pages show it only after signing in, or build it in the browser: select the text there and share that instead.");
                 app.post(() -> { if (!Ui.gone(a)) inLanguage(a, b); });
             } catch (IOException | RuntimeException e) {
-                app.post(() -> { if (!Ui.gone(a)) Ui.alert(a, "Could not get the page", e instanceof java.net.UnknownHostException ? "No internet, or there is no such site." : String.valueOf(e.getMessage())); });
+                app.post(() -> { if (!Ui.gone(a)) Ui.alert(a, "Could not get the page", why(e)); });
             }
         });
     }
@@ -64,7 +64,7 @@ final class WebRead {
         Ui.choose(a, "Which language is it in?", new String[]{Kit.langName(mine), Kit.langName(page) + " (the page says so)"}, -1, i -> save(a, b, i == 0 ? mine : page));
     }
 
-    private static void save(MainActivity a, Book b, String lang) {
+    static void save(MainActivity a, Book b, String lang) {
         b.lang = lang;
         b.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + "w";
         try { b.write(new File(App.get().dir("books"), b.id + ".json")); }
@@ -73,16 +73,30 @@ final class WebRead {
         open(a, b.id);
     }
 
-    private static void open(MainActivity a, String id) { a.startActivity(new Intent(a, Reader.class).putExtra("id", id)); }
+    static void open(MainActivity a, String id) { a.startActivity(new Intent(a, Reader.class).putExtra("id", id)); }
 
     /** The page is on the phone already: your place in it is kept. */
-    private static File kept(App app, String url) {
+    static File kept(App app, String url) {
         File[] fs = app.dir("books").listFiles((d, n) -> n.startsWith("ph") && n.endsWith("w.json"));
         if (fs != null) for (File f : fs) try { if (url.equals(Book.read(f).source)) return f; } catch (IOException | RuntimeException ignored) { }
         return null;
     }
 
     static Book fetch(String url) throws IOException {
+        Got g = get(url, "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5");
+        Book b;
+        if (g.type.startsWith("application/epub")) b = Book.fromEpub(new java.io.ByteArrayInputStream(g.raw), "Book");
+        else if (g.type.startsWith("text/plain")) b = Book.fromText(Article.decode(g.raw, g.type), g.at.replaceFirst("[?#].*$", "").replaceFirst(".*/", ""));
+        else if (!g.type.contains("html") && !g.type.contains("xml") && !g.type.equals("null")) throw new IOException("This is not a page of text (" + g.type.replaceFirst(";.*", "") + ").");
+        else b = Article.parse(Article.decode(g.raw, g.type), g.at);
+        b.source = url;
+        return b;
+    }
+
+    /** What an address on the internet gave: AT is where it was in the end. */
+    static final class Got { byte[] raw; String type, at; }
+
+    static Got get(String url, String accept) throws IOException {
         String at = url;
         for (int hop = 0; hop < 8; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(at).openConnection();
@@ -91,7 +105,7 @@ final class WebRead {
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(30000);
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36");
-                c.setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5");
+                c.setRequestProperty("Accept", accept);
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
                     at = new URL(new URL(at), c.getHeaderField("Location")).toString();
@@ -99,19 +113,18 @@ final class WebRead {
                     continue;
                 }
                 if (code >= 400) throw new IOException(code == 404 ? "The page is not there any more (404)." : code == 401 || code == 402 || code == 403 ? "The site does not give this page to apps (" + code + "). Select its text in the browser and share that instead." : "The site answered " + code + ".");
-                String type = String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);
-                byte[] raw;
-                try (InputStream in = c.getInputStream()) { raw = all(in); }
-                if (type.startsWith("application/epub")) { Book b = Book.fromEpub(new java.io.ByteArrayInputStream(raw), "Book"); b.source = url; return b; }
-                if (type.startsWith("text/plain")) { Book b = Book.fromText(Article.decode(raw, type), at.replaceFirst("[?#].*$", "").replaceFirst(".*/", "")); b.source = url; return b; }
-                if (!type.contains("html") && !type.contains("xml") && !type.equals("null")) throw new IOException("This is not a page of text (" + type.replaceFirst(";.*", "") + ").");
-                Book b = Article.parse(Article.decode(raw, type), at);
-                b.source = url;
-                return b;
+                Got g = new Got();
+                g.type = String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);
+                g.at = at;
+                try (InputStream in = c.getInputStream()) { g.raw = all(in); }
+                return g;
             } finally { c.disconnect(); }
         }
         throw new IOException("The page leads round in a circle.");
     }
+
+    /** What went wrong, in words. */
+    static String why(Exception e) { return e instanceof java.net.UnknownHostException ? "No internet, or there is no such site." : e instanceof java.net.SocketTimeoutException ? "The site did not answer in time." : String.valueOf(e.getMessage()); }
 
     private static byte[] all(InputStream in) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();

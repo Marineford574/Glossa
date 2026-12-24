@@ -293,7 +293,7 @@ public final class Ui {
     }
 
     public static TextView title(Context c, CharSequence s) {
-        TextView t = text(c, s, 19, TEXT);
+        TextView t = text(c, s, 17, TEXT);
         t.setTypeface(Ui.bold());
         t.setPadding(0, dp(c, 14), 0, dp(c, 8));
         return t;

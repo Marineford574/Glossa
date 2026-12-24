@@ -110,12 +110,12 @@ final class PcVideos {
 
     static boolean asked(String lang) { return ASKED.containsKey(lang); }
 
-    /** Asks the PC for its list when the last answer is older than a minute (or NOW); CHANGED runs when there is something new to show. */
-    static void refresh(String lang, boolean now, Runnable changed) {
+    /** Asks the PC for its list when the last answer is older than a minute (or NOW); CHANGED runs when there is something new to show (or NOW). -> false: nothing was asked. */
+    static boolean refresh(String lang, boolean now, Runnable changed) {
         App app = App.get();
         PcLink pc = app.pc();
         Long at = ASKED.get(lang);
-        if (pc == null || busy || (!now && at != null && System.currentTimeMillis() - at < 60000)) return;
+        if (pc == null || busy || (!now && at != null && System.currentTimeMillis() - at < 60000)) return false;
         busy = true;
         app.bg(() -> {
             List<Object> got = null;
@@ -132,9 +132,10 @@ final class PcVideos {
                     RAW.put(lang, l);
                     app.bg(() -> { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's video list was not kept", e); } });
                 }
-                if (first || other || was != offline) changed.run();
+                if (first || other || now || was != offline) changed.run();
             });
         });
+        return true;
     }
 
     /** The PC's series of LANG with what is known here put in, the one you watched last first. */

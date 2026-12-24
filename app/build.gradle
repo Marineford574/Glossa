@@ -67,6 +67,10 @@ android {
 dependencies {
     // reads the QR code of the PC's Phone page (Scan.java)
     implementation 'com.google.zxing:core:3.5.3'
+    // reads the text in a photo (Ocr.java); the reader itself is fetched once by Google Play services, so the app stays small
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.1'
+    implementation 'com.google.android.gms:play-services-base:18.5.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

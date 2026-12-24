@@ -90,7 +90,7 @@ final class SwipeQueue {
                     new Deck(a, pc, lang, lines, keptItems, closed).show();
                 });
             } catch (IOException | RuntimeException e) {
-                app.post(() -> Ui.alert(a, "Could not get the queue", String.valueOf(e.getMessage())));
+                app.post(() -> Ui.alert(a, "Could not get the queue", e instanceof IOException ? MainActivity.explain((IOException) e) : String.valueOf(e.getMessage())));
             }
         });
     }

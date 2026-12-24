@@ -25,6 +25,69 @@ public class CoreTest {
     check("word list: the best sentence", ReadHelp.best(ws.rows.get(1), bk, "it", st).equals("Il gatto dorme."), ReadHelp.best(ws.rows.get(1), bk, "it", st));
   }
 
+  private static BookSort.Row book(String title, String author, int known, int year, long chars, float read, long last, String... tags) {
+    BookSort.Row r = new BookSort.Row();
+    r.title = title; r.author = author; r.known = known; r.year = year; r.chars = chars; r.read = read; r.last = last; r.tags = new ArrayList<>(Arrays.asList(tags));
+    return r;
+  }
+
+  private static String names(List<? extends BookSort.Row> rows) { StringBuilder b = new StringBuilder(); for (BookSort.Row r : rows) b.append(r.title.charAt(0)); return b.toString(); }
+
+  private static String sorted(List<BookSort.Row> rows, String by) { List<BookSort.Row> l = new ArrayList<>(rows); BookSort.sort(l, by); return names(l); }
+
+  private static SeriesSort.Row series(String name, int eps, int done, boolean begun, int known, long last) {
+    SeriesSort.Row r = new SeriesSort.Row();
+    r.name = name; r.eps = eps; r.done = done; r.begun = begun; r.known = known; r.last = last;
+    return r;
+  }
+
+  private static String sortedS(List<SeriesSort.Row> rows, String by) {
+    List<SeriesSort.Row> l = new ArrayList<>(rows);
+    SeriesSort.sort(l, by);
+    StringBuilder b = new StringBuilder(); for (SeriesSort.Row r : l) b.append(r.name.charAt(0)); return b.toString();
+  }
+
+  /** The orders, lists and groups of the book and the video library (24 Dec 2026). */
+  private static void library() {
+    BookSort.Row p = book("Prozess", "Franz Kafka", 82, 1925, 400000, .4f, 300, "classics"), e = book("Émile", "Erich Kästner", 96, 1929, 200000, 0, 0, "children"),
+        z = book("Zeit", "", -1, 0, 0, 0, 0), a = book("Aeneis", "Vergil", 100, -19, 900000, 1, 200, "classics"), v = book("Verwandlung", "Franz Kafka", 91, 1915, 90000, .1f, 400);
+    e.added = 900; z.added = 100; a.put = 1; p.stars = 4; v.stars = 5;
+    List<BookSort.Row> all = Arrays.asList(p, e, z, a, v);
+    check("books: last read, a new one counts from when it came", sorted(all, "recent").equals("ÉVPAZ"), sorted(all, "recent"));
+    check("books: easiest and hardest, not counted ones last both ways", sorted(all, "easy").equals("AÉVPZ") && sorted(all, "hard").equals("PVÉAZ"), sorted(all, "easy") + " " + sorted(all, "hard"));
+    check("books: best for learning is about 95 %", sorted(all, "fit").equals("ÉVAPZ"), sorted(all, "fit"));
+    check("books: by title, the accent does not matter", sorted(all, "title").equals("AÉPVZ"), sorted(all, "title"));
+    check("books: by the author's last name, then the title", sorted(all, "author").equals("PVÉAZ"), sorted(all, "author"));
+    check("books: by length", sorted(all, "short").equals("VÉPAZ") && sorted(all, "long").equals("APÉVZ"), sorted(all, "short") + " " + sorted(all, "long"));
+    check("books: by year, before Christ too", sorted(all, "old").equals("AVPÉZ") && sorted(all, "new").equals("ÉPVAZ"), sorted(all, "old") + " " + sorted(all, "new"));
+    check("books: by your stars", sorted(all, "stars").startsWith("VP"), sorted(all, "stars"));
+    for (String[] s : BookSort.SORTS) check("books: the order " + s[1] + " keeps every book", sorted(all, s[0]).length() == 5, sorted(all, s[0]));
+    int[] n = new int[5];
+    for (BookSort.Row r : all) for (int i = 0; i < 5; i++) if (BookSort.inList(r, i)) n[i]++;
+    check("books: the lists", Arrays.equals(n, new int[]{5, 2, 2, 1, 0}), Arrays.toString(n));
+    check("books: the search", BookSort.matches(e, "emile kastner") && BookSort.matches(p, "classics proz") && !BookSort.matches(p, "kafka zeit"), "");
+    java.util.Map<String, List<BookSort.Row>> g = BookSort.group(new ArrayList<>(all), "author", Arrays.asList());
+    check("books: groups by author, one book each together, no author last", String.join("|", g.keySet()).equals("Erich Kästner|Franz Kafka|Vergil|Author not known"), g.keySet());
+    g = BookSort.group(new ArrayList<>(all), "ease", Arrays.asList());
+    check("books: groups by how easy, in the PC's bands", String.join("|", g.keySet()).equals("Easy|Comfortable|Stretch|Hard|Not counted yet"), g.keySet());
+    g = BookSort.group(new ArrayList<>(all), "status", Arrays.asList());
+    check("books: groups by status", String.join("|", g.keySet()).equals("Reading now|To read|Finished") && names(g.get("Reading now")).equals("PV"), g.keySet());
+    p.shelves.add("Two"); v.shelves.add("Two"); v.shelves.add("One");
+    g = BookSort.group(new ArrayList<>(all), "shelves", Arrays.asList("One", "Empty", "Two"));
+    check("books: your shelves in your order, a book can be on two", String.join("|", g.keySet()).equals("One|Two|On no shelf") && g.get("Two").size() == 2 && g.get("One").size() == 1, g.keySet());
+    check("books: years", BookSort.year("12 Mar 1984") == 1984 && BookSort.year("c. 1200") == 1200 && BookSort.year("8 BC") == -8 && BookSort.year(null) == 0 && BookSort.year("soon") == 0, BookSort.year("8 BC"));
+
+    List<SeriesSort.Row> sr = Arrays.asList(series("Done", 6, 6, true, 90, 500), series("Begun", 10, 8, true, 80, 300), series("Late", 10, 1, true, 85, 400), series("New", 8, 0, false, 94, 0), series("Hard", 8, 0, false, 60, 0), series("?", 3, 0, false, -1, 0));
+    check("series: watch next: those you are in, then new ones that suit you, finished last", sortedS(sr, "smart").equals("LBNH?D"), sortedS(sr, "smart"));
+    check("series: closest to finishing", sortedS(sr, "close").startsWith("BL"), sortedS(sr, "close"));
+    check("series: fewest and most episodes left, finished last", sortedS(sr, "left").equals("B?HNLD") && sortedS(sr, "most").equals("LHN?BD"), sortedS(sr, "left") + " " + sortedS(sr, "most"));
+    check("series: longest not watched, never watched ones last", sortedS(sr, "stale").startsWith("BLD"), sortedS(sr, "stale"));
+    for (String[] s : SeriesSort.SORTS) check("series: the order " + s[1] + " keeps every series", sortedS(sr, s[0]).length() == 6, sortedS(sr, s[0]));
+    int[] m = new int[5];
+    for (SeriesSort.Row r : sr) for (int i = 0; i < 5; i++) if (SeriesSort.inList(r, i)) m[i]++;
+    check("series: the lists", Arrays.equals(m, new int[]{6, 2, 3, 1, 0}), Arrays.toString(m));
+  }
+
   public static void main(String[] a) throws Exception {
     String d = "coretest/";
     List<Subs.Cue> c = Subs.parse(new String(Files.readAllBytes(Paths.get(d+"s.srt")), "UTF-8"));
@@ -328,6 +391,29 @@ public class CoreTest {
           {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
       for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
     }
+    {   // 24 Dec 2026: the lines of a photo as text
+      String pt = PageText.join(Arrays.asList(Arrays.asList("Der Mann ging nach", "Hau-", "se und schlief"), Arrays.asList("bis zum Morgen."), Arrays.asList("Süd-", "Tirol ist schön."), Arrays.asList(" ")), false);
+      check("photo: lines, cut words, a paragraph that goes on", pt.equals("Der Mann ging nach Hause und schlief bis zum Morgen.\n\nSüd-Tirol ist schön.") && PageText.join(Arrays.asList(Arrays.asList("今日は", "寒い")), true).equals("今日は寒い"), pt);
+    }
+    {   // 24 Dec 2026: feeds read by the phone
+      Feed pf = Feed.parse(("<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- a > b --><rss xmlns:itunes='x'><channel><title><![CDATA[Slow & easy]]></title><itunes:author>Anna</itunes:author><language>de-DE</language>"
+          + "<itunes:image href=\"https://a.b/i.jpg?x=1&amp;y=2\"/><item><title>Folge 2 &amp;amp; mehr</title><guid isPermaLink=\"false\"> g-2 </guid><pubDate>Tue, 22 Dec 2026 08:30:00 +0100</pubDate>"
+          + "<itunes:duration>1:02:03</itunes:duration><enclosure url=\"https://a.b/2.mp3?a=1&amp;b=2\" length=\"1234\" type=\"audio/mpeg\"/></item>"
+          + "<item><title>Folge 1</title><pubDate>15 Dec 2026 08:30 EST</pubDate><itunes:duration>95</itunes:duration><enclosure url='https://a.b/1.mp3'/></item></channel></rss>").getBytes("UTF-8"), "text/xml");
+      Feed.Item f2 = pf.items.get(0), f1 = pf.items.get(1);
+      check("feed: a podcast", pf.title.equals("Slow & easy") && pf.author.equals("Anna") && pf.lang.equals("de") && pf.image.equals("https://a.b/i.jpg?x=1&y=2") && pf.items.size() == 2
+          && f2.title.equals("Folge 2 & mehr") && f2.audio.equals("https://a.b/2.mp3?a=1&b=2") && f2.size == 1234 && f2.dur == 3723 && f2.guid.equals("g-2") && f1.guid.equals("https://a.b/1.mp3") && f1.dur == 95, pf.title + " " + f2.title);
+      check("feed: dates", f2.date == java.time.Instant.parse("2026-12-22T07:30:00Z").getEpochSecond() && f1.date == java.time.Instant.parse("2026-12-15T13:30:00Z").getEpochSecond(), f2.date + " " + f1.date);
+      check("feed: the same names as on the PC", Feed.id("https://feeds.example.com/x").equals("7bd2f27325d4"), Feed.id("https://feeds.example.com/x"));
+      Feed at = Feed.parse("<feed xmlns='a' xml:lang='it'><title>Sito</title><entry><title type='html'>Il &lt;b&gt;gatto&lt;/b&gt;</title><id>tag:1</id><link rel='self' href='https://a.b/self'/><link href='https://a.b/gatto'/>"
+          + "<updated>2026-12-24T10:00:00Z</updated><content type='xhtml'><div><p>Uno</p><p>Due</p></div></content></entry></feed>");
+      check("feed: Atom", at.lang.equals("it") && at.items.get(0).title.equals("Il gatto") && at.items.get(0).link.equals("https://a.b/gatto") && at.items.get(0).html.contains("<p>Due</p>") && at.items.get(0).date == java.time.Instant.parse("2026-12-24T10:00:00Z").getEpochSecond(), at.items.get(0).html);
+      Feed bad = Feed.parse("<rss><channel><title>Rotto</title><item><title>A &nbsp;B</title><link>https://a.b/a</link><description>x <br> y</item><item><title>C</title><link>https://a.b/c</link></item></channel>");
+      check("feed: mistakes in it do not matter", bad.items.size() == 2 && bad.items.get(0).title.equals("A B") && bad.items.get(1).link.equals("https://a.b/c"), bad.items.size() + "");
+      check("feed: named by a page", "https://a.b/rss.xml".equals(Feed.of("<head><link rel=stylesheet href='/x.css'><link rel='alternate' type='application/rss+xml' title='Commenti' href='/c'><link type=\"application/rss+xml\" href=\"/rss.xml\" /></head>", "https://a.b/x/y")) && Feed.of("<p>no</p>", "https://a.b/") == null, "");
+      String no = ""; try { Feed.parse("<html><body>no</body></html>"); } catch (java.io.IOException e) { no = e.getMessage(); }
+      check("feed: a page is none", no.contains("not a feed") && Feed.address("feed://a.b/c").equals("https://a.b/c") && Feed.address("a.b") == null, no);
+    }
     {   // 24 Dec 2026: web pages as text, finding in a book, bookmarks in step with the PC
       String page = "<!DOCTYPE html><html lang=\"it-IT\"><head><title>Il gatto | Sito</title><meta property=\"og:title\" content=\"Il gatto &amp; il cane\"><style>p{}</style></head><body class=\"has-sidebar\">"
           + "<nav><ul><li><a href=/>Home</a><li><a href=/a>Notizie di oggi e di ieri</a></ul></nav><div class=\"wrap\"><div class=\"content\"><h1>Il gatto &amp; il cane</h1>"
@@ -393,6 +479,7 @@ public class CoreTest {
       check("a saved word has its colour at once", before.equals("u") && saved.equals("s") && again.equals("s") && kw.state(set("fa"), "fa", true).equals("u"), before + saved + again);
     }
     readHelp();
+    library();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

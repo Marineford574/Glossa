@@ -166,13 +166,16 @@ final class Details {
 
     // ---------------------------------------------------------------- the block on a series / book page
     /** Facts, tags, suggestions (✓ / ✕), description, and the buttons Details… and Fill in with AI. */
-    static View block(Context c, String key, String kindWord, String name, String hints, Runnable refresh) {
+    static View block(Context c, String key, String kindWord, String name, String hints, Runnable refresh) { return block(c, key, kindWord, name, hints, refresh, true); }
+
+    /** FIRST: with the first line (author, year, level, stars), which the page of a book shows itself. */
+    static View block(Context c, String key, String kindWord, String name, String hints, Runnable refresh, boolean first) {
         Map<String, Object> e = get(key);
         LinearLayout l = Ui.col(c);
         boolean book = "book".equals(kindWord);
         String line = Meta.line(e);
         List<String> ai = Meta.list(e, "ai");
-        if (!line.isEmpty()) {
+        if (first && !line.isEmpty()) {
             TextView t = Ui.text(c, line, 14, Ui.TEXT);
             t.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 2));
             l.addView(t);
@@ -208,15 +211,15 @@ final class Details {
                 no.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6));
                 ok.setContentDescription("Add the tag " + t);
                 no.setContentDescription("Turn down the tag " + t);
-                ok.setOnClickListener(v -> { decide(key, java.util.Arrays.asList(t), new ArrayList<>()); redraw(l, c, key, kindWord, name, hints, refresh); });
-                no.setOnClickListener(v -> { decide(key, new ArrayList<>(), java.util.Arrays.asList(t)); redraw(l, c, key, kindWord, name, hints, refresh); });
+                ok.setOnClickListener(v -> { decide(key, java.util.Arrays.asList(t), new ArrayList<>()); redraw(l, c, key, kindWord, name, hints, refresh, first); });
+                no.setOnClickListener(v -> { decide(key, new ArrayList<>(), java.util.Arrays.asList(t)); redraw(l, c, key, kindWord, name, hints, refresh, first); });
                 chip.addView(ok); chip.addView(no);
                 f.addView(chip);
             }
             if (sug.size() > 1) {
                 TextView all = Ui.text(c, "Add all", 12, Ui.ACCENT);
                 all.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6));
-                all.setOnClickListener(v -> { decide(key, sug, new ArrayList<>()); redraw(l, c, key, kindWord, name, hints, refresh); });
+                all.setOnClickListener(v -> { decide(key, sug, new ArrayList<>()); redraw(l, c, key, kindWord, name, hints, refresh, first); });
                 f.addView(all);
             }
             l.addView(f);
@@ -238,12 +241,12 @@ final class Details {
     }
 
     /** A tag taken or turned down: only this block is drawn again, so the page does not jump to the episode you are on. */
-    static void redraw(LinearLayout old, Context c, String key, String kindWord, String name, String hints, Runnable refresh) {
+    static void redraw(LinearLayout old, Context c, String key, String kindWord, String name, String hints, Runnable refresh, boolean first) {
         android.view.ViewParent p = old.getParent();
         if (!(p instanceof android.view.ViewGroup)) { refresh.run(); return; }
         android.view.ViewGroup g = (android.view.ViewGroup) p;
         int i = g.indexOfChild(old);
-        View nb = block(c, key, kindWord, name, hints, refresh);
+        View nb = block(c, key, kindWord, name, hints, refresh, first);
         nb.setLayoutParams(old.getLayoutParams());
         g.removeViewAt(i);
         g.addView(nb, i);

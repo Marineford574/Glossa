@@ -27,7 +27,7 @@ final class Thumbs {
         String key = video.getName();
         view.setTag(key);
         Bitmap m = MEM.get(key);
-        if (m != null) { view.setImageBitmap(m); return; }
+        if (m != null) { view.setImageDrawable(new Pic(m)); return; }
         view.setImageDrawable(null);
         if (BAD.contains(key)) return;
         App app = App.get();
@@ -35,7 +35,7 @@ final class Thumbs {
             Bitmap b = load(video);
             if (b == null) { BAD.add(key); return; }
             MEM.put(key, b);
-            app.post(() -> { if (key.equals(view.getTag())) view.setImageBitmap(b); });
+            app.post(() -> { if (key.equals(view.getTag())) view.setImageDrawable(new Pic(b)); });
         });
     }
 
@@ -66,7 +66,7 @@ final class Thumbs {
         }
     }
 
-    /** A tile for a video: a picture area (16:9) with its fallback colour, a ▶ and, when started, a thin bar of how far you are. */
+    /** A tile for a video: a picture area (16:9) with its fallback colour and, when started, a thin bar of how far you are. */
     static android.widget.FrameLayout tile(android.content.Context c, File video, String fallback, float progress) {
         android.widget.FrameLayout fl = frame(c, fallback, progress);
         into((ImageView) fl.getChildAt(1), video);
@@ -76,8 +76,10 @@ final class Thumbs {
     /** The tile without its picture: the ImageView to fill is its second child. */
     static android.widget.FrameLayout frame(android.content.Context c, String fallback, float progress) {
         android.widget.FrameLayout fl = new android.widget.FrameLayout(c);
-        int h = Math.abs(fallback.hashCode());
-        fl.setBackground(Ui.round(Ui.mix(Ui.ACCENT, (h & 1) == 0 ? Ui.BG : Ui.TEXT, 0.15f + (h % 5) * 0.08f), Ui.dp(c, Ui.RS)));
+        int own = Covers.hue(fallback);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{Ui.mix(own, 0xFFFFFFFF, 0.08f), Ui.mix(own, 0xFF000000, 0.45f)});
+        g.setCornerRadius(Ui.dp(c, Ui.RS));
+        fl.setBackground(g);
         fl.setClipToOutline(true);
         fl.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(android.view.View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Ui.dp(c, Ui.RS)); }
@@ -85,19 +87,18 @@ final class Thumbs {
         ImageView iv = new ImageView(c);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         fl.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        android.widget.TextView ini = Ui.text(c, MainActivity.initialsOf(fallback), 20, Ui.ON_ACC);
-        ini.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        java.util.regex.Matcher ep = java.util.regex.Pattern.compile("Ep \\d+").matcher(fallback);          // no picture: "Ep 3", or the first letters of the name
+        android.widget.TextView ini = Ui.text(c, ep.find() ? ep.group() : MainActivity.initialsOf(fallback), 19, 0xE6FFFFFF);
+        ini.setTypeface(Ui.bold());
         ini.setGravity(android.view.Gravity.CENTER);
         fl.addView(ini, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        android.widget.TextView pl = Ui.text(c, "▶", 14, 0xFFFFFFFF);
-        pl.setGravity(android.view.Gravity.CENTER);
-        pl.setBackground(Ui.round(0x88000000, Ui.dp(c, 14)));
-        android.widget.FrameLayout.LayoutParams plp = new android.widget.FrameLayout.LayoutParams(Ui.dp(c, 28), Ui.dp(c, 28), android.view.Gravity.CENTER);
-        fl.addView(pl, plp);
         if (progress > 0.01f) {
             android.view.View bar = new android.view.View(c);
             bar.setBackgroundColor(Ui.ACCENT);
-            fl.addView(bar, new android.widget.FrameLayout.LayoutParams(1, Ui.dp(c, 3), android.view.Gravity.BOTTOM | android.view.Gravity.START));
+            android.view.View track = new android.view.View(c);
+            track.setBackgroundColor(0x99000000);
+            fl.addView(track, new android.widget.FrameLayout.LayoutParams(-1, Ui.dp(c, 4), android.view.Gravity.BOTTOM));
+            fl.addView(bar, new android.widget.FrameLayout.LayoutParams(1, Ui.dp(c, 4), android.view.Gravity.BOTTOM | android.view.Gravity.START));
             fl.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> {
                 android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) bar.getLayoutParams();
                 int w = (int) ((r - l) * Math.min(1f, progress));
@@ -105,5 +106,40 @@ final class Thumbs {
             });
         }
         return fl;
+    }
+
+    /** A picture that fits itself to its place. A poster in a wide place is not cut to its middle: all of it stands on a soft, dark copy of itself. */
+    static final class Pic extends android.graphics.drawable.Drawable {
+        private final Bitmap b;
+        private Bitmap soft;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        Pic(Bitmap b) { this.b = b; }
+
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect r = getBounds();
+            if (r.isEmpty()) return;
+            boolean poster = b.getHeight() > b.getWidth() * 1.1f && r.width() > r.height() * 1.1f;
+            if (!poster) { fill(c, b, r); return; }
+            if (soft == null) soft = Bitmap.createScaledBitmap(b, 10, Math.max(1, 10 * b.getHeight() / b.getWidth()), true);
+            fill(c, soft, r);
+            c.save();
+            c.clipRect(r);
+            c.drawColor(0x66000000);
+            c.restore();
+            float w = r.height() * (float) b.getWidth() / b.getHeight();
+            c.drawBitmap(b, null, new android.graphics.RectF(r.exactCenterX() - w / 2, r.top, r.exactCenterX() + w / 2, r.bottom), p);
+        }
+
+        /** The whole place is filled; what is too much is cut off, more of it below than above (faces are above the middle). */
+        private void fill(android.graphics.Canvas c, Bitmap x, android.graphics.Rect r) {
+            float k = Math.max(r.width() / (float) x.getWidth(), r.height() / (float) x.getHeight()), w = r.width() / k, h = r.height() / k;
+            float left = (x.getWidth() - w) / 2, top = (x.getHeight() - h) * (x.getHeight() > x.getWidth() ? 0.3f : 0.5f);
+            c.drawBitmap(x, new android.graphics.Rect(Math.round(left), Math.round(top), Math.round(left + w), Math.round(top + h)), r, p);
+        }
+
+        @Override public void setAlpha(int a) { p.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { p.setColorFilter(f); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 }

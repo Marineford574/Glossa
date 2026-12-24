@@ -96,6 +96,11 @@ final class Today {
         }
         int min = 0;
         for (Part p : ps) min += p.min;
+        if (ps.size() == 1) {                                                                  // one thing: one line, not a card with a list of one
+            Part p = ps.get(0);
+            Kit.add(slot, Kit.actionCard(a, p.name, p.sub + (p.min > 0 ? (p.sub.isEmpty() ? "" : " · ") + "about " + p.min + " min" : ""), done[0] > 0 ? "Go on" : "Start", v -> p.go.run()));
+            return;
+        }
         LinearLayout card = Kit.card(a, null);
         LinearLayout head = Ui.row(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
