@@ -47,13 +47,6 @@ public final class CloudAsr {
     /** Told how long the service wants us to wait (its limit per minute or hour); returns false to give up. */
     public interface Waiting { boolean pause(int seconds) throws IOException; }
 
-    private static final Map<String, String> LOCALES = new HashMap<>();
-    static {
-        String[] l = {"it", "it-IT", "de", "de-DE", "fr", "fr-FR", "es", "es-ES", "pt", "pt-PT", "en", "en-US", "nl", "nl-NL", "pl", "pl-PL", "hr", "hr-HR", "ru", "ru-RU", "ja", "ja-JP", "zh", "zh-CN",
-                "el", "el-GR", "sv", "sv-SE", "tr", "tr-TR", "cs", "cs-CZ", "da", "da-DK", "fi", "fi-FI", "hu", "hu-HU", "ro", "ro-RO", "uk", "uk-UA", "sl", "sl-SI", "sr", "sr-RS", "ko", "ko-KR", "no", "nb-NO"};
-        for (int i = 0; i < l.length; i += 2) LOCALES.put(l[i], l[i + 1]);
-    }
-
     public static String cleanKey(String kind, String key) {
         String k = key == null ? "" : key.replaceAll("\\s+", "");
         if (k.isEmpty()) return "";
@@ -82,7 +75,7 @@ public final class CloudAsr {
     private static List<Seg> azure(String key, String region, File f, String lang, Waiting wait) throws IOException {
         String base = azureUrl.isEmpty() ? "https://" + region + ".api.cognitive.microsoft.com" : azureUrl;
         List<String[]> fields = new ArrayList<>();
-        fields.add(new String[]{"definition", "{\"locales\":[\"" + (LOCALES.containsKey(lang) ? LOCALES.get(lang) : lang) + "\"],\"profanityFilterMode\":\"None\"}"});
+        fields.add(new String[]{"definition", "{\"locales\":[\"" + Lang.tag(lang) + "\"],\"profanityFilterMode\":\"None\"}"});
         return azureSegs(post("azure", base + "/speechtotext/transcriptions:transcribe?api-version=2024-11-15", "Ocp-Apim-Subscription-Key", key, fields, "audio", f, wait), lang);
     }
 

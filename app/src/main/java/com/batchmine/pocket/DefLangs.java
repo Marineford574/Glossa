@@ -22,10 +22,10 @@ final class DefLangs {
 
     static void register() {
         Extras.syncPart("deflangs", new Extras.SyncPart() {
-            @Override public void pulled(Map<String, Object> extra) {
+            @Override public void pulled(String lang, Map<String, Object> extra) {
                 Map<String, Object> m = Json.obj(extra.get("def_langs"));
                 if (m.isEmpty()) return;
-                App.get().prefs().edit().putString(key(App.get().lang()), Json.write(m)).apply();
+                App.get().prefs().edit().putString(key(lang), Json.write(m)).apply();
             }
         });
     }

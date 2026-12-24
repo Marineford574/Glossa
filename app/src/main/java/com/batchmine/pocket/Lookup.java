@@ -79,7 +79,7 @@ final class Lookup {
                     Cards.Request q = new Cards.Request();
                     q.lang = lang; q.sentence = h.text; q.title = h.where;
                     if (h.video != null) {
-                        q.kind = "video"; q.video = Player.videoUri(h.video).toString(); q.videoName = h.video.getName();
+                        q.kind = "video"; q.video = Player.videoUri(h.video).toString(); q.videoName = Vids.forPc(h.video);
                         q.start = h.cue.start; q.end = h.cue.end; q.title = Player.niceName(h.video);
                     } else q.kind = "text";
                     WordSheet.show(a, lang, w, q, null);

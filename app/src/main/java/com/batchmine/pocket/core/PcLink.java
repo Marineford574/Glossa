@@ -131,9 +131,12 @@ public final class PcLink {
         Map<String, Object> out = ws.outgoing();
         if (pos != null) pos.collect(out);
         Map<String, Object> res = post("/api/pocket/push", out, 60000);
+        if (Boolean.FALSE.equals(res.get("ok"))) throw new IOException("the PC did not take the changes, they stay here and are sent again: " + Json.str(res.get("error"), "no reason given"));
         ws.sent(out, res);
         lastCards = Json.arr(res.get("cards"));
         Map<String, Object> pc = get("/api/pocket/pull?lang=" + enc(ws.lang), 60000);
+        String of = Json.str(pc.get("lang"), ws.lang);
+        if (!of.equals(ws.lang)) throw new IOException("the PC answered for " + of + " instead of " + ws.lang);
         ws.pulled(pc);
         if (pos != null) pos.apply(pc);
         int cards = Json.arr(res.get("cards")).size();

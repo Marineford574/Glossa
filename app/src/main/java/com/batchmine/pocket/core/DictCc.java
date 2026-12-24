@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
  */
 public final class DictCc {
     static final int MAX_TRANS = 10, MAX_PHRASES = 10, MAX_PHRASE_WORDS = 6, SAMPLE = 20000;
-    static final Set<String> CODES = new HashSet<>(Arrays.asList("de", "en", "it", "fr", "es", "pt", "nl", "la", "hr", "sv", "da", "no", "fi", "pl", "cs", "ru", "tr", "hu", "ro", "bg", "el", "is", "eo"));
+    static final Set<String> CODES = new HashSet<>(Arrays.asList("de", "en", "it", "fr", "es", "pt", "nl", "la", "hr", "sv", "da", "no", "fi", "pl", "cs", "ru", "tr", "hu", "ro", "bg", "sk", "sl", "sr", "bs", "uk", "el", "is", "eo"));
     static final Set<String> MARKERS = new HashSet<>(Arrays.asList("jdn", "jdm", "jds", "jd", "etw", "sich", "sth", "sb", "akk", "dat", "gen", "qn", "qc", "qlcu", "qlco", "to"));
     static final Pattern NOTE = Pattern.compile("\\{[^}]*\\}|\\[[^\\]]*\\]|<[^>]*>");
     static final Pattern GENDER = Pattern.compile("\\{(?:m|f|n|pl)\\}");
@@ -51,7 +51,7 @@ public final class DictCc {
 
     static int column(List<String[]> rows, String lang, String fileName) {
         String name = fileName.toLowerCase(Locale.ROOT);
-        if (lang.equals("it") || lang.equals("en") || lang.equals("hr")) {
+        if (!lang.equals("de")) {                                   // (German is known by its letters and articles, see below)
             Matcher m = Pattern.compile("\\b([a-z]{2})\\s+([a-z]{2})\\b").matcher(name);
             if (m.find() && CODES.contains(m.group(1)) && CODES.contains(m.group(2))) return m.group(1).equals(lang) ? 0 : m.group(2).equals(lang) ? 1 : 0;
             return 0;

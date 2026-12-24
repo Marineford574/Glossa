@@ -95,7 +95,8 @@ final class Details {
         return out;
     }
 
-    static void pushed() { sp().edit().putLong("details_pushed", System.currentTimeMillis()).apply(); }
+    /** What was changed up to WHEN is on the PC. */
+    static void pushed(long when) { sp().edit().putLong("details_pushed", when).apply(); }
 
     /**
      * What the PC sent: its entries for series (with the names the phone may know the show by) and books. An entry is taken when newer than

@@ -3,6 +3,7 @@ import java.io.*; import java.nio.file.*; import java.util.*;
 public class CoreTest {
   static int fails = 0;
   static void check(String name, boolean ok, Object info) { System.out.println((ok ? "  ok  " : "  FAIL ") + name + (ok ? "" : "  " + info)); if (!ok) fails++; }
+  static Set<String> set(String... x) { return new HashSet<>(Arrays.asList(x)); }
   public static void main(String[] a) throws Exception {
     String d = "coretest/";
     List<Subs.Cue> c = Subs.parse(new String(Files.readAllBytes(Paths.get(d+"s.srt")), "UTF-8"));
@@ -305,6 +306,32 @@ public class CoreTest {
       String[][] old = {{"hr", "windows-1250", "Želim ići kući"}, {"hu", "windows-1250", "őrült űr"}, {"ru", "windows-1251", "Привет, как дела"}, {"el", "windows-1253", "Καλημέρα"},
           {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
       for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
+    }
+    // 24 Dec 2026: the languages in one table; an empty answer of the PC; the colour of saved words
+    {
+      check("every language to learn", Lang.LEARN.containsAll(Arrays.asList("it", "de", "fr", "es", "hr", "pt", "nl", "ja", "ru", "hu", "bg", "sk", "sl", "la", "grc", "en")), Lang.LEARN);
+      check("a language is offered once, the used ones first", Arrays.asList(Lang.choice(Arrays.asList("sk", "pl", "sk", ""))).subList(0, 3).equals(Arrays.asList("sk", "pl", "it"))
+            && new HashSet<>(Arrays.asList(Lang.choice(Arrays.asList("it")))).size() == Lang.choice(Arrays.asList("it")).length, "");
+      check("the language's name and tag", Lang.name("bg").equals("Bulgarian") && Lang.tag("sk").equals("sk-SK") && Lang.name("xx").equals("XX"), "");
+      check("dictionary titles", Dict.langOfTitle("Magyar Hungarian-English").equals("hu") && Dict.langOfTitle("Slovak wordlist").equals("sk") && Dict.langOfTitle("Bulgarian").equals("bg")
+            && Dict.langOfTitle("Slovene").equals("sl") && Dict.langOfTitle("Ancient Greek LSJ").equals("grc") && Dict.langOfTitle("Greek").equals("el") && Dict.langOfTitle("Spanish-English").equals("es"), Dict.langOfTitle("Magyar Hungarian-English"));
+      check("other sites", Sites.urls("hu", "ház").get(0)[1].contains("/hungarian-english/") && Sites.urls("xx", "a").get(0)[1].contains("/english-english/"), Sites.urls("hu", "ház").get(0)[1]);
+      File ld = java.nio.file.Files.createTempDirectory("ws").toFile();
+      WordStore kw = new WordStore(ld, "hu");
+      kw.pulled(Json.obj(Json.parse("{\"has_list\":true,\"known\":[\"ház\",\"kutya\"],\"cards\":{\"alma\":\"mature\"},\"seen\":{\"szó\":2}}")));
+      kw.pulled(Json.obj(Json.parse("{\"has_list\":false,\"known\":[],\"cards\":{},\"seen\":{}}")));
+      check("an answer without a list keeps the words", kw.knownCount() == 2 && kw.state(set("alma"), "alma", true).equals("k"), kw.knownCount());
+      kw.pulled(new java.util.HashMap<>());
+      check("an empty answer keeps the words", kw.knownCount() == 2, kw.knownCount());
+      kw.pulled(Json.obj(Json.parse("{\"has_list\":true,\"known\":[\"ház\"],\"cards\":{}}")));
+      check("a shorter list is taken", kw.knownCount() == 1, kw.knownCount());
+      java.util.Map<String, Object> it = new java.util.HashMap<>();
+      it.put("word", "Fa"); it.put("sentence", "Egy fa.");
+      String before = kw.state(set("fa"), "fa", true);
+      kw.saveWord(it);
+      String saved = kw.state(set("fa"), "fa", true), again = new WordStore(ld, "hu").state(set("fa"), "fa", true);
+      kw.unsave("fa");
+      check("a saved word has its colour at once", before.equals("u") && saved.equals("s") && again.equals("s") && kw.state(set("fa"), "fa", true).equals("u"), before + saved + again);
     }
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);

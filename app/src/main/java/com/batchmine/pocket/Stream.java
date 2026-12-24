@@ -53,18 +53,6 @@ final class Stream {
 
     static String safe(String s) { return s.replaceAll("[\\\\/:*?\"<>|]", "_").trim(); }
 
-    /** The file on the phone for NAME: a real copy wins over a link. */
-    static File local(String name) {
-        File[] fs = App.get().videoDir().listFiles((d, n) -> Player.isVideo(n));
-        File link = null;
-        if (fs != null) for (File f : fs) {
-            if (!Player.videoName(f).equalsIgnoreCase(name)) continue;
-            if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".vlink")) return f;
-            link = f;
-        }
-        return link;
-    }
-
     /**
      * Plays V (an item of the PC's lists: {id, name, subs: [{id, name}], title?}) from the PC, at AT seconds (or where you stopped when
      * AT < 0). PODKEY "show/ep" marks a podcast episode (its position also goes to the PC's podcast list). URL: an address to play
@@ -79,7 +67,7 @@ final class Stream {
         String name = safe(Json.str(v.get("name"), ""));
         String id = Json.str(v.get("id"), "");
         if (name.isEmpty() || (id.isEmpty() && (url == null || url.isEmpty()))) { Ui.toast(a, "Nothing to play"); return; }
-        File have = local(name);
+        File have = Vids.local(v, podKey);
         if (have != null && (!have.getName().toLowerCase(Locale.ROOT).endsWith(".vlink") || !isStream(have)) && (rest == null || rest.isEmpty())) { open(a, have, at, null); return; }     // on the phone (a copy, or a link to a file of the phone): no need for the PC
         if (pc == null && (url == null || url.isEmpty()) && (have == null || isStream(have))) { Ui.toast(a, "Link the PC first (Settings → The PC)"); return; }
         boolean copy = have != null && !isStream(have);
@@ -89,7 +77,7 @@ final class Stream {
                 File f = copy ? have : link(v, at, podKey, url);
                 java.util.ArrayList<String> queue = new java.util.ArrayList<>();
                 if (rest != null && app.flag("autonext", true)) for (Map<String, Object> r : rest) {       // the next few: a copy on the phone, or a link with its subtitles
-                    File h = local(safe(Json.str(r.get("name"), "")));
+                    File h = Vids.local(r, null);
                     if (h == null || isStream(h)) {
                         if (pc == null || copy && PcVideos.offline) break;
                         try { h = link(r, -1, null, null); } catch (IOException e) { break; }
@@ -109,10 +97,12 @@ final class Stream {
         App app = App.get();
         PcLink pc = app.pc();
         String name = safe(Json.str(v.get("name"), "")), id = Json.str(v.get("id"), "");
-        File have = local(name);
-        File dir = app.videoDir();
+        String series = Json.str(v.get("series"), "");
+        long whole = (long) Json.num(v.get("size"), 0);
+        File have = Vids.local(v, podKey);
+        File link = have != null && Vids.isLink(have) ? have : Vids.place(name, id, whole, series, true);
+        if (link == have) Vids.remember(link, name, id, whole);
         String stem = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
-        File link = have != null ? have : new File(dir, stem + ".vlink");
         String target = url != null && !url.isEmpty() ? url : SCHEME + id;
         if (url == null && podKey == null) Convert.ready(id, app.lang());                  // what is in it: a video the phone cannot play is converted from the start
         Files.write(link.toPath(), (target + "\n" + name).getBytes(StandardCharsets.UTF_8));
@@ -120,7 +110,7 @@ final class Stream {
             Map<String, Object> sm = Json.obj(s);
             String sn = safe(Json.str(sm.get("name"), ""));
             if (sn.isEmpty() || !sn.toLowerCase(Locale.ROOT).startsWith(stem.toLowerCase(Locale.ROOT))) continue;
-            File sf = new File(dir, sn);
+            File sf = Vids.sub(link, name, sn);
             long size = (long) Json.num(sm.get("size"), -1);
             if (sf.isFile() && (size < 0 || sf.length() == size)) continue;
             try { pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(sm.get("id"), "")), sf, null); }
@@ -132,9 +122,7 @@ final class Stream {
         String title = Json.str(v.get("title"), "");
         if (!title.isEmpty()) ed.putString("vtitle_" + link.getName(), title);
         if (podKey != null && !podKey.isEmpty()) ed.putString("vpod_" + link.getName(), podKey);
-        String series = Json.str(v.get("series"), "");
-        if (!series.isEmpty() && com.batchmine.pocket.core.Shows.of(name).show.isEmpty() && app.prefs().getString("vshow_" + link.getName(), "").isEmpty())
-            ed.putString("vshow_" + link.getName(), series);
+        Vids.show(link, name, series, ed);
         double pcPos = Json.num(v.get("pos"), 0);
         long pcT = (long) Json.num(v.get("t"), 0);
         if (at < 0 && pcPos > 5 && (pcT == 0 || pcT > app.prefs().getLong("vpost_" + link.getName(), 0)))
@@ -160,6 +148,7 @@ final class Stream {
         Map<String, Object> v = new java.util.LinkedHashMap<>();
         v.put("id", first.substring(SCHEME.length()));
         v.put("name", Player.videoName(link));
+        v.put("series", App.get().prefs().getString("vshow_" + link.getName(), ""));
         copy(a, java.util.Collections.singletonList(v));
     }
 
@@ -181,16 +170,34 @@ final class Stream {
 
     /** The same with nothing said or asked. */
     static void copyQuietly(Activity a, List<Map<String, Object>> vs) {
-        for (Map<String, Object> v : vs) {
-            String name = safe(Json.str(v.get("name"), "video.mp4")), lang = App.get().lang();
-            Jobs.add(a, new Jobs.Job("v:" + name.toLowerCase(Locale.ROOT), Json.str(v.get("title"), "").isEmpty() ? com.batchmine.pocket.core.Shows.pretty(name) : Json.str(v.get("title"), ""), j -> fetch(j, v, name, lang)));
-        }
+        for (Map<String, Object> v : vs) Jobs.add(a, job(v, App.get().lang()));
     }
+
+    static String jobId(Map<String, Object> v) {
+        String id = Json.str(v.get("id"), "");
+        return "v:" + (id.isEmpty() ? safe(Json.str(v.get("name"), "")).toLowerCase(Locale.ROOT) : id);
+    }
+
+    private static Jobs.Job job(Map<String, Object> v, String lang) {
+        String name = safe(Json.str(v.get("name"), "video.mp4")), title = Json.str(v.get("title"), "");
+        Map<String, Object> kept = new java.util.LinkedHashMap<>();
+        kept.put("v", v); kept.put("lang", lang);
+        return new Jobs.Job(jobId(v), title.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(name) : title, j -> fetch(j, v, name, lang)).keep("video", kept);
+    }
+
+    /** Copies that were not finished when the app was closed go on when it opens again. */
+    static void register() { Jobs.maker("video", m -> job(Json.obj(m.get("v")), Json.str(m.get("lang"), App.get().lang()))); }
 
     private static void fetch(Jobs.Job j, Map<String, Object> v, String name, String lang) throws IOException {
         App app = App.get();
-        File dest = new File(app.videoDir(), name);
+        String id = Json.str(v.get("id"), ""), series = Json.str(v.get("series"), "");
         long size = (long) Json.num(v.get("size"), 0);
+        File have = Vids.local(v, null), dest;
+        if (have != null && !Vids.isLink(have)) { dest = have; Vids.remember(dest, name, id, size); }
+        else if (have != null && name.contains(".")) {                        // it was streamed before: the copy has the link's name, so its subtitles fit
+            dest = new File(app.videoDir(), Player.niceName(have) + name.substring(name.lastIndexOf('.')));
+            Vids.remember(dest, name, id, size);
+        } else dest = Vids.place(name, id, size, series, false);
         if (size > 0 && app.videoDir().getUsableSpace() < size - new File(dest.getPath() + ".part").length() + (100L << 20)) throw new IOException("There is not enough room on the phone for it (" + Ui.size(size) + ").");
         int h = Convert.copyHeight(Json.str(v.get("id"), ""), lang);
         if (h > 0) { Convert.fetch(j, v, name, lang, h); return; }
@@ -202,7 +209,7 @@ final class Stream {
                 j.at("From the PC", 0);
                 for (Object s : Json.arr(v.get("subs"))) {
                     Map<String, Object> sm = Json.obj(s);
-                    pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(sm.get("id"), "")), new File(app.videoDir(), safe(Json.str(sm.get("name"), "sub.srt"))), null);
+                    pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(sm.get("id"), "")), Vids.sub(dest, name, Json.str(sm.get("name"), "sub.srt")), null);
                 }
                 pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(v.get("id"), "")), dest, new PcLink.Bytes() {
                     @Override public void progress(long done, long total) { j.at(Ui.size(done) + (total > 0 ? " of " + Ui.size(total) : ""), total > 0 ? done / (double) total : 0); }
@@ -218,8 +225,8 @@ final class Stream {
         }
         if (j.cancelled) throw new IOException("stopped");
         if (last != null) throw last;
-        String stem = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
-        File link = new File(app.videoDir(), stem + ".vlink");
+        name = dest.getName();                                               // from here on: its name on the phone
+        File link = new File(app.videoDir(), Player.niceName(dest) + ".vlink");
         SharedPreferences sp = app.prefs();
         SharedPreferences.Editor ed = sp.edit();
         if (link.isFile() && isStream(link)) {                               // it was streamed before: the copy takes its place, with where you were
@@ -240,6 +247,7 @@ final class Stream {
             if (pos > 5 && t > sp.getLong("vpost_" + name, 0)) ed.putFloat("vpos_" + name, (float) pos).putLong("vpost_" + name, t);
             if (Json.bool(v.get("done"), false)) ed.putBoolean("vdone_" + name, true);
         }
+        Vids.show(dest, Player.videoName(dest), series, ed);
         if (sp.getString("vlang_" + name, "").isEmpty()) ed.putString("vlang_" + name, lang);
         ed.apply();
     }

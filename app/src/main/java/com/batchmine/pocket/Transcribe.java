@@ -103,7 +103,7 @@ final class Transcribe {
     static void start(Activity a, File video, String lang, String kind) {
         Uri uri;
         try { uri = Player.videoUri(video); } catch (RuntimeException e) { Ui.toast(a, "The video cannot be opened"); return; }
-        Jobs.add(a, new Jobs.Job(job(video), "Subtitles: " + Player.niceName(video), j -> run(j, uri, video, lang, kind)));
+        Jobs.add(a, new Jobs.Job(job(video), "Subtitles: " + Player.niceName(video), Jobs.MAKE, j -> run(j, uri, video, lang, kind)));
         Ui.toast(a, name(kind) + " makes the subtitles. You can go on using the app.");
     }
 
@@ -145,8 +145,7 @@ final class Transcribe {
             }
             if (all.isEmpty()) throw new IOException(name(kind) + " heard no speech in it. Is the language right (" + lang.toUpperCase(Locale.ROOT) + ")?");
             String stem = Player.niceName(video);
-            File dest = new File(app.videoDir(), stem + "." + lang + ".srt");
-            for (int q = 2; dest.exists(); q++) dest = new File(app.videoDir(), stem + "." + lang + q + ".srt");
+            File dest = Vids.newSub(video, lang, ".srt");
             Files.write(dest.toPath(), CloudAsr.srt(all).getBytes(StandardCharsets.UTF_8));
             if (app.prefs().getString("vlang_" + video.getName(), "").isEmpty()) app.prefs().edit().putString("vlang_" + video.getName(), lang).apply();
             app.post(() -> Ui.toast(app, "Subtitles are ready: " + stem));

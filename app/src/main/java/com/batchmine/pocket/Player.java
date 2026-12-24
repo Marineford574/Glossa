@@ -102,7 +102,7 @@ public final class Player extends Activity {
             try { String[] p = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n"); if (p.length > 1 && !p[1].trim().isEmpty()) return p[1].trim(); }
             catch (IOException ignored) { }
         }
-        return f.getName();
+        return App.get().prefs().getString("vname_" + f.getName(), f.getName());       // (another "01.mkv" was here first: this one has a name of its own on the phone)
     }
 
     /** Where the video is: a copy in the app's folder, or (".vlink") a small file that points to the video where it already is. */
@@ -1750,7 +1750,7 @@ public final class Player extends Activity {
 
     private void finishVideo() {
         app.prefs().edit().putBoolean("vdone_" + file.getName(), true).putFloat("vpos_" + file.getName(), 0).putLong("vpost_" + file.getName(), System.currentTimeMillis()).apply();
-        Grammar.seen(lang, videoName(file), niceTitle(), main);              // the grammar points met: to the PC's Grammar page at the next sync
+        Grammar.seen(lang, Vids.forPc(file), niceTitle(), main);              // the grammar points met: to the PC's Grammar page at the next sync
         if (!main.isEmpty() && !Study.mode("wrapup").equals("off")) {      // the wrap-up: words to mine, grammar, a quiz (8 Dec 2026)
             Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), this::playNextInQueue);
             return;
@@ -2668,7 +2668,7 @@ public final class Player extends Activity {
             names = new java.util.HashMap<>();
             com.batchmine.pocket.core.PcLink pc = app.pc();
             if (pc != null && file != null) {
-                String vn = videoName(file);
+                String vn = Vids.forPc(file);
                 app.bg(() -> {
                     try {
                         java.util.Map<String, Object> r = pc.get("/api/pocket/names?lang=" + com.batchmine.pocket.core.PcLink.enc(lang) + "&video=" + com.batchmine.pocket.core.PcLink.enc(vn), 15000);
@@ -2745,7 +2745,7 @@ public final class Player extends Activity {
         r.start = c.start + delay;
         r.end = c.end + delay;
         r.video = videoUri(file).toString();
-        r.videoName = videoName(file);
+        r.videoName = Vids.forPc(file);
         r.title = com.batchmine.pocket.core.Shows.pretty(videoName(file));
         StringBuilder tr = new StringBuilder();
         for (Subs.Cue x : second) if (x.start < c.end && x.end > c.start) { if (tr.length() > 0) tr.append(' '); tr.append(x.text.replace('\n', ' ')); }

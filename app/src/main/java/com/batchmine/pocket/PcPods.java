@@ -222,13 +222,23 @@ final class PcPods {
         if (es.isEmpty()) return;
         String lang = App.get().lang();
         Runnable go = () -> {
-            for (Ep e : es) Jobs.add(a, new Jobs.Job(e.job(), e.title, j -> fetch(j, e, lang)));
+            for (Ep e : es) Jobs.add(a, job(e, lang));
             if (!quiet) Ui.toast(a, es.size() == 1 ? "Copying to the phone. You can go on using the app." : "Copying " + es.size() + " episodes to the phone. You can go on using the app.");
         };
         if (!metered(a)) go.run();
         else if (!quiet) Ui.dialog(a).setTitle("You are on mobile data").setMessage(es.size() == 1 ? "Copy this episode over it?" : "Copy " + es.size() + " episodes over it?")
                 .setPositiveButton("Copy now", (d, w) -> go.run()).setNegativeButton("Not now", null).show();
     }
+
+    private static Jobs.Job job(Ep e, String lang) {
+        Map<String, Object> sh = new LinkedHashMap<>(), kept = new LinkedHashMap<>();
+        sh.put("show", e.show.id); sh.put("title", e.show.title); sh.put("author", e.show.author); sh.put("src", e.show.src);
+        kept.put("show", sh); kept.put("ep", e.raw); kept.put("lang", lang);
+        return new Jobs.Job(e.job(), e.title, j -> fetch(j, e, lang)).keep("pod", kept);
+    }
+
+    /** Copies that were not finished when the app was closed go on when it opens again. */
+    static void register() { Jobs.maker("pod", m -> job(new Ep(Json.obj(m.get("ep")), new Show(Json.obj(m.get("show")))), Json.str(m.get("lang"), App.get().lang()))); }
 
     static boolean metered(Activity a) {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager) a.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
@@ -263,7 +273,9 @@ final class PcPods {
     }
 
     /** Asks the PC for a sound file until it is made. */
-    static Map<String, Object> ask(Jobs.Job j, Map<String, Object> q, String note) throws IOException {
+    static Map<String, Object> ask(Jobs.Job j, Map<String, Object> q, String note) throws IOException { return j.aside(() -> asked(j, q, note)); }
+
+    private static Map<String, Object> asked(Jobs.Job j, Map<String, Object> q, String note) throws IOException {
         int lost = 0;
         for (int n = 0; ; n++) {
             if (j.cancelled) throw new IOException("stopped");
@@ -398,14 +410,13 @@ final class PcPods {
         App app = App.get();
         PcLink pc = app.pc();
         Map<String, Object> v = e.item();
-        String stem = e.name.contains(".") ? e.name.substring(0, e.name.lastIndexOf('.')) : e.name;
         v.put("subs", new ArrayList<>());                                 // (their names differ from the sound's when the PC made it small)
         File link = Stream.link(v, -1, e.key, Uri.fromFile(snd).toString());
         if (pc != null) for (Object o : subs) {
             Map<String, Object> s = Json.obj(o);
             String n = Json.str(s.get("name"), ""), l = Json.str(s.get("lang"), "");
             if (n.lastIndexOf('.') < 0) continue;
-            File f = new File(app.videoDir(), stem + (l.isEmpty() ? "" : "." + Stream.safe(l)) + n.substring(n.lastIndexOf('.')));
+            File f = new File(app.videoDir(), Player.niceName(link) + (l.isEmpty() ? "" : "." + Stream.safe(l)) + n.substring(n.lastIndexOf('.')));
             try { pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(s.get("id"), "")), f, null); }
             catch (IOException x) { app.report("transcript " + n + " not copied", x); }
         }

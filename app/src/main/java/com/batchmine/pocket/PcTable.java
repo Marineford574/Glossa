@@ -52,11 +52,11 @@ final class PcTable {
     int count(String lang) { return table(lang).size(); }
 
     /** Takes the PC's table if its version differs (runs on the sync thread). */
-    void pull() {
+    void pull(String lang) {
         App app = App.get();
         PcLink pc = app.pc();
         if (pc == null) return;
-        String lang = app.lang(), vk = name + "_v_" + lang;
+        String vk = name + "_v_" + lang;
         String have = file(lang).isFile() ? app.prefs().getString(vk, "") : "";
         try {
             Map<String, Object> r = pc.get(endpoint + "?lang=" + PcLink.enc(lang) + "&have=" + PcLink.enc(have), 120000);

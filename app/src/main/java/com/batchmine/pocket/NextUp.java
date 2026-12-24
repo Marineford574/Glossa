@@ -79,7 +79,7 @@ final class NextUp {
             int p = pct(b.id);
             if (p > 0) out.add(new Pick(b.id, b.title, p, "on this phone", v -> a.openBook(b)));
         }
-        if (!lang.equals("hr")) count(a, todo);
+        if (!lang.equals("hr") || app.dicts.has(lang)) count(a, todo);
         for (Object o : Json.arr(PcMore.raw("readers_" + lang).get("readers"))) {
             Map<String, Object> x = Json.obj(o);
             String key = "pc" + Json.str(x.get("key"), "");

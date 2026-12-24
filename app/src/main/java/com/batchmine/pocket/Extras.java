@@ -70,10 +70,10 @@ final class Extras {
 
     // ---------------------------------------------------------------- sync
     interface SyncPart {
-        /** Puts its data into the "extra" map sent to the PC (key = its own name). */
-        default void push(Map<String, Object> extra) { }
+        /** Puts its data of the language LANG (the one being synced, not always the open one) into the "extra" map sent to the PC (key = its own name). */
+        default void push(String lang, Map<String, Object> extra) { }
         /** Takes its data from the "extra" map the PC answered with (runs on the sync thread: no views here). */
-        default void pulled(Map<String, Object> extra) { }
+        default void pulled(String lang, Map<String, Object> extra) { }
     }
 
     private static final List<Ordered<SyncPart>> SYNC = new ArrayList<>();
@@ -83,16 +83,16 @@ final class Extras {
         SYNC.add(new Ordered<>(0, id, p));
     }
 
-    static void push(Map<String, Object> extra) {
+    static void push(String lang, Map<String, Object> extra) {
         List<Ordered<SyncPart>> now;
         synchronized (Extras.class) { now = new ArrayList<>(SYNC); }
-        for (Ordered<SyncPart> o : now) try { o.it.push(extra); } catch (RuntimeException e) { android.util.Log.w("Glossa", "sync push " + o.id, e); }
+        for (Ordered<SyncPart> o : now) try { o.it.push(lang, extra); } catch (RuntimeException e) { android.util.Log.w("Glossa", "sync push " + o.id, e); }
     }
 
-    static void pulled(Map<String, Object> extra) {
+    static void pulled(String lang, Map<String, Object> extra) {
         List<Ordered<SyncPart>> now;
         synchronized (Extras.class) { now = new ArrayList<>(SYNC); }
-        for (Ordered<SyncPart> o : now) try { o.it.pulled(extra); } catch (RuntimeException e) { android.util.Log.w("Glossa", "sync pull " + o.id, e); }
+        for (Ordered<SyncPart> o : now) try { o.it.pulled(lang, extra); } catch (RuntimeException e) { android.util.Log.w("Glossa", "sync pull " + o.id, e); }
     }
 
     // ---------------------------------------------------------------- the features that exist now
@@ -115,6 +115,9 @@ final class Extras {
         NextUp.register();                                // What to read next (22 Dec 2026)
         Review.register();                                // a round of lines to review (22 Dec 2026)
         Grammar.register();                                // grammar points from the PC, found in lines on the phone
+        Stream.register();                                 // copies go on after the app was closed (24 Dec 2026)
+        PcPods.register();
+        PcWork.register();
         Study.register();                                  // warm-up before an episode, wrap-up after it
     }
 }
