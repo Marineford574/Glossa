@@ -568,6 +568,14 @@ public final class Reader extends Activity {
         d[0] = Ui.sheet(this, "Rename the book", box, false);
     }
 
+    /** The speaking partner, about this chapter as far as it is read (all of it when it has only begun). */
+    private void talk() {
+        List<String> ps = book.chapters.get(chapter).paras;
+        String all = String.join("\n", ps), read = String.join("\n", ps.subList(0, Math.max(0, Math.min(ps.size(), base + list.getLastVisiblePosition() + 1))));
+        stopListening();
+        SpeakPartner.open(this, lang(), book.chapters.get(chapter).title, read.length() < 400 ? all : read, "chapter", book.id + ":" + chapter, null);
+    }
+
     /** The chapters, the one you are in marked; tap one to go there (the PC's ☰ Contents). */
     private void contents() {
         LinearLayout l = Ui.col(this);
@@ -579,6 +587,7 @@ public final class Reader extends Activity {
         tools.addView(Kit.assist(this, "Find", "Find in the book", false, v -> { Ui.dismiss(d[0]); finder.open(); }));
         tools.addView(Kit.assist(this, "Bookmarks (" + marks.all().size() + ")", "Bookmarks", false, v -> { Ui.dismiss(d[0]); bookmarksSheet(); }));
         tools.addView(Kit.assist(this, "Highlights (" + nh + ")", "Highlights", false, v -> { Ui.dismiss(d[0]); highlightsSheet(); }));
+        if (App.get().pc() != null) tools.addView(Kit.assist(this, "Talk about it", "Talk about this chapter with the speaking partner", false, v -> { Ui.dismiss(d[0]); talk(); }));
         Ui.add(l, tools, 8);
         for (int i = 0; i < book.chapters.size(); i++) {
             final int k = i;

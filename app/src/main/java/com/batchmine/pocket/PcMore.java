@@ -52,6 +52,13 @@ final class PcMore {
         return m;
     }
 
+    /** An answer that came another way (a POST), kept like the lists. */
+    static void keep(String key, Map<String, Object> m) {
+        RAW.put(key, m);
+        String text = Json.write(m);
+        App.get().bg(() -> { try { Files.write(file(key).toPath(), text.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { App.get().report("a list of the PC was not kept", e); } });
+    }
+
     /** Asks for PATH when the last answer is older than MAXAGE (ms; 0: now); CHANGED runs on the screen's thread when there is something new to show. */
     static void refresh(String key, String path, long maxAge, Runnable changed) {
         App app = App.get();

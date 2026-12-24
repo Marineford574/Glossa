@@ -5,10 +5,7 @@ import android.app.Dialog;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.media.AudioFormat;
-import android.media.AudioRecord;
 import android.media.MediaPlayer;
-import android.media.MediaRecorder;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
@@ -37,7 +34,7 @@ import java.util.Map;
  */
 final class Chorus {
     /** The sound from START to END seconds as a .wav file. */
-    interface Cutter { File cut(Activity a, Uri from, double start, double end, File dir, String base) throws IOException; }
+    interface Cutter { File cut(android.content.Context c, Uri from, double start, double end, File dir, String base) throws IOException; }
     static Cutter cutter = (a, from, start, end, dir, base) -> MediaCut.audioTuned(a, from, start, end, dir, base, new SoundTools.Opts());
 
     static final int MIC = 8;
@@ -45,9 +42,15 @@ final class Chorus {
     static Chorus open;                                          // the one on screen (for the tests)
 
     private final Activity a;
-    private final Uri from;
+    /** The video of a line, and how far its subtitles were moved (asked off the screen's thread: the PC may have to say where it is). */
+    interface From { Uri of(int i) throws IOException; }
+    interface Late { double of(int i); }
+    private final From from;
     private final List<Subs.Cue> lines;
-    private final double delay;
+    private final Late late;
+    private final boolean memory;                                // say it back: the words stay hidden until you have said them
+    private boolean seen;
+    private int plays;
     private int at, asked;
     private float speed = 1f;
     private boolean along;                                       // speak with it (headphones), instead of after it
@@ -64,11 +67,14 @@ final class Chorus {
     private final Graph graph;
     private final TextView hear, rec, own;
 
-    static void show(Activity a, Uri from, List<Subs.Cue> lines, int at, double delay) { new Chorus(a, from, lines, at, delay); }
+    static void show(Activity a, Uri from, List<Subs.Cue> lines, int at, double delay) { new Chorus(a, i -> from, lines, at, i -> delay, false); }
 
-    private Chorus(Activity a, Uri from, List<Subs.Cue> lines, int at, double delay) {
-        this.a = a; this.from = from; this.lines = lines; this.at = at; this.delay = delay;
-        along = App.get().prefs().getBoolean("ch_along", false);
+    /** Say it back (24 Dec 2026): the line is heard once, its words stay hidden, you say it from memory; then they are shown and the two compared. */
+    static void memory(Activity a, From from, List<Subs.Cue> lines, int at, Late late) { new Chorus(a, from, lines, at, late, true); }
+
+    private Chorus(Activity a, From from, List<Subs.Cue> lines, int at, Late late, boolean memory) {
+        this.a = a; this.from = from; this.lines = lines; this.at = at; this.late = late; this.memory = memory;
+        along = !memory && App.get().prefs().getBoolean("ch_along", false);
         int pad = Ui.dp(a, 16);
         LinearLayout l = Ui.col(a);
         l.setPadding(pad, 0, pad, pad);
@@ -114,13 +120,13 @@ final class Chorus {
 
         LinearLayout g = Ui.group(a);
         Menu.segRow(g, "Speed of the original", new String[]{"0.6", "0.8", "1"}, 2, k -> { speed = SPEEDS[k]; play(sound, speed, true, null); });
-        Ui.switchRow(g, "Speak along with it", "Plays the line while it records. Wear headphones, or it records the video too.", along, (b, on) -> {
+        if (!memory) Ui.switchRow(g, "Speak along with it", "Plays the line while it records. Wear headphones, or it records the video too.", along, (b, on) -> {
             along = on;
             App.get().prefs().edit().putBoolean("ch_along", on).apply();
         });
         Ui.add(l, g, 16);
 
-        d = Ui.sheet(a, "Say it after them", Ui.scroll(a, l), true);
+        d = Ui.sheet(a, memory ? "Say it back" : "Say it after them", Ui.scroll(a, l), true);
         d.setOnDismissListener(x -> { recording = false; asked++; quiet(); clean(sound); clean(mineFile); if (open == this) open = null; });
         open = this;
         load();
@@ -146,15 +152,18 @@ final class Chorus {
         result.removeAllViews();
         Subs.Cue c = lines.get(at);
         where.setText("Line " + (at + 1) + " of " + lines.size() + " · " + Ui.time(c.start));
-        text.setText(c.text.replace('\n', ' '));
+        seen = !memory;
+        plays = 0;
+        words();
         said.setText("Getting the sound of this line…");
         buttons();
         graph.invalidate();
         int my = ++asked;
-        double s = Math.max(0, c.start + delay - 0.15), e = Math.min(c.end + delay + 0.25, s + 20);
+        double delay = late.of(at), s = Math.max(0, c.start + delay - 0.15), e = Math.min(c.end + delay + 0.25, s + 20);
+        int line = at;
         App.get().bg(() -> {
             try {
-                File f = cutter.cut(a, from, s, e, a.getCacheDir(), "chorus_" + my + "_" + System.currentTimeMillis());
+                File f = cutter.cut(a, from.of(line), s, e, a.getCacheDir(), "chorus_" + my + "_" + System.currentTimeMillis());
                 int[] rate = new int[1];
                 short[] pcm = SoundTools.readWav(Files.readAllBytes(f.toPath()), rate);
                 if (pcm == null) throw new IOException("the sound of this line cannot be read");
@@ -163,7 +172,7 @@ final class Chorus {
                     if (my != asked) { clean(f); return; }
                     sound = f;
                     ref = t;
-                    said.setText("Listen, then record yourself saying it.");
+                    said.setText(memory ? "Listen, then record yourself saying it from memory. A tap on the dots shows the words." : "Listen, then record yourself saying it.");
                     buttons();
                     graph.invalidate();
                     play(sound, speed, true, null);
@@ -172,6 +181,16 @@ final class Chorus {
                 App.get().post(() -> { if (my == asked) said.setText("No sound for this line: " + MainActivity.explain(ex)); });
             }
         });
+    }
+
+    /** The line, or in its place how many words it has. */
+    private void words() {
+        String s = lines.get(at).text.replace('\n', ' ').trim();
+        int n = Subs.words(s).size();
+        text.setText(seen ? s : n < 2 ? "• • •" : new String(new char[Math.min(n, 14)]).replace("\0", "• ").trim());
+        text.setContentDescription(seen ? s : "The words are hidden");
+        text.setTextColor(seen ? Ui.TEXT : Ui.DIM);
+        text.setOnClickListener(seen ? null : v -> { seen = true; words(); });
     }
 
     private void buttons() {
@@ -203,6 +222,7 @@ final class Chorus {
             if (Math.abs(speed - 1f) > 0.01f) p.setPlaybackParams(p.getPlaybackParams().setSpeed(speed));
             mp = p;
             p.start();
+            if (original) plays++;
             buttons();
             if (original) App.get().post(new Runnable() {
                 @Override public void run() {
@@ -219,14 +239,7 @@ final class Chorus {
     private void record() {
         if (recording) { recording = false; return; }
         if (sound == null) return;
-        if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            if (App.get().prefs().getBoolean("ch_asked", false) && !a.shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))
-                said.setText("The microphone is off for Glossa. Turn it on in the phone's settings: Apps → Glossa Pocket → Permissions.");
-            else said.setText("Allow the microphone, then tap Record again.");
-            App.get().prefs().edit().putBoolean("ch_asked", true).apply();
-            a.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, MIC);
-            return;
-        }
+        if (!Mic.may(a, "Record", said::setText)) return;
         quiet();
         recording = true;
         said.setText(along ? "Speak along…" : "Say it now. Tap Stop when you are done.");
@@ -236,29 +249,10 @@ final class Chorus {
         App.get().bg(() -> {
             short[] got = new short[0];
             String err = null;
-            AudioRecord r = null;
             try {
-                int min = AudioRecord.getMinBufferSize(Voice.SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                r = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, Voice.SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, Voice.SR));
-                if (r.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("another app may be using it");
-                r.startRecording();
-                if (along) App.get().post(() -> { if (recording) play(sound, speed, true, () -> graph.postDelayed(() -> recording = false, 700)); });
-                short[] all = new short[(int) (most * Voice.SR)], buf = new short[1600];
-                int n = 0, quietFor = 0, peak = 0;
-                while (recording && n < all.length) {
-                    int k = r.read(buf, 0, Math.min(buf.length, all.length - n));
-                    if (k <= 0) break;
-                    System.arraycopy(buf, 0, all, n, k);
-                    n += k;
-                    int top = 0;
-                    for (int i = 0; i < k; i++) top = Math.max(top, Math.abs(buf[i]));
-                    peak = Math.max(peak, top);
-                    quietFor = peak > 1500 && top < peak / 12 ? quietFor + k : 0;
-                    if (!along && quietFor > Voice.SR * 3 / 2 && n > ref.dur * Voice.SR * 0.7) break;            // you have finished
-                }
-                got = java.util.Arrays.copyOf(all, n);
+                got = Mic.record(most, along ? -1 : ref.dur * 0.7, 1.5, () -> recording,
+                        along ? () -> App.get().post(() -> { if (recording) play(sound, speed, true, () -> graph.postDelayed(() -> recording = false, 700)); }) : null, null);
             } catch (RuntimeException e) { err = "another app may be using it. Close it, then try again."; }
-            finally { if (r != null) { try { r.stop(); } catch (RuntimeException ignored) { } r.release(); } }
             recording = false;
             short[] pcm = got;
             String why = err;
@@ -287,7 +281,10 @@ final class Chorus {
                 mineFile = f;
                 mine = t;
                 match = m;
-                said.setText("Record again to do better, or go to the next line.");
+                boolean first = !seen;
+                seen = true;
+                words();
+                said.setText(first ? "This is the line. " + (plays > 1 ? "You heard it " + plays + " times. " : "") + "Record again, or go to the next one." : "Record again to do better, or go to the next line.");
                 buttons();
                 graph.invalidate();
                 draw();
@@ -313,7 +310,8 @@ final class Chorus {
         }
         if (App.get().pc() != null) {
             TextView out = Ui.text(a, "", 17, Ui.TEXT);
-            Ui.add(result, Ui.small(a, "Check the words", v -> { v.setEnabled(false); words(out, () -> v.setEnabled(true)); }), 8);
+            if (memory) words(out, () -> { });                   // from memory the words are what counts: they are checked at once
+            else Ui.add(result, Ui.small(a, "Check the words", v -> { v.setEnabled(false); words(out, () -> v.setEnabled(true)); }), 8);
             Ui.add(result, out, 6);
         }
     }
@@ -353,7 +351,14 @@ final class Chorus {
     private final class Graph extends View {
         double head = -1;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int you = Ui.LIGHT ? 0xFFC4500C : 0xFFF0883E;
+        private final int you = other();
+
+        /** Orange; blue in the themes whose own colour is a red, orange or brown (the two lines looked the same there). */
+        private int other() {
+            float[] h = new float[3];
+            android.graphics.Color.colorToHSV(Ui.ACCENT, h);
+            return h[1] > 0.3f && (h[0] < 55 || h[0] > 335) ? Ui.LIGHT ? 0xFF1F5FBF : 0xFF6CA8FF : Ui.LIGHT ? 0xFFC4500C : 0xFFF0883E;
+        }
 
         Graph(Activity c) { super(c); setContentDescription("The melody and loudness of the line, and of your voice"); }
 

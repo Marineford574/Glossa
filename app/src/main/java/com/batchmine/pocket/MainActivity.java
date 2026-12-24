@@ -259,6 +259,7 @@ public final class MainActivity extends Activity {
     private void fromWidget(String open) {
         if (open.equals("lookup")) { Lookup.open(this, null); return; }
         if (open.equals("review")) { Review.open(this); return; }
+        if (open.equals("ear")) { if (Ear.now != null) Ear.sheet(this); return; }
         if (open.equals("camera")) { snapText(); return; }
         if (open.equals("go")) {
             String last = Shortcuts.last();
@@ -841,6 +842,7 @@ public final class MainActivity extends Activity {
 
         // 1b. Today: what waits, as one list with one time (the lines to review, AnkiDroid, the Mining queue, the tray)
         Today.add(this, l);
+        Session.add(this, l);
         if (AutoBackup.trouble()) Kit.add(l, Kit.actionCard(this, "The weekly backup did not work", AutoBackup.error(), "Look", v -> toSettings("BACKUP")));
 
         // 2. the rings and the week, "Continue from the PC"
@@ -1406,7 +1408,7 @@ public final class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- the PC's videos: the main way to watch here (21 Dec 2026)
-    private List<PcVideos.Series> pcSeries() {
+    List<PcVideos.Series> pcSeries() {
         if (app.pc() == null) return new ArrayList<>();
         PcVideos.refresh(app.lang(), false, () -> { if (isFinishing()) return; Convert.upkeep(this, app.lang()); if ("videos".equals(tab) || "home".equals(tab)) show(); });
         List<PcVideos.Series> all = PcVideos.series(app.lang());

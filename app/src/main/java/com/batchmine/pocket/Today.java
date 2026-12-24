@@ -61,11 +61,14 @@ final class Today {
         });
     }
 
+    /** {what waits in the Mining queue, minutes of AnkiDroid}, as last heard; for the session. */
+    static int[] waits() { return new int[]{queue == null ? 0 : queue[0], anki == null || anki[0] + anki[1] == 0 ? 0 : ankiMinutes(anki)}; }
+
     private static List<Part> parts(MainActivity a, int lines) {
         List<Part> out = new ArrayList<>();
         if (lines > 0) {
-            int round = Math.min(Review.ROUND, lines);
-            out.add(new Part(lines + (lines == 1 ? " line" : " lines") + " to review", "Hear it, guess the word, see the answer" + (lines > round ? "; " + round + " at a time" : ""), Math.max(1, round / 4), () -> Review.open(a)));
+            int min = Review.usual(lines);
+            out.add(new Part(lines + (lines == 1 ? " line" : " lines") + " to review", "Hear it, guess the word, see the answer" + (min < Review.minutes(lines) ? "; about " + Review.lines(min) + " at a time" : ""), min, () -> Review.open(a)));
         }
         int[] due = anki, q = queue;
         if (due != null && due[0] + due[1] > 0) out.add(new Part(ankiName(due), "", ankiMinutes(due), () -> { askAgain(); AnkiDroid.openAnkiDroid(a); }));
@@ -77,7 +80,7 @@ final class Today {
         return out;
     }
 
-    private static void swipe(MainActivity a) { SwipeQueue.open(a, () -> { askAgain(); a.changed(); }); }
+    static void swipe(MainActivity a) { SwipeQueue.open(a, () -> { askAgain(); a.changed(); }); }
 
     private static String ankiName(int[] due) {
         return due[0] == 0 ? due[1] + " new " + (due[1] == 1 ? "card" : "cards") + " in AnkiDroid"
@@ -126,7 +129,7 @@ final class Today {
         int lines = Review.due(lang).size(), tray = Tray.count(), min = 0;
         int[] due = AnkiDroid.dueToday(c);
         List<String> w = new ArrayList<>();
-        if (lines > 0) { w.add(lines + (lines == 1 ? " line" : " lines") + " to review"); min += Math.max(1, Math.min(Review.ROUND, lines) / 4); }
+        if (lines > 0) { w.add(lines + (lines == 1 ? " line" : " lines") + " to review"); min += Review.usual(lines); }
         if (due != null && due[0] + due[1] > 0) { w.add(ankiName(due)); min += ankiMinutes(due); }
         if (tray > 0) { w.add(tray + (tray == 1 ? " card" : " cards") + " in the tray"); min += Math.max(1, tray / 6); }
         String last = Shortcuts.last(), name = name(last);

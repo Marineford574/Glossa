@@ -66,6 +66,37 @@ public class CoreTest {
   }
 
   /** The orders, lists and groups of the book and the video library (24 Dec 2026). */
+  private static Grade.Mark mark(String kind, String answer, String want) { return Grade.of(kind, Arrays.asList(answer.split("\\|", -1)), Arrays.asList(want.split("\\|", -1))); }
+
+  /** 24 Dec 2026: how a grammar answer is marked, and what fits into 5, 15 or 30 minutes. */
+  private static void practise() {
+    check("drill: right, whatever the capitals and full stops", mark("type", " dem. ", "Dem").ok && mark("type", "dem|der", "dem|der").ok, "");
+    Grade.Mark m = mark("type", "perche", "perché");
+    check("drill: right without the accent, but said", m.ok && m.close && m.note.contains("perché"), m.note);
+    check("drill: ß and ss, Greek without breathings", mark("type", "Strasse", "Straße").ok && mark("type", "ανθρωπος", "ἄνθρωπος").ok, "");
+    m = mark("type", "gebaut", "gebauten");
+    check("drill: the right word in a wrong form", !m.ok && m.close, m.note);
+    check("drill: another word, or nothing", !mark("type", "Haus", "gebauten").close && !mark("type", "", "dem").ok && !mark("type", "dem|", "dem|der").ok, "");
+    check("drill: a wrong choice is not 'nearly'", !mark("choose", "dem", "den").close, "");
+    check("drill: words in order", mark("order", "das Buch liegt hier", "Das Buch liegt hier.").ok && mark("order", "本を読む", "本 を 読む").ok, "");
+    m = mark("order", "hier liegt das Buch", "Das Buch liegt hier.");
+    check("drill: the same words in another order may be right", !m.ok && m.maybe && !mark("order", "das Buch", "Das Buch liegt hier").maybe, m.note);
+
+    Map<String, Double> h = new HashMap<>();
+    check("session: nothing there", Plan.of(15, h).isEmpty(), "");
+    h.put("review", 9.0); h.put("anki", 12.0); h.put("queue", 3.0); h.put("grammar", 4.0); h.put("read", 999.0); h.put("watch", 999.0);
+    for (int min : new int[]{5, 15, 30}) {
+      Map<String, Integer> p = Plan.of(min, h);
+      int sum = 0; for (int x : p.values()) sum += x;
+      check("session of " + min + ": adds up, a few steps, one text or scene in it", sum == min && p.size() <= 5 && (p.containsKey("read") || p.containsKey("watch")) && p.keySet().iterator().next().equals("review") && !p.containsValue(0), p);
+      check("session of " + min + ": not longer than there is work", p.getOrDefault("review", 0) <= 9 && p.getOrDefault("queue", 0) <= 3, p);
+    }
+    h.clear(); h.put("review", 1.0);
+    check("session: one minute of work is one minute", Plan.of(30, h).toString().equals("{review=1}"), Plan.of(30, h));
+    h.clear(); h.put("watch", 999.0);
+    check("session: only a video", Plan.of(15, h).toString().equals("{watch=15}"), Plan.of(15, h));
+  }
+
   private static void library() {
     BookSort.Row p = book("Prozess", "Franz Kafka", 82, 1925, 400000, .4f, 300, "classics"), e = book("Émile", "Erich Kästner", 96, 1929, 200000, 0, 0, "children"),
         z = book("Zeit", "", -1, 0, 0, 0, 0), a = book("Aeneis", "Vergil", 100, -19, 900000, 1, 200, "classics"), v = book("Verwandlung", "Franz Kafka", 91, 1915, 90000, .1f, 400);
@@ -499,6 +530,7 @@ public class CoreTest {
     readHelp();
     library();
     why();
+    practise();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

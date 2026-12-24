@@ -261,6 +261,7 @@ final class Study {
             }
             Ui.add(l, Kit.actionCard(p, "Quiz me ✨", "A short quiz on this episode's words, written by the AI on the PC.", null, v -> Ai.quiz(p, lang, qw.isEmpty() ? null : qw)), 8);
         }
+        if (App.get().pc() != null) Ui.add(l, Kit.actionCard(p, "Talk about it", "Out loud, with the AI on the PC: it asks, you answer, it corrects you.", null, v -> p.talk()), 8);
         Dialog d = Ui.sheet(p, "Wrap-up" + (title.isEmpty() ? "" : " · " + title), Ui.scroll(p, l), true);
         d.setOnDismissListener(x -> then.run());
     }
