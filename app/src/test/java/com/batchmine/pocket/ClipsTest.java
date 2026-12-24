@@ -53,7 +53,7 @@ public class ClipsTest {
         a = c.get();
     }
 
-    @After public void clean() { File[] fs = App.get().videoDir().listFiles(); if (fs != null) for (File f : fs) f.delete(); }
+    @After public void clean() { FakeFilm.back(); File[] fs = App.get().videoDir().listFiles(); if (fs != null) for (File f : fs) f.delete(); }
 
     private void video(String name, String srt) throws Exception {
         Files.write(new File(app.videoDir(), name).toPath(), new byte[]{1});

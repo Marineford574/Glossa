@@ -36,6 +36,11 @@ class FakeFilm extends SimpleBasePlayer {
     /** From here on the app plays with this one. */
     static void use() { last = null; length = 600000; tracks = Tracks.EMPTY; Exo.maker = (c, sound) -> last = new FakeFilm(); }
 
+    /** The real one again: every test that calls use() ends with this, or the next class plays with the fake one. */
+    static void back() { last = null; Exo.maker = REAL; }
+
+    private static final java.util.function.BiFunction<android.content.Context, Boolean, androidx.media3.common.Player> REAL = Exo.maker;
+
     FakeFilm() { super(Looper.getMainLooper()); }
 
     private static long now() { return android.os.SystemClock.elapsedRealtime(); }

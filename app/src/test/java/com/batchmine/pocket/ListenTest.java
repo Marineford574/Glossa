@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.media.AudioManager;
 import android.net.Uri;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -20,6 +21,8 @@ import org.robolectric.shadows.ShadowLooper;
 @RunWith(RobolectricTestRunner.class)
 public class ListenTest {
     private Listen l;
+
+    @After public void tearDown() { FakeFilm.back(); }
 
     @Before public void setUp() {
         App.get().prefs().edit().clear().commit();
