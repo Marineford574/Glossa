@@ -15,7 +15,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.VideoView;
 
 import com.batchmine.pocket.core.SubLang;
 import com.batchmine.pocket.core.Subs;
@@ -31,7 +30,7 @@ import java.util.Locale;
 /** Watching a video with its subtitles: tap a word for its card, repeat a line, step between lines. */
 public final class Player extends Activity {
     private App app;
-    private VideoView video;
+    private Film video;
     private TextView subText, trText;
     private File file;
     private List<Subs.Cue> main = new ArrayList<>(), second = new ArrayList<>();
@@ -41,7 +40,6 @@ public final class Player extends Activity {
     private boolean dragging, pausedForWord;
     private double loopUntil = -1, loopFrom = -1;
     private String lang;
-    private android.media.MediaPlayer mpl;
     private float speed = 1f;
     private double delay;                                // seconds the subtitles are late (+) or early (-), saved for each video
     /** How the lines are used (the PC's modes): normal, primed, hidden, paused, i1 (subtitles only on i+1 lines), pi1 / punk (pause on i+1 / on new-word lines). */
@@ -237,7 +235,7 @@ public final class Player extends Activity {
         col.colours = app.flag("colours", true);
         root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
-        video = new VideoView(this);
+        video = new Film(this);
         videoBox = new FrameLayout(this);
         videoBox.setBackgroundColor(0xFF000000);
         videoBox.addView(video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
@@ -443,17 +441,17 @@ public final class Player extends Activity {
         loadSubs();
         nameOf("");
         if ("cinema".equals(layout())) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);                                                    // the series' character names, asked of the PC once
-        video.setVideoURI(Convert.playUri(file, app.lang()));
-        video.setOnPreparedListener(mp -> {
-            mpl = mp;
+        double go = getIntent().getDoubleExtra("at", -1);                    // from Home → Review: this line
+        int at = (int) (app.prefs().getFloat("vpos_" + file.getName(), 0) * 1000);
+        float known = app.prefs().getFloat("vdur_" + file.getName(), 0) * 1000;
+        boolean on = at > 5000 && (known <= 0 || at < known - 8000);
+        video.exo.onReady = () -> {
             if (converting) app.prefs().edit().putBoolean("vconv_" + Convert.pcId(file), true).apply();       // so that is how it plays from now on
-            Tracks.use(mp, app.lang(), soundOf(file));
             applySpeed();
-            int at = (int) (app.prefs().getFloat("vpos_" + file.getName(), 0) * 1000);
-            double go = getIntent().getDoubleExtra("at", -1);                // from Home → Review: this line
             boolean fresh = go < 0 && at <= 5000 && !app.prefs().getBoolean("vdone_" + file.getName(), false);
-            if (go >= 0) { video.seekTo((int) (Math.max(0, go - 1.5) * 1000)); getIntent().removeExtra("at"); }
-            else if (at > 5000 && at < video.getDuration() - 8000) video.seekTo(at - 2000);
+            if (!opened && go < 0 && on && video.getDuration() > 0 && at >= video.getDuration() - 8000) video.seekTo(0);       // it was seen to the end
+            opened = true;
+            getIntent().removeExtra("at");
             if (fresh && !warmAsked && !main.isEmpty() && !Study.mode("warmup").equals("off")) {      // a new episode: the warm-up first (8 Dec 2026)
                 warmAsked = true;
                 Study.warmup(this, lang, col, main, niceTitle(), this::hearLine, () -> { if (!Ui.gone(this) && video != null) { video.seekTo(0); video.start(); } });
@@ -464,19 +462,47 @@ public final class Player extends Activity {
             video.start();
             h.removeCallbacksAndMessages(null);
             tick();
-        });
+        };
         queue = getIntent().getStringArrayExtra("queue");
-        video.setOnCompletionListener(mp -> finishVideo());
-        video.setOnErrorListener((mp, w, e) -> {
-            String pcId = Convert.pcId(file);
-            if (pcId != null && !converting && Convert.wanted(file) == 0 && app.prefs().getString("vpod_" + file.getName(), "").isEmpty() && app.prefs().contains("vinfo_" + pcId)) {       // the phone cannot read it after all: the PC converts it
-                converting = true;
-                Ui.toast(this, "The phone cannot play this format: the PC converts it…");
-                video.setVideoURI(Convert.stream(pcId, 1080, app.lang()));
-                return true;
-            }
-            if (Stream.isStream(file)) { Ui.alert(this, "Cannot play this from the PC", "Is the PC on, with Glossa running and Phone access switched on, and can the phone reach it (same Wi-Fi or Tailscale)? If it plays on the PC but not here, the phone cannot read its format: with the newest Glossa on the PC such videos are converted."); return true; }
-            Ui.alert(this, "Cannot play this video", "The phone could not play " + file.getName() + (file.getName().endsWith(".vlink") ? " (if you moved or deleted the video, add it again)" : "") + ". MP4 (H.264) works everywhere; other formats depend on the phone."); return true; });
+        video.exo.onEnd = this::finishVideo;
+        video.exo.onFail = this::failed;
+        video.exo.onDeaf = this::cannot;
+        video.open(Convert.playUri(file, app.lang()), go >= 0 ? (int) (Math.max(0, go - 1.5) * 1000) : on ? at - 2000 : 0, app.lang(), soundOf(file));
+    }
+
+    private boolean opened;                                  // it has played in this window: the place is the player's own from then on
+
+    /** The PC converts it from here on, when it is the PC's file and the PC can. */
+    private boolean convert() {
+        String pcId = Convert.pcId(file);
+        if (pcId == null || converting || Convert.wanted(file) != 0 || !app.prefs().getString("vpod_" + file.getName(), "").isEmpty() || !app.prefs().contains("vinfo_" + pcId)) return false;
+        converting = true;
+        Ui.toast(this, "The phone cannot play this format: the PC converts it…");
+        video.open(Convert.stream(pcId, 1080, app.lang()), video.getCurrentPosition(), app.lang(), soundOf(file));
+        return true;
+    }
+
+    /** Its picture or its sound is of a kind that this phone has no decoder for (WHAT: "video" or "audio"). */
+    private void cannot(String what, String kind) {
+        if (isFinishing() || convert()) return;
+        String k = Exo.kindName(kind);
+        Ui.alert(this, "audio".equals(what) ? "No sound" : "No picture", "This phone cannot play the " + ("audio".equals(what) ? "sound" : "picture") + " of this video" + (k.isEmpty() ? "" : " (" + k + ")")
+                + ". Play it from the PC, or copy it again in a smaller size: the PC then converts it.");
+    }
+
+    private void failed(androidx.media3.common.PlaybackException e) {
+        if (isFinishing()) return;
+        boolean stream = Stream.isStream(file), away = Exo.away(e);
+        if (!away && convert()) return;                      // the phone cannot read it after all
+        app.report("Player: " + e.getErrorCodeName(), e);
+        if (stream) {
+            Ui.dialog(this).setTitle(away ? "The PC does not answer" : "Cannot play this from the PC")
+                    .setMessage(away ? "Is the PC on, with Glossa running and Phone access switched on, and can the phone reach it (same Wi-Fi or Tailscale)? Your place is kept."
+                            : "The phone cannot read its format. With the newest Glossa on the PC such videos are converted.")
+                    .setPositiveButton("Try again", (d, i) -> { if (video != null) video.start(); }).setNegativeButton("Close", null).show();
+            return;
+        }
+        Ui.alert(this, "Cannot play this video", "The phone could not play " + file.getName() + (file.getName().endsWith(".vlink") ? " (if you moved or deleted the video, add it again)" : "") + ". MP4 (H.264) works everywhere; other formats depend on the phone.");
     }
 
     private boolean converting;                              // the PC converts it because the phone could not play it
@@ -488,15 +514,17 @@ public final class Player extends Activity {
     }
 
     private void soundMenu() {
-        List<Integer> at = new ArrayList<>();
-        List<String> ls = Tracks.of(mpl, at);
+        List<Exo.Sound> ls = video.exo.sounds();
         String[] names = new String[ls.size() + 1];
         names[0] = "The one in the language I learn";
-        for (int k = 0; k < ls.size(); k++) names[k + 1] = (k + 1) + ": " + Tracks.name(ls.get(k), k);
+        for (int k = 0; k < ls.size(); k++) {
+            Exo.Sound t = ls.get(k);
+            String n = Tracks.name(t.lang, k);
+            names[k + 1] = (k + 1) + ": " + n + (t.label.isEmpty() || t.label.equalsIgnoreCase(n) ? "" : " · " + t.label) + (t.plays ? "" : " (this phone cannot play " + Exo.kindName(t.kind) + ")");
+        }
         Ui.choose(this, "Sound track (for the whole series)", names, soundOf(file) + 1, k -> {
             app.prefs().edit().putInt("atrk_" + (showKey().isEmpty() ? file.getName() : showKey()), k - 1).apply();
-            if (loaded()) app.prefs().edit().putFloat("vpos_" + file.getName(), video.getCurrentPosition() / 1000f).apply();
-            video.setVideoURI(Convert.playUri(file, app.lang()));                   // opened again: some phones do not change the track while it plays
+            video.exo.sound(k - 1);
         });
     }
 
@@ -1353,7 +1381,7 @@ public final class Player extends Activity {
     private void mainMenu() {
         Menu m = new Menu(this, niceTitle());
         int now = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
-        boolean many = mpl != null && Tracks.of(mpl, new ArrayList<>()).size() > 1;
+        boolean many = video.exo.sounds().size() > 1;
         List<Menu.Tile> t = new ArrayList<>();
         t.add(new Menu.Tile(R.drawable.ic_pl_cc, "Subtitles", main.isEmpty() ? "none" : LOOK_NAMES[java.util.Arrays.asList(LOOKS).indexOf(look)], false, true, this::subsDialog));
         t.add(new Menu.Tile(R.drawable.ic_pl_speed, "Speed", speedLabel(speed), Math.abs(speed - 1f) > 0.01f, true, this::speedMenu));
@@ -1575,14 +1603,7 @@ public final class Player extends Activity {
 
     static String speedLabel(float s) { return (s == (int) s ? String.valueOf((int) s) : String.valueOf(s)) + "×"; }
 
-    private void applySpeed() {
-        if (mpl == null || android.os.Build.VERSION.SDK_INT < 23) return;
-        try {
-            boolean playing = video.isPlaying();
-            mpl.setPlaybackParams(mpl.getPlaybackParams().setSpeed(gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed));
-            if (!playing) video.pause();           // setting the speed can start the playback
-        } catch (RuntimeException e) { Ui.toast(this, "This phone cannot change the speed of this video"); }
-    }
+    private void applySpeed() { video.exo.speed(gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed); }
 
     private void setDelay(double d) {
         delay = Math.round(d * 10) / 10.0;
@@ -2025,7 +2046,7 @@ public final class Player extends Activity {
             gapSkip(i, t - delay);
             if (i >= 0 && i != pausedAt && t - delay < main.get(i).end - 0.3) pausedAt = -2;
         } catch (RuntimeException e) {
-            if (!tickFailed) { tickFailed = true; app.report("Player: showing a line", e); Ui.toast(this, "Something went wrong: " + e); }
+            if (!tickFailed) { tickFailed = true; app.report("Player: showing a line", e); Ui.toast(this, "This line could not be shown: the details are in Settings → Problem report"); }
         }
         h.postDelayed(this::tick, 120);
     }
@@ -2305,7 +2326,7 @@ public final class Player extends Activity {
             return true;
         } catch (IOException | RuntimeException e) {
             app.report("Could not save the subtitles", e);
-            Ui.toast(this, "Could not save the subtitles: " + e.getMessage());
+            Ui.toast(this, "Could not save the subtitles. Is there still room on the phone?");
             return false;
         }
     }
@@ -2580,7 +2601,7 @@ public final class Player extends Activity {
                 tmp.delete();
                 final String w = where;
                 app.post(() -> Ui.toast(this, "Saved in " + w));
-            } catch (IOException | RuntimeException e) { app.post(() -> Ui.toast(this, "Could not save the picture: " + e.getMessage())); }
+            } catch (IOException | RuntimeException e) { app.post(() -> Ui.toast(this, "Could not save the picture. Is there still room on the phone?")); }
         });
     }
 
@@ -2784,20 +2805,21 @@ public final class Player extends Activity {
             String[] on = got == null ? Listen.wentOn(file.getPath()) : null;
             if (on != null) {                                          // it is at a later episode by now
                 queue = on;
-                video.stopPlayback();
+                video.pause();
                 playNextInQueue();
                 return;
             }
             if (got != null) {
                 video.seekTo(got[0]);
                 if (got[1] == 1) video.start();
-            }
+            } else if (goOn && !sheetUp) video.start();                // it played when you left
+            goOn = false;
         }
     }
 
     /** Headphone mode (13 Dec 2026): a video playing when the screen goes off or you leave the app goes on as sound (Listen). */
     private void handOver() {
-        if (!app.prefs().getBoolean("headphone_mode", true) || inPip || isChangingConfigurations() || isFinishing() || file == null || video == null) return;
+        if (!app.prefs().getBoolean("headphone_mode", true) || inPip || isInPictureInPictureMode() || isChangingConfigurations() || isFinishing() || file == null || video == null) return;
         if (!video.isPlaying()) return;
         double[] st = new double[main.size()], en = new double[main.size()];
         for (int k = 0; k < main.size(); k++) { st[k] = main.get(k).start + delay; en[k] = main.get(k).end + delay; }
@@ -2809,8 +2831,20 @@ public final class Player extends Activity {
         Listen.start(this, file.getPath(), (converting ? Convert.stream(Convert.pcId(file), 1080, app.lang()) : Convert.playUri(file, app.lang())).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 
+    private boolean goOn;                                    // it played when the window went away, and headphone mode did not take over
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (video != null) { video.pause(); video.exo.rest(); }        // the small window is closed, or the app is away: other apps may need the phone's decoder
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (video != null) video.exo.wake();
+    }
+
     /** Whether the video is there: until then (and after an error) it says it is at 0:00, which is not your place. */
-    private boolean loaded() { return video.getDuration() > 0 || video.getCurrentPosition() > 0; }
+    private boolean loaded() { return video.exo.ready(); }
 
     @Override protected void onPause() {
         super.onPause();
@@ -2825,6 +2859,8 @@ public final class Player extends Activity {
                 if (pos > dur - 45 || pos > dur * 0.93f) ed.putBoolean("vdone_" + file.getName(), true);      // watched to the end (credits do not count)
             }
             ed.apply();
+            if (isInPictureInPictureMode()) return;                    // the small window plays on
+            goOn = video.isPlaying() && !app.prefs().getBoolean("headphone_mode", true);
             video.pause();
         }
     }
@@ -2832,6 +2868,7 @@ public final class Player extends Activity {
     @Override protected void onDestroy() {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
+        if (video != null) video.release();
         scrubEx.execute(() -> { try { if (scrubR != null) scrubR.release(); } catch (Exception ignored) { } });
         scrubEx.shutdown();
         if (session != null) { session.setActive(false); session.release(); session = null; }

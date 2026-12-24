@@ -6,7 +6,6 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Intent;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
 import android.net.Uri;
 
 import org.junit.Before;
@@ -14,11 +13,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.shadows.ShadowLooper;
-import org.robolectric.shadows.ShadowMediaPlayer;
-import org.robolectric.shadows.util.DataSource;
 
 /** Headphone mode: a call stops it only for a while, and the time counts. */
 @RunWith(RobolectricTestRunner.class)
@@ -29,18 +25,15 @@ public class ListenTest {
         App.get().prefs().edit().clear().commit();
         Stopwatch.stop();
         Uri u = Uri.parse("file:///ep.mp3");
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(RuntimeEnvironment.getApplication(), u), new ShadowMediaPlayer.MediaInfo(600000, 0));
+        FakeFilm.use();
         l = Robolectric.buildService(Listen.class, new Intent().putExtra("path", "/x/ep.mp3").putExtra("uri", u.toString()).putExtra("pos", 60000)).create().startCommand(0, 1).get();
         ShadowLooper.idleMainLooper();
         assertTrue(plays());
     }
 
     private boolean plays() {
-        try {
-            java.lang.reflect.Field f = Listen.class.getDeclaredField("mp");
-            f.setAccessible(true);
-            return ((MediaPlayer) f.get(l)).isPlaying();
-        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        ShadowLooper.idleMainLooper();
+        return FakeFilm.last.isPlaying();
     }
 
     @Test public void goesOnAfterACall() {

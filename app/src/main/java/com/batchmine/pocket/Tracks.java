@@ -1,9 +1,7 @@
 package com.batchmine.pocket;
 
 import android.media.MediaFormat;
-import android.media.MediaPlayer;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,25 +29,6 @@ final class Tracks {
         if (chosen >= 0 && chosen < langs.size()) return chosen;
         for (int k = 0; k < langs.size(); k++) if (speaks(langs.get(k), lang)) return k;
         return -1;
-    }
-
-    /** The languages of the sound tracks of a prepared player ("" where the file does not say), and into INDEX their places in it. */
-    static List<String> of(MediaPlayer mp, List<Integer> index) {
-        List<String> out = new ArrayList<>();
-        try {
-            MediaPlayer.TrackInfo[] ts = mp.getTrackInfo();
-            for (int k = 0; ts != null && k < ts.length; k++) if (ts[k].getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) { out.add(ts[k].getLanguage() == null ? "" : ts[k].getLanguage()); index.add(k); }
-        } catch (RuntimeException e) { out.clear(); index.clear(); }
-        return out;
-    }
-
-    /** Before it starts to play. */
-    static void use(MediaPlayer mp, String lang, int chosen) {
-        List<Integer> at = new ArrayList<>();
-        int k = pick(of(mp, at), lang, chosen);
-        if (k < 0) return;
-        try { if (mp.getSelectedTrack(MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) != at.get(k)) mp.selectTrack(at.get(k)); }
-        catch (RuntimeException e) { App.get().report("the sound track could not be chosen", e); }
     }
 
     static String name(String l, int k) {

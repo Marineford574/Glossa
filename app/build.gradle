@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.batchmine.pocket'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId 'com.batchmine.pocket'
@@ -71,6 +71,9 @@ dependencies {
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.1'
     implementation 'com.google.android.gms:play-services-base:18.5.0'
+    // plays videos and sound (Exo.java): Google's ExoPlayer. 1.9.5 is the newest that builds with compileSdk 35
+    implementation 'androidx.media3:media3-exoplayer:1.9.5'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.9.5'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }
