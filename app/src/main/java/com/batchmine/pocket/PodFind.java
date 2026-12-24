@@ -64,7 +64,7 @@ final class PodFind {
             load("Searching…", () -> search(t, country(lang)), "Nothing found for “" + t + "”.");
         };
         q.setOnEditorActionListener((v, id, e) -> { go.run(); return true; });
-        l.addView(q);
+        Ui.add(l, q, 10);
         Flow f = new Flow(a, 8);
         f.addView(Kit.assist(a, "Search", "Search for podcasts", true, v -> go.run()));
         if (!catalog(a, lang).isEmpty()) f.addView(Kit.assist(a, "For learners", "Podcasts for learners by level", false, v -> learners()));
@@ -73,7 +73,7 @@ final class PodFind {
         Ui.add(l, f, 12);
         l.addView(res);
         learners();
-        Ui.sheet(a, "Find podcasts in " + Kit.langName(lang), Ui.scroll(a, l), true);
+        Ui.sheet(a, "Find podcasts in " + com.batchmine.pocket.core.Lang.name(lang), Ui.scroll(a, l), true);
     }
 
     private interface Ask { List<Hit> run() throws IOException; }
@@ -140,7 +140,7 @@ final class PodFind {
             l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 20));
             if (!x.feed.author.isEmpty()) l.addView(Ui.hint(a, x.feed.author));
             if (!h.sub.isEmpty()) l.addView(Ui.text(a, h.sub, 15, Ui.TEXT));
-            if (!x.feed.lang.isEmpty() && !x.feed.lang.equals(lang)) l.addView(Ui.hint(a, "The feed says that it is in " + Kit.langName(x.feed.lang) + "."));
+            if (!x.feed.lang.isEmpty() && !x.feed.lang.equals(lang)) l.addView(Ui.hint(a, "The feed says that it is in " + com.batchmine.pocket.core.Lang.name(x.feed.lang) + "."));
             Dialog[] d = new Dialog[1];
             boolean has = PcPods.follows(lang, x.id);
             Ui.add(l, Ui.primary(a, has ? "✓ You follow it" : "Follow", v -> { Ui.dismiss(d[0]); if (!has) follow(x); }), 12);
@@ -182,7 +182,7 @@ final class PodFind {
         asked++;
         res.removeAllViews();
         List<Map<String, Object>> all = catalog(a, lang);
-        if (all.isEmpty()) { res.addView(Ui.hint(a, "There is no list for learners of " + Kit.langName(lang) + " yet. Search by name or topic, in " + Kit.langName(lang) + " or in English.")); return; }
+        if (all.isEmpty()) { res.addView(Ui.hint(a, "There is no list for learners of " + com.batchmine.pocket.core.Lang.name(lang) + " yet. Search by name or topic, in " + com.batchmine.pocket.core.Lang.name(lang) + " or in English.")); return; }
         boolean old = lang.equals("la") || lang.equals("grc");
         for (Object o : Json.arr(list(a).get("levels"))) {
             Map<String, Object> lv = Json.obj(o);

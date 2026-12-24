@@ -247,12 +247,8 @@ final class Sync {
             List<Object> names = Json.arr(m.get("videos")), ids = Json.arr(m.get("ids"));
             for (int k = 0; k < names.size(); k++) {
                 String want = String.valueOf(names.get(k)), id = k < ids.size() ? String.valueOf(ids.get(k)) : "";
-                for (File f : fs) {
-                    String mine = Vids.idOf(f);
-                    if (!id.isEmpty() && !mine.isEmpty() ? !id.equals(mine) : !Player.videoName(f).equalsIgnoreCase(want)) continue;
-                    if (!p.items.contains(f.getName())) p.items.add(f.getName());
-                    break;
-                }
+                File f = Vids.find(fs, want, id);
+                if (f != null && !p.items.contains(f.getName())) p.items.add(f.getName());
             }
             if (p.id.length() > 2 && !p.items.isEmpty()) keep.add(p);
         }

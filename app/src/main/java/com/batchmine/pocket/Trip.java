@@ -56,7 +56,7 @@ final class Trip {
         String[] names = new String[DAYS.length];
         for (int i = 0; i < names.length; i++) names[i] = DAYS[i] + (DAYS[i] == 1 ? " day" : " days");
         LinearLayout pick = Ui.col(a);
-        l.addView(pick);
+        Ui.add(l, pick, 14);
         Runnable[] chips = new Runnable[1];
         chips[0] = () -> {
             pick.removeAllViews();
@@ -67,7 +67,7 @@ final class Trip {
         chips[0].run();
         l.addView(res);
         Jobs.Listener jobs = state -> { if (state && !Ui.gone(a)) draw(); };
-        Dialog d = Ui.sheet(a, "Going away, " + Kit.langName(lang), Ui.scroll(a, l), true);
+        Dialog d = Ui.sheet(a, "Going away, " + com.batchmine.pocket.core.Lang.name(lang), Ui.scroll(a, l), true);
         Jobs.listen(jobs);
         d.setOnDismissListener(x -> Jobs.unlisten(jobs));
         ask();
@@ -99,7 +99,7 @@ final class Trip {
             List<Map<String, Object>> want = new ArrayList<>();
             long size = 0;
             for (Object o : dicts) { Map<String, Object> x = Json.obj(o); if (PcDicts.have(x, lang).isEmpty() && !coming(PcDicts.jobId(x))) { want.add(x); size += (long) Json.num(x.get("size"), 0); } }
-            if (!want.isEmpty()) out.add(new Part("The dictionary", "There is none for " + Kit.langName(lang) + " on the phone yet", size, true, () -> PcDicts.get(a, want, lang, () -> { })));
+            if (!want.isEmpty()) out.add(new Part("The dictionary", "There is none for " + com.batchmine.pocket.core.Lang.name(lang) + " on the phone yet", size, true, () -> PcDicts.get(a, want, lang, () -> { })));
         }
         if (News.ready(lang) < News.READY && News.any(lang)) out.add(new Part("The newest articles", "Up to " + News.READY + " from the sites you follow", 0, true, () -> app.bg(() -> { News.fetch(lang, true); app.post(() -> { if (!Ui.gone(a)) draw(); }); })));
         return out;
@@ -186,7 +186,7 @@ final class Trip {
     /** {works, what}: each line of the check. */
     List<Object[]> check() {
         List<Object[]> out = new ArrayList<>();
-        out.add(new Object[]{dictionary(), dictionary() ? "Looking up words" : "Looking up words: there is no " + Kit.langName(lang) + " dictionary on the phone"});
+        out.add(new Object[]{dictionary(), dictionary() ? "Looking up words" : "Looking up words: there is no " + com.batchmine.pocket.core.Lang.name(lang) + " dictionary on the phone"});
         int v = 0, p = 0;
         for (File f : MainActivity.videosIn(lang)) if (!Stream.isStream(f) && !app.prefs().getBoolean("vdone_" + f.getName(), false)) v++;
         out.add(new Object[]{v > 0, v == 0 ? "No video to watch" : v == 1 ? "1 video to watch" : v + " videos to watch"});

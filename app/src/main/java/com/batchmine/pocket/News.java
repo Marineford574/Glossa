@@ -264,7 +264,7 @@ final class News {
             List<Object> items = Json.arr(m.get("items"));
             res.removeAllViews();
             if (asking || !say.isEmpty()) res.addView(Ui.hint(a, asking ? "Looking for new ones…" : say));
-            if (items.isEmpty() && !asking) res.addView(Ui.hint(a, Json.arr(m.get("feeds")).isEmpty() ? "No sites yet. Add a newspaper or a blog in " + Kit.langName(lang) + ": its address is enough." : "No articles right now."));
+            if (items.isEmpty() && !asking) res.addView(Ui.hint(a, Json.arr(m.get("feeds")).isEmpty() ? "No sites yet. Add a newspaper or a blog in " + com.batchmine.pocket.core.Lang.name(lang) + ": its address is enough." : "No articles right now."));
             for (Object o : items.subList(0, Math.min(80, items.size()))) {
                 Map<String, Object> x = Json.obj(o);
                 String link = Json.str(x.get("link"), "");
@@ -321,7 +321,7 @@ final class News {
             EditText q = Ui.input(a, "", "www.site.com or the address of its feed");
             q.setSingleLine(true);
             q.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-            Ui.dialog(a).setTitle("Add a site").setMessage("A newspaper, a magazine or a blog in " + Kit.langName(lang) + ". Its new articles then show here.").setView(q)
+            Ui.dialog(a).setTitle("Add a site").setMessage("A newspaper, a magazine or a blog in " + com.batchmine.pocket.core.Lang.name(lang) + ". Its new articles then show here.").setView(q)
                     .setPositiveButton("Add", (x, w) -> {
                         String t = q.getText().toString().trim();
                         if (t.isEmpty()) return;

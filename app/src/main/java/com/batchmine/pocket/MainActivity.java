@@ -2237,10 +2237,8 @@ public final class MainActivity extends Activity {
 
     static File[] videosIn(String cur) {
         App app = App.get();
-        File[] all = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-        if (all == null) return new File[0];
         List<File> out = new ArrayList<>();
-        for (File f : all) if (app.prefs().getString("vpod_" + f.getName(), "").isEmpty()) { String l = vlang(f); if (l.isEmpty() || l.equals(cur)) out.add(f); }
+        for (File f : Vids.all()) if (app.prefs().getString("vpod_" + f.getName(), "").isEmpty()) { String l = vlang(f); if (l.isEmpty() || l.equals(cur)) out.add(f); }
         return out.toArray(new File[0]);
     }
 
