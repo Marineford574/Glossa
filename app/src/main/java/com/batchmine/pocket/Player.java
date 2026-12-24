@@ -1504,6 +1504,8 @@ public final class Player extends Activity {
                 app.prefs().getBoolean("player_gestures", true), (b, on) -> app.prefs().edit().putBoolean("player_gestures", on).apply());
         Ui.switchRow(gps, "Headphone mode: go on playing with the screen off", "The sound goes on from the lock screen; headphone buttons step the lines.",
                 app.prefs().getBoolean("headphone_mode", true), (b, on) -> app.prefs().edit().putBoolean("headphone_mode", on).apply());
+        Ui.switchRow(gps, "“Back” on the headphones marks the line", "With the screen off. Often three quick presses; a beep says the line is kept, and it comes back under Review. The star on the lock screen always marks.",
+                app.prefs().getBoolean(Listen.MARK_KEY, false), (b, on) -> app.prefs().edit().putBoolean(Listen.MARK_KEY, on).apply());
         l.addView(gps);
         l.addView(Ui.section(this, "Controls and look"));
         LinearLayout g4 = Ui.group(this);
@@ -2788,6 +2790,9 @@ public final class Player extends Activity {
         for (int k = 0; k < main.size(); k++) { st[k] = main.get(k).start + delay; en[k] = main.get(k).end + delay; }
         com.batchmine.pocket.core.Shows.Ep ep = epOf(file);
         String title = (!ep.show.isEmpty() ? ep.show : com.batchmine.pocket.core.Shows.pretty(videoName(file))) + (ep.episode >= 0 ? " · " + ep.longLabel() : "");
+        Listen.lines = new String[main.size()];
+        for (int k = 0; k < main.size(); k++) Listen.lines[k] = main.get(k).text;
+        Listen.shift = delay;
         Listen.start(this, file.getPath(), (converting ? Convert.stream(Convert.pcId(file), 1080, app.lang()) : Convert.playUri(file, app.lang())).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 

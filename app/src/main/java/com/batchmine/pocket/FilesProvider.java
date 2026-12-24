@@ -27,9 +27,13 @@ public final class FilesProvider extends ContentProvider {
         return new Uri.Builder().scheme("content").authority(authority(c)).appendPath(cf.getName()).build();
     }
 
+    /** The photo the camera app takes for this app (Scan): the only file another app may write, and only while it is asked to. */
+    private static boolean scan(Uri uri) { return uri.getPathSegments().size() == 2 && "scan".equals(uri.getPathSegments().get(0)); }
+
     private File file(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         if (name == null || name.contains("/") || name.contains("..")) throw new FileNotFoundException();
+        if (scan(uri)) return Scan.file(getContext());
         boolean upd = uri.getPathSegments().size() == 2 && "update".equals(uri.getPathSegments().get(0));
         File f = upd ? new File(new File(getContext().getCacheDir(), "update"), name) : new File(new File(getContext().getFilesDir(), "cards"), name);
         if (upd && !name.endsWith(".apk")) throw new FileNotFoundException(name);
@@ -40,6 +44,7 @@ public final class FilesProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (scan(uri) && mode.contains("w")) return ParcelFileDescriptor.open(Scan.file(getContext()), ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
         return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 

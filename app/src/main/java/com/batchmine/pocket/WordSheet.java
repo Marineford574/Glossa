@@ -154,6 +154,7 @@ public final class WordSheet {
         // ---- the sentence (tap to change) with the lines before / after
         final String[] edited = {null};
         final int[] cb = {0}, ca = {0};
+        final double[] frame = {base == null ? -1 : base.frameAt};                       // the picture of the card: the one chosen, else the middle of the line
         LinearLayout senBox = boxed(a);
         TextView senT = Ui.text(a, "", 15, Ui.TEXT);
         senT.setPadding(0, 0, 0, Ui.dp(a, 2));
@@ -314,6 +315,7 @@ public final class WordSheet {
         final TextView[] whereBtn = {null};
         final Runnable[] relook = {() -> { }};
         final Runnable[] pcEntry = {() -> { }};
+        final Runnable[] drawSitesAgain = {() -> { }};
         Runnable drawSites = () -> {
             sites.removeAllViews();
             String w = wIn.getText().toString().trim();
@@ -326,6 +328,12 @@ public final class WordSheet {
             };
             String lem = res[0] != null && res[0].found() ? res[0].lemma() : w;
             if (app.pc() != null && res[0] != null && res[0].found()) put.accept(tool(a, "PC's dictionaries", "The entry of the PC's dictionaries", v -> pcEntry[0].run()));
+            if (base != null && FramePick.offered(base)) put.accept(tool(a, frame[0] == base.frameAt ? "Picture" : "Picture ✓", "Choose the picture for the card", v -> {
+                double from = base.start, to = base.end;
+                for (int k = 0; k < Math.min(cb[0], base.before.size()); k++) from = Math.min(from, base.before.get(k).start);
+                for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) to = Math.max(to, base.after.get(k).end);
+                FramePick.show(a, base, from, to, frame[0], t -> { frame[0] = t; drawSitesAgain[0].run(); });
+            }));
             if (hasSentence && app.pc() != null) {                                                          // the PC popup's AI translation and AI meaning
                 put.accept(tool(a, "Translate", "Translate the sentence", v -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, w, sentence.get())));
                 put.accept(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> PopInfo.ai(a, "“" + w + "” here", "/api/ai/define", lang, w, sentence.get())));
@@ -338,6 +346,7 @@ public final class WordSheet {
             for (String[] site : com.batchmine.pocket.core.Sites.urls(lang, w))
                 put.accept(tool(a, site[0] + " ↗", "Look it up on " + site[0], v -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site[1]))); } catch (RuntimeException e) { Ui.toast(a, "No browser to open it"); } }));
         };
+        drawSitesAgain[0] = drawSites;
         drawSites.run();
         wIn.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence x, int y, int z, int q) { }
@@ -448,6 +457,7 @@ public final class WordSheet {
             drawLv.run();
         };
         known.setOnClickListener(v -> {
+            Buzz.tick(v);
             String lemma = res[0] == null ? word[0] : res[0].lemma();
             java.util.Set<String> both = new java.util.LinkedHashSet<>(java.util.Arrays.asList(word[0].toLowerCase(), lemma.toLowerCase()));
             if (ws.isKnown(lemma.toLowerCase()) || ws.isKnown(word[0].toLowerCase())) ws.markUnknown(both); else ws.markKnown(both);
@@ -456,6 +466,7 @@ public final class WordSheet {
             d.dismiss();
         });
         save.setOnClickListener(v -> {
+            Buzz.tick(v);
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("word", res[0] == null ? word[0] : res[0].lemma());
             it.put("surface", word[0]);
@@ -475,7 +486,9 @@ public final class WordSheet {
             // a video card spans every line that was added
             for (int k = 0; k < Math.min(cb[0], base.before.size()) && edited[0] == null; k++) r.start = Math.min(r.start, base.before.get(k).start);
             for (int k = 0; k < Math.min(ca[0], base.after.size()) && edited[0] == null; k++) r.end = Math.max(r.end, base.after.get(k).end);
+            r.frameAt = frame[0];
             r.word = res[0] == null ? word[0].toLowerCase() : res[0].lemma();
+            Buzz.tick(v);
             if (res[0] != null) {
                 java.util.Set<Integer> only = picks.set;
                 fill(r, res[0], only, lang);

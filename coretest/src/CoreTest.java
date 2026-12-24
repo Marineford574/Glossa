@@ -306,6 +306,38 @@ public class CoreTest {
           {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
       for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
     }
+    {   // 24 Dec 2026: web pages as text, finding in a book, bookmarks in step with the PC
+      String page = "<!DOCTYPE html><html lang=\"it-IT\"><head><title>Il gatto | Sito</title><meta property=\"og:title\" content=\"Il gatto &amp; il cane\"><style>p{}</style></head><body class=\"has-sidebar\">"
+          + "<nav><ul><li><a href=/>Home</a><li><a href=/a>Notizie di oggi e di ieri</a></ul></nav><div class=\"wrap\"><div class=\"content\"><h1>Il gatto &amp; il cane</h1>"
+          + "<p>C&#39;era una volta un gatto che viveva in una casa <a href=x>molto grande</a>, vicino al mare.<p>Perch&eacute; il cane non lo sapeva? Nessuno lo disse mai a nessuno, nemmeno al re."
+          + "<div class=\"share-buttons\">Condividi questo articolo con tutti i tuoi amici, subito, adesso, qui</div><script>var a = '<p>no</p>';</script>"
+          + "<h2>Il ritorno</h2><p>Il giorno dopo il gatto torn&ograve; a casa&nbsp;&mdash; stanco, ma contento della sua lunga passeggiata.</p><p><a href=y>Leggi anche: dieci gatti famosi</a></p></div>"
+          + "<div class=\"comments\"><p>Bellissimo articolo, complimenti davvero a chi lo ha scritto, lo leggo sempre con piacere!</p></div></div><footer><p>Copyright del sito, tutti i diritti riservati, partita IVA 1234567890.</p></footer></body></html>";
+      Book art = Article.parse(page, "https://www.sito.it/gatto?x=1");
+      check("web page: title, language, text without menu, share box, comments and footer", art.title.equals("Il gatto & il cane") && art.lang.equals("it") && art.chapters.size() == 1
+          && art.chapters.get(0).paras.equals(Arrays.asList("C'era una volta un gatto che viveva in una casa molto grande, vicino al mare.", "Perché il cane non lo sapeva? Nessuno lo disse mai a nessuno, nemmeno al re.", "Il ritorno",
+          "Il giorno dopo il gatto tornò a casa — stanco, ma contento della sua lunga passeggiata.")), art.title + " " + (art.chapters.isEmpty() ? "" : art.chapters.get(0).paras));
+      Book side = Article.parse("<html><body><div class='page with sidebar'><p>" + "Una frase abbastanza lunga per essere letta. ".repeat(20) + "</p></div></body></html>", "https://a.b/");
+      check("web page: a box called \"with sidebar\" around everything is still read", side.chapters.size() == 1 && side.title.equals("a.b"), side.title);
+      check("web page: nothing to read", Article.parse("<html><body><nav><a href=/>Home</a></nav></body></html>", "https://a.b/").chapters.isEmpty(), "");
+      check("web page: its encoding", Article.decode("<meta charset=\"iso-8859-2\">Želim".getBytes("iso-8859-2"), "text/html").endsWith("Želim") && Article.decode("Привет".getBytes("windows-1251"), "text/html; charset=windows-1251").equals("Привет"), "");
+      check("shared link: alone, after a title, not in a chosen passage", "https://a.b/c".equals(Article.link("https://a.b/c")) && "https://a.b/c".equals(Article.link("Un titolo\nhttps://a.b/c")) && Article.link("“Una frase scelta”\n https://a.b/c") == null && Article.link("solo testo") == null, "");
+      check("shared link: a video goes to the PC", Article.video("https://m.youtube.com/watch?v=1") && Article.video("https://youtu.be/1") && Article.video("https://a.b/x.mp4") && !Article.video("https://www.ilpost.it/2026/12/24/x/"), "");
+      Book fb = Book.fromText("Capitolo 1\n\nPerché no? E perche’ sì, perché.\n\nSecondo paragrafo.\n\nCapitolo 2\n\nAltro: PERCHÉ?", "T");
+      List<BookFind.Hit> hits = BookFind.find(fb, "perche");
+      check("find: accents and capitals do not matter, in the book's order", hits.size() == 4 && hits.get(0).from == 0 && hits.get(3).chapter == 1 && BookFind.around(fb, hits.get(3))[1].equals("PERCHÉ") && BookFind.next(hits, 0, 1) == 3 && BookFind.next(hits, 1, 5) == 0, hits.size());
+      check("find: nothing asked, nothing found", BookFind.find(fb, "  ").isEmpty() && BookFind.find(fb, "zzz").isEmpty(), "");
+      Map<String,Object> bm = Bookmarks.make(fb, 1, 0, 1000);
+      Map<String,Object> theirs = new LinkedHashMap<>(); theirs.put("id", "b1"); theirs.put("pi", 2.0); theirs.put("label", "2 · Secondo paragrafo."); theirs.put("t", 5.0);
+      Bookmarks.Merged mg = Bookmarks.merge(fb, Arrays.asList((Object) bm), Arrays.asList((Object) theirs), new HashSet<>());
+      check("bookmarks: both sides get the other's, the place put right by its words", mg.pcChanged && mg.pc.size() == 2 && mg.here.size() == 2 && Json.num(Json.obj(mg.here.get(0)).get("p"), 9) == 1 && Json.num(Json.obj(mg.pc.get(1)).get("pi"), 9) == 2, Json.write(mg.here));
+      Bookmarks.Merged m2 = Bookmarks.merge(fb, mg.here, mg.pc, new HashSet<>());
+      check("bookmarks: nothing new, nothing sent", !m2.pcChanged && m2.here.size() == 2, "");
+      Bookmarks.Merged m3 = Bookmarks.merge(fb, mg.here, Arrays.asList((Object) theirs), new HashSet<>());
+      check("bookmarks: taken off on the PC, gone here", !m3.pcChanged && m3.here.size() == 1, Json.write(m3.here));
+      Bookmarks.Merged m4 = Bookmarks.merge(fb, Arrays.asList(), mg.pc, new HashSet<>(Arrays.asList("b1", Json.str(bm.get("id"), ""))));
+      check("bookmarks: taken off here, gone on the PC", m4.pcChanged && m4.pc.isEmpty() && m4.here.isEmpty(), Json.write(m4.pc));
+    }
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

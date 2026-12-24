@@ -26,6 +26,8 @@ public final class Colourer {
     private final String lang;
     private final Map<String, Boolean> listed = new java.util.concurrent.ConcurrentHashMap<>();
     public boolean colours = true;
+    /** The ink of the page, and its quieter one (a book has its own page colours). */
+    int ink = Ui.TEXT, dim = Ui.DIM;
 
     public Colourer(String lang) { this.lang = lang; }
 
@@ -35,15 +37,17 @@ public final class Colourer {
         final String text;
         final OnWord cb;
         final float thick;
+        final int ink;
 
-        WordSpan(String word, String state, int start, int end, String text, OnWord cb, float thick) {
+        WordSpan(String word, String state, int start, int end, String text, OnWord cb, float thick, int ink) {
+            this.ink = ink;
             this.word = word; this.state = state; this.start = start; this.end = end; this.text = text; this.cb = cb; this.thick = thick;
         }
 
         @Override public void onClick(View widget) { if (cb != null) cb.tapped(word, start, end, text); }
 
         @Override public void updateDrawState(TextPaint tp) {
-            tp.setColor(Ui.TEXT);
+            tp.setColor(ink);
             int bg = Ui.stateBg(state), line = Ui.stateLine(state);
             tp.bgColor = bg;
             tp.setUnderlineText(false);
@@ -60,8 +64,9 @@ public final class Colourer {
         final int line;                     // underline colour of the state (0 none), drawn here because the text is
         final float thick;                  // and its thickness
         final int back;                     // background colour of the state (0 none)
+        final int dim;                      // the ink of the reading
 
-        RubySpan(List<String[]> ruby, int line, float thick, int back) { this.ruby = ruby; this.line = line; this.thick = thick; this.back = back; }
+        RubySpan(List<String[]> ruby, int line, float thick, int back, int dim) { this.dim = dim; this.ruby = ruby; this.line = line; this.thick = thick; this.back = back; }
 
         private static float rubySize(android.graphics.Paint p) { return p.getTextSize() * 0.5f; }
 
@@ -91,7 +96,7 @@ public final class Colourer {
             }
             android.graphics.Paint rp = new android.graphics.Paint(paint);
             rp.setTextSize(rubySize(paint));
-            rp.setColor(Ui.DIM);
+            rp.setColor(dim);
             android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
             float base = y + fm.ascent - rp.getFontMetrics().descent * 0.2f;
             for (String[] r : ruby) {
@@ -123,14 +128,14 @@ public final class Colourer {
         for (int[] w : ws) {
             String word = text.substring(w[0], w[1]);
             String st = colours ? state(word) : "";
-            s.setSpan(new WordSpan(word, st, w[0], w[1], text, cb, thick), w[0], w[1], SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new WordSpan(word, st, w[0], w[1], text, cb, thick, ink), w[0], w[1], SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (!rubyMode.equals("off") && (rubyMode.equals("all") || st.equals("u") || st.equals("e") || st.isEmpty())) {
                 boolean hasHan = false;
                 for (int k = 0; k < word.length() && !hasHan; k++) hasHan = com.batchmine.pocket.core.Ja.isHan(word.charAt(k));
                 String[] lr = hasHan ? app.dicts.readingOf(word) : null;
                 if (lr != null) {
                     List<String[]> ru = com.batchmine.pocket.core.Ja.rubyFor(word, lr[0], lr[1]);
-                    if (!ru.isEmpty()) s.setSpan(new RubySpan(ru, Ui.stateLine(st), thick, Ui.stateBg(st)), w[0], w[1], SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    if (!ru.isEmpty()) s.setSpan(new RubySpan(ru, Ui.stateLine(st), thick, Ui.stateBg(st), dim), w[0], w[1], SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
         }

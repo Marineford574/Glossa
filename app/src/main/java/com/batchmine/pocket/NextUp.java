@@ -37,7 +37,7 @@ final class NextUp {
     static void register() { Extras.homeCard("read_next", 150, NextUp::homeCard); }
 
     /** The known share of a phone book, worked out in the background once and again after three days (you learn words in between). */
-    private static int pct(String id) {
+    static int pct(String id) {
         String[] p = App.get().prefs().getString("rnext_" + id, "").split(":");
         try { return p.length == 2 ? Integer.parseInt(p[0]) : -1; } catch (NumberFormatException e) { return -1; }
     }
@@ -64,6 +64,13 @@ final class NextUp {
             }
             app.post(() -> { counting = false; if (!a.isFinishing()) a.changed(); });
         });
+    }
+
+    /** The known share of the books of the list (Read → Your books): counted a few at a time, the page is drawn again after each. */
+    static void countShown(MainActivity a, List<MainActivity.BookInfo> shown) {
+        List<MainActivity.BookInfo> todo = new ArrayList<>();
+        for (MainActivity.BookInfo b : shown) if (old(b.id)) todo.add(b);
+        count(a, todo);
     }
 
     static List<Pick> picks(MainActivity a) {

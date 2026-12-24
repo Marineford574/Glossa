@@ -38,7 +38,7 @@ import java.util.Map;
 
 /** The main screen: Home (continue, shelves), Books, Videos, Words and Settings, with the language and the sync button on top. */
 public final class MainActivity extends Activity {
-    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14;
+    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16;
     private App app;
     private FrameLayout body;
     private TextView langBtn, status, pageTitle;
@@ -160,6 +160,7 @@ public final class MainActivity extends Activity {
         setContentView(whole);
         if (b != null) { tab = b.getString("tab", "home"); before = b.getString("before", "home"); }
         sharedText(getIntent());
+        Shortcuts.set(this);
         File crash = new File(getFilesDir(), "crash.txt");
         if (crash.isFile()) {
             File seen = new File(getFilesDir(), "crash-seen.txt");
@@ -211,6 +212,13 @@ public final class MainActivity extends Activity {
         String open = i.getStringExtra("open");
         if (open != null) { i.removeExtra("open"); body.post(() -> fromWidget(open)); return; }
         CharSequence t = null;
+        Uri file = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : Intent.ACTION_SEND.equals(i.getAction()) && !String.valueOf(i.getType()).startsWith("image/") && i.getCharSequenceExtra(Intent.EXTRA_TEXT) == null ? i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
+        if (file != null) {                                         // "Open with Glossa", or a file shared here
+            String type = i.getType();
+            i.setAction(Intent.ACTION_MAIN);
+            body.post(() -> openFile(file, type));
+            return;
+        }
         if (Intent.ACTION_SEND.equals(i.getAction()) && i.getType() != null && i.getType().startsWith("image/")) {     // a shared screenshot / photo: the PC reads it
             Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
             i.setAction(Intent.ACTION_MAIN);
@@ -223,9 +231,14 @@ public final class MainActivity extends Activity {
         else if (Intent.ACTION_SEND.equals(i.getAction())) t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         i.setAction(Intent.ACTION_MAIN);                           // handled once
         if (t == null) return;
+        String url = com.batchmine.pocket.core.Article.link(t.toString());
+        if (url != null) {
+            if (com.batchmine.pocket.core.Article.video(url)) askDownload(url); else body.post(() -> WebRead.ask(this, url));
+            return;
+        }
         String text = t.toString().trim().replaceAll("\\s+", " ");
-        if (text.isEmpty() || text.length() > 2000) return;
-        if (text.matches("https?://\\S+")) { askDownload(text); return; }
+        if (text.isEmpty()) return;
+        if (text.length() > 2000) { String whole = t.toString(); body.post(() -> WebRead.text(this, whole)); return; }      // too long for one card: read like a book
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("[\\p{L}][\\p{L}'’-]*").matcher(text);
         if (!m.find()) return;
         Cards.Request r = new Cards.Request();
@@ -240,6 +253,13 @@ public final class MainActivity extends Activity {
     /** A tap on the home screen widget: "b:<book>", "v:<file>" (a video or a podcast episode) or "lookup". */
     private void fromWidget(String open) {
         if (open.equals("lookup")) { Lookup.open(this, null); return; }
+        if (open.equals("review")) { Review.open(this); return; }
+        if (open.equals("camera")) { snapText(); return; }
+        if (open.equals("go")) {
+            String last = Shortcuts.last();
+            if (last.isEmpty()) Ui.toast(this, "Nothing begun yet"); else fromWidget(last);
+            return;
+        }
         String what = open.substring(open.indexOf(':') + 1);
         if (open.startsWith("b:")) {
             if (new File(app.dir("books"), what + ".json").isFile()) startActivity(new Intent(this, Reader.class).putExtra("id", what));
@@ -1448,13 +1468,23 @@ public final class MainActivity extends Activity {
             }
             Ui.add(l, sh, 8);
             books = new ArrayList<>(books);
+            boolean byKnown = app.prefs().getBoolean("books_by_known", false), counts = !lang.equals("hr");     // (Croatian: no word list to judge by)
+            if (counts && books.size() > 1) Ui.add(l, Kit.chips(this, new String[]{"Last opened", "Easiest first"}, byKnown ? 1 : 0, i -> { app.prefs().edit().putBoolean("books_by_known", i == 1).apply(); show(); }), 8);
             java.util.Collections.sort(books, (a, b) -> Long.compare(Math.max(app.prefs().getLong("rt_" + b.id, 0), b.file.lastModified() / 1000), Math.max(app.prefs().getLong("rt_" + a.id, 0), a.file.lastModified() / 1000)));   // the last opened on top
+            if (counts && byKnown) java.util.Collections.sort(books, (a, b) -> NextUp.pct(b.id) - NextUp.pct(a.id));
+            if (counts) {
+                List<BookInfo> shown = new ArrayList<>();
+                for (BookInfo bk : books) if (shelfOf(bk.id) == bookShelf) shown.add(bk);
+                NextUp.countShown(this, shown);
+            }
         }
         for (BookInfo bk : books) {
             if (shelfOf(bk.id) != bookShelf) continue;
             if (!bookTagFilter.isEmpty() && !Details.hasTag(Details.bookKey(bk.id), bookTagFilter)) continue;
             int[] pos = Reader.position(bk.id);
             String sub = bk.chapters + " chapters" + (pos[0] > 0 || pos[1] > 0 ? " · at chapter " + (pos[0] + 1) : "");
+            int know = lang.equals("hr") ? -1 : NextUp.pct(bk.id);
+            if (know > 0) sub = "you know " + know + "% · " + sub;
             Map<String, Object> det = Details.get(Details.bookKey(bk.id));
             String by = com.batchmine.pocket.core.Meta.line(det);
             LinearLayout it = Ui.item(this, bk.title, by.isEmpty() ? sub : by + " · " + sub, v -> { openBookId = bk.id; show(); });
@@ -3115,20 +3145,15 @@ public final class MainActivity extends Activity {
         TextView lt = Ui.text(this, pc == null ? "Not linked" : "Linked to " + pc.base.replaceFirst("^https?://", ""), 15, Ui.TEXT);
         lt.setTypeface(Ui.medium());
         lk.addView(lt);
-        TextView lh = Ui.hint(this, "On the PC: Glossa → Phone (gear menu) → switch Phone access on, copy the link and paste it here. Same Wi-Fi, or both on Tailscale.");
+        TextView lh = Ui.hint(this, "On the PC: Glossa → Phone (gear menu) → switch Phone access on. Then take a photo of the code it shows, or paste the link. Same Wi-Fi, or both on Tailscale.");
         lk.addView(lh);
+        Ui.add(lk, Ui.button(this, "Photograph the code", v -> Scan.photo(this, REQ_QR)), 0);
         android.widget.EditText link = Ui.input(this, pc == null ? "" : pc.link(), "http://192.168.1.20:8780/?t=…");
         Ui.add(lk, link, 8);
         lk.addView(Ui.buttons(this, Ui.primary(this, "Save and test", v -> {
             PcLink p = PcLink.parse(link.getText().toString());
             if (p == null) { Ui.toast(this, "That is not a Glossa link (it has ?t=… at the end)"); return; }
-            app.prefs().edit().putString("pc_link", p.link()).apply();
-            app.bg(() -> {
-                try {
-                    Map<String, Object> h = p.get("/api/pocket/hello", 6000);
-                    app.post(() -> { Ui.alert(this, "Connected", "Glossa on “" + Json.str(h.get("name"), "the PC") + "” answered." + (Boolean.TRUE.equals(h.get("anki")) ? "\nAnki is open there." : "\nAnki is not open there (cards wait until it is).")); show(); });
-                } catch (IOException e) { app.post(() -> Ui.alert(this, "Not connected", explain(e))); }
-            });
+            linkPc(p);
         }), Ui.button(this, "Forget", v -> { app.prefs().edit().remove("pc_link").apply(); show(); })));
         g.addView(lk);
         Ui.switchRow(g, "Sync by itself", "When the app opens (at most every 10 minutes). If the PC is off nothing happens.", app.prefs().getBoolean("auto_sync", true),
@@ -3617,6 +3642,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_QR || req == REQ_SNAP) {                         // the camera gives no data back: the photo is in its file
+            if (res == RESULT_OK && Scan.file(this).length() > 0) { if (req == REQ_QR) readCode(); else scanRead(Scan.uri(this)); }
+            return;
+        }
         if (res != RESULT_OK || data == null) return;
         if (req == REQ_BACKUP && data.getData() != null) { makeBackup(data.getData()); return; }
         if (req == REQ_RESTORE && data.getData() != null) { restoreBackup(data.getData()); return; }
@@ -3639,6 +3668,56 @@ public final class MainActivity extends Activity {
     }
 
     /** "Read a picture": a photo or screenshot (a sign, a menu, a page, a game) is read by the PC (tesseract / manga-ocr); the text opens in "Look up a sentence". */
+    /** A photo of a page, sign or menu, taken now: the PC reads it. */
+    private void snapText() {
+        if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
+        Scan.photo(this, REQ_SNAP);
+    }
+
+    /** The code on the PC's Phone page, from a photo of the screen. */
+    private void readCode() {
+        app.bg(() -> {
+            String t = null;
+            try { t = Scan.code(this, Scan.uri(this)); } catch (IOException | RuntimeException | OutOfMemoryError ignored) { }
+            Scan.file(this).delete();
+            PcLink p = PcLink.parse(t);
+            String got = t;
+            app.post(() -> {
+                if (p != null) linkPc(p);
+                else Ui.alert(this, got == null ? "No code found" : "Not the code of Glossa", got == null ? "Take the photo again, a little closer and straight on, so that the code fills most of the picture." : "The right one is on the PC: Glossa → Phone (gear menu), with Phone access switched on.");
+            });
+        });
+    }
+
+    /** Keeps the link and says whether the PC answers. */
+    private void linkPc(PcLink p) {
+        app.prefs().edit().putString("pc_link", p.link()).apply();
+        Ui.toast(this, "Asking the PC…");
+        app.bg(() -> {
+            try {
+                Map<String, Object> h = p.get("/api/pocket/hello", 6000);
+                app.post(() -> { Ui.alert(this, "Connected", "Glossa on “" + Json.str(h.get("name"), "the PC") + "” answered." + (Boolean.TRUE.equals(h.get("anki")) ? "\nAnki is open there." : "\nAnki is not open there (cards wait until it is).")); show(); });
+            } catch (IOException e) { app.post(() -> { Ui.alert(this, "Not connected", explain(e)); show(); }); }
+        });
+    }
+
+    /** A file from another app: a book opens at once, subtitles go to the videos. */
+    private void openFile(Uri u, String type) {
+        if (!"content".equals(u.getScheme())) return;
+        String name = nameOf(u), low = name.toLowerCase(Locale.ROOT);
+        if (Player.isSub(name)) { addVideos(java.util.Collections.singletonList(u)); return; }
+        boolean epub = low.endsWith(".epub") || type != null && type.startsWith("application/epub");
+        if (!epub && !low.endsWith(".txt") && !"text/plain".equals(type)) { Ui.toast(this, "Glossa opens books (EPUB, text) and subtitles"); return; }
+        String as = epub && !low.endsWith(".epub") ? name + ".epub" : name, lang = app.lang();
+        Ui.toast(this, "Reading the book…");
+        app.bg(() -> {
+            try {
+                String id = addBookFrom(u, as, lang);
+                app.post(() -> { show(); startActivity(new Intent(this, Reader.class).putExtra("id", id)); });
+            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", String.valueOf(e.getMessage()))); }
+        });
+    }
+
     void scanPicture() {
         if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
