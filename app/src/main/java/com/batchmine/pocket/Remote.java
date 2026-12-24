@@ -47,6 +47,7 @@ final class Remote {
         web.loadUrl(pc.link() + "&go=remote");
         box.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.setContentView(box);
+        Ui.edges(box);
         d.setOnDismissListener(x -> web.destroy());
         if (d.getWindow() != null) d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         d.show();

@@ -92,7 +92,7 @@ final class Kit {
         LinearLayout r = Ui.row(c);
         TextView t = Ui.text(c, title, 17, Ui.TEXT);          // the one heading of every page (Ui.title looks the same)
         t.setTypeface(Ui.bold());
-        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.addView(Columns.head(t), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && l != null) {
             TextView a = Ui.text(c, action, 14, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
             a.setPadding(dp(c, 12), dp(c, 10), 0, dp(c, 10));

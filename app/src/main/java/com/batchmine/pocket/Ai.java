@@ -52,7 +52,7 @@ final class Ai {
                 String out = Json.str(r.get("text"), "") + "\n\n— " + Json.str(r.get("who"), "AI");
                 App.get().post(() -> { t.setTextColor(Ui.TEXT); t.setText(out); });
             } catch (IOException | RuntimeException e) {
-                App.get().post(() -> { t.setTextColor(Ui.TEXT); t.setText(e.getMessage() == null ? e.toString() : e.getMessage()); });
+                App.get().post(() -> { t.setTextColor(Ui.TEXT); t.setText(MainActivity.explain(e)); });
             }
         });
     }
@@ -69,7 +69,7 @@ final class Ai {
                 String out = Json.str(r.get("text"), "") + "\n\n— " + Json.str(r.get("who"), "AI");
                 App.get().post(() -> { t.setTextColor(Ui.TEXT); t.setText(out); });
             } catch (IOException | RuntimeException e) {
-                App.get().post(() -> { t.setTextColor(Ui.TEXT); t.setText(e.getMessage() == null ? e.toString() : e.getMessage()); });
+                App.get().post(() -> { t.setTextColor(Ui.TEXT); t.setText(MainActivity.explain(e)); });
             }
         });
     }
@@ -91,7 +91,7 @@ final class Ai {
                 List<Object> qs = r.get("questions") instanceof List ? (List<Object>) r.get("questions") : new ArrayList<>();
                 App.get().post(() -> drawQuiz(a, box, qs, 0, new int[]{0}, Json.str(r.get("who"), "AI")));
             } catch (IOException | RuntimeException e) {
-                App.get().post(() -> first.setText(e.getMessage() == null ? e.toString() : e.getMessage()));
+                App.get().post(() -> first.setText(MainActivity.explain(e)));
             }
         });
     }

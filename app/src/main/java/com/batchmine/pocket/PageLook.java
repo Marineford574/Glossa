@@ -41,10 +41,13 @@ final class PageLook {
     /** The quieter ink (furigana, the English under a paragraph). */
     int dim() { return Ui.mix(back, ink, 0.62f); }
 
-    void dress(TextView t, String lang) {
+    /** The room at each side of a text of this SIZE (px) on a page WIDE: more than about 70 letters on a line are hard to read. */
+    int side(android.content.Context c, int wide, float size) { return Math.max(Ui.dp(c, side), Math.round((wide - 34 * size) / 2)); }
+
+    void dress(TextView t, String lang, int wide) {
         t.setLineSpacing(0, line);
         t.setTextColor(ink);
-        int pad = Ui.dp(t.getContext(), side);
+        int pad = side(t.getContext(), wide, t.getTextSize());
         t.setPadding(pad, Ui.dp(t.getContext(), 6), pad, Ui.dp(t.getContext(), 6));
         t.setJustificationMode(straight ? Layout.JUSTIFICATION_MODE_INTER_WORD : Layout.JUSTIFICATION_MODE_NONE);
         t.setHyphenationFrequency(straight ? Layout.HYPHENATION_FREQUENCY_NORMAL : Layout.HYPHENATION_FREQUENCY_NONE);      // straight edges need words parted, or there are holes

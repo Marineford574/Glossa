@@ -2,6 +2,24 @@ import com.batchmine.pocket.core.*;
 import java.io.*; import java.nio.file.*; import java.util.*;
 public class CoreTest {
   static int fails = 0;
+  /** Errors as they reach the screen. */
+  static void why() {
+      Object[][] c = {
+          {new java.net.ConnectException("failed to connect to /192.168.1.5 (port 8777) from /192.168.1.9 (port 4)"), Why.PC_GONE}, {new java.net.SocketTimeoutException("timeout"), Why.PC_GONE},
+          {new java.io.IOException("write failed: ENOSPC (No space left on device)"), Why.FULL}, {new java.io.IOException("could not cut the sound", new java.io.IOException("ENOSPC")), Why.FULL},
+          {new java.io.IOException("Groq cannot be reached", new java.net.ConnectException("x")), "Groq cannot be reached."},
+          {new java.io.FileNotFoundException("/storage/emulated/0/a.epub: open failed: ENOENT (No such file or directory)"), Why.GONE}, {new java.io.FileNotFoundException("/x: open failed: EACCES (Permission denied)"), Why.CLOSED},
+          {new SecurityException("Permission Denial: reading com.android.providers"), Why.CLOSED}, {new java.util.zip.ZipException("invalid stored block lengths"), Why.DAMAGED},
+          {new java.io.IOException("unexpected end of stream on http://192.168.1.5"), Why.BROKE}, {new java.net.SocketException("Connection reset"), Why.BROKE},
+          {new java.io.IOException("expected , or } in an object"), Why.UNREAD}, {new java.io.IOException("unknown"), Why.OLD}, {new java.io.IOException("the PC answered 404"), Why.OLD},
+          {new NullPointerException("Attempt to invoke virtual method 'int java.lang.String.length()' on a null object reference"), Why.INSIDE}, {new IllegalStateException(), Why.INSIDE}, {null, Why.INSIDE},
+          {new java.io.IOException("no text found in the EPUB"), "No text found in the EPUB."}, {new java.io.IOException("Link the PC first (Settings)"), "Link the PC first (Settings)"},
+          {new java.io.IOException(new java.net.SocketTimeoutException("timeout")), Why.PC_GONE}, {new RuntimeException(new java.io.IOException("No space left on device")), Why.FULL}};
+      for (Object[] x : c) check("why: " + x[0], Why.of((Throwable) x[0]).equals(x[1]), Why.of((Throwable) x[0]));
+      check("why: a site is not the PC", !Why.web(new java.net.UnknownHostException("api.github.com")).contains("PC") && Why.of(new java.io.IOException("GitHub answered 503")).startsWith("GitHub has a problem"), Why.web(new java.net.UnknownHostException("x")));
+      check("why: at the end of a sentence", Why.after(new NullPointerException()).equals(".") && Why.after(new java.io.IOException("ENOSPC")).equals(": " + Why.FULL), "");
+  }
+
   static void check(String name, boolean ok, Object info) { System.out.println((ok ? "  ok  " : "  FAIL ") + name + (ok ? "" : "  " + info)); if (!ok) fails++; }
   static Set<String> set(String... x) { return new HashSet<>(Arrays.asList(x)); }
   /** 24 Dec 2026, the Reader's help: sentences and the word list. */
@@ -480,6 +498,7 @@ public class CoreTest {
     }
     readHelp();
     library();
+    why();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

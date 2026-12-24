@@ -760,17 +760,12 @@ public final class MainActivity extends Activity {
         });
     }
 
-    static String explain(IOException e) {
-        String m = String.valueOf(e.getMessage());
-        if (e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException || e instanceof java.net.UnknownHostException || m.contains("timed out") || m.contains("Failed to connect"))
-            return "The PC did not answer. Is it on, with Glossa running and Phone access switched on, and is the phone on the same Wi-Fi (or Tailscale)?";
-        return m;
-    }
+    static String explain(Throwable e) { return com.batchmine.pocket.core.Why.of(e); }
 
     // ================================================================ home
     /** Like Home on the PC: what you were in the middle of, a few numbers, and the shelves of books and videos. */
     private View home() {
-        LinearLayout l = Ui.col(this);
+        LinearLayout l = new Columns(this);
         int pad = Ui.dp(this, 16);
         if ("history".equals(openMore)) {
             l.setPadding(pad, 0, pad, pad);
@@ -1296,7 +1291,7 @@ public final class MainActivity extends Activity {
         TextView b = Ui.text(this, "‹  " + name, 15, Ui.ACCENT);
         b.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
         b.setOnClickListener(v -> back.run());
-        return b;
+        return Columns.across(b);
     }
 
     /** What the book list shows of a book; read once per file version (books can be megabytes). */
@@ -2396,7 +2391,7 @@ public final class MainActivity extends Activity {
     private int wordTab;                                   // 0 saved, 1 tray, 2 waiting to be sent, 3 known
 
     private View words() {
-        LinearLayout l = Ui.col(this);
+        LinearLayout l = new Columns(this);
         int pad = Ui.dp(this, 16);
         l.setPadding(pad, Ui.dp(this, 8), pad, pad);
         WordStore ws = app.store();
@@ -2847,24 +2842,24 @@ public final class MainActivity extends Activity {
             else if (cur != null) cur.add(v);
         }
         for (List<View> vs : secs.values()) for (View v : vs) if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
-        LinearLayout l = Ui.col(this);
+        if (!secs.containsKey(settingsSec)) settingsSec = "";
+        LinearLayout l = settingsSec.isEmpty() ? Ui.col(this) : new Columns(this);
         int pad = Ui.dp(this, 16);
         l.setPadding(pad, Ui.dp(this, 8), pad, pad * 2);
-        if (!secs.containsKey(settingsSec)) settingsSec = "";
         if (!settingsSec.isEmpty()) {
-            Flow top = new Flow(this, 8);
+            Flow top = Columns.across(new Flow(this, 8));
             top.addView(backRow("Settings", () -> { settingsSec = ""; show(); }));
             Kit.add(l, top, 8);
             TextView t = Ui.text(this, niceSec(settingsSec), 22, Ui.TEXT);
             t.setTypeface(Ui.bold());
-            Kit.add(l, t, 8);
+            Kit.add(l, Columns.across(t), 8);
             for (View v : secs.get(settingsSec)) l.addView(v);
             return Ui.scroll(this, l);
         }
         // a search over every setting
         LinearLayout box = Ui.col(this);
         Kit.add(l, box, 12);
-        LinearLayout hits = Ui.group(this), page = Ui.col(this);
+        LinearLayout hits = Ui.group(this), page = new Columns(this);
         hits.setVisibility(View.GONE);
         l.addView(hits);
         l.addView(page);
@@ -2955,7 +2950,7 @@ public final class MainActivity extends Activity {
                             .setNegativeButton("Later", null)
                             .setPositiveButton("Download and install", (d, w) -> downloadUpdate(f)).show();
                 });
-            } catch (IOException e) { if (loud) app.post(() -> Ui.alert(this, "Could not check", e.getMessage())); }
+            } catch (IOException e) { if (loud) app.post(() -> Ui.alert(this, "Could not check", com.batchmine.pocket.core.Why.web(e))); }
         });
     }
 
@@ -2968,7 +2963,7 @@ public final class MainActivity extends Activity {
                     if (!Updater.install(this, apk)) Ui.alert(this, "One switch first", "Android asks you to allow this app to install apps. Switch it on, go back, and press “Check for a new version” again.");
                 });
             } catch (IOException e) { app.post(() -> { if (!isFinishing()) Ui.dialog(this).setTitle("Download failed")
-                    .setMessage(explain(e) + "\n\nIt was tried four times. The browser can fetch the same file: tap GlossaPocket.apk on the page, then open it.")
+                    .setMessage(com.batchmine.pocket.core.Why.web(e) + "\n\nIt was tried four times. The browser can fetch the same file: tap GlossaPocket.apk on the page, then open it.")
                     .setPositiveButton("Try again", (d, w) -> downloadUpdate(f)).setNegativeButton("Close", null)
                     .setNeutralButton("Open in the browser", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.page(f)))); } catch (android.content.ActivityNotFoundException x) { Ui.toast(this, "No browser found"); } }).show(); }); }
         });
@@ -3203,7 +3198,7 @@ public final class MainActivity extends Activity {
             try {
                 String id = addBookFrom(u, as, lang);
                 app.post(() -> { show(); startActivity(new Intent(this, Reader.class).putExtra("id", id)); });
-            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", String.valueOf(e.getMessage()))); }
+            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", explain(e))); }
         });
     }
 
@@ -3231,7 +3226,7 @@ public final class MainActivity extends Activity {
                     mine = null;
                 } catch (IOException | RuntimeException e) {
                     if (!here && Ocr.can(lang)) try { t = Ocr.read(this, u, lang); } catch (IOException x) { mine = x; }
-                    else if (mine == null && !here) mine = e instanceof IOException ? new IOException(explain((IOException) e)) : new IOException(String.valueOf(e));
+                    else if (mine == null && !here) mine = new IOException(explain(e), e);
                 }
             }
             String text = t;
@@ -3239,7 +3234,7 @@ public final class MainActivity extends Activity {
             app.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (!text.isEmpty()) Lookup.open(this, text);
-                else if (bad != null) Ui.alert(this, "Could not read the picture", String.valueOf(bad.getMessage()));
+                else if (bad != null) Ui.alert(this, "Could not read the picture", explain(bad));
                 else Ui.alert(this, "Nothing to read", "There is no text in that picture that could be read. Try a closer, straighter picture.");
             });
         });
@@ -3382,7 +3377,7 @@ public final class MainActivity extends Activity {
                 String id = addBookFrom(u, name, lang);
                 String title = Book.read(new File(app.dir("books"), id + ".json")).title;
                 app.post(() -> { Ui.toast(this, "“" + title + "” added"); show(); });
-            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", String.valueOf(e.getMessage()))); }
+            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", explain(e))); }
         });
     }
 
@@ -3428,7 +3423,7 @@ public final class MainActivity extends Activity {
                 String name = names.get(k);
                 if (!Player.isVideo(name)) continue;
                 try { File f = addVideo(uris.get(k), name, copies, lang); videos.add(f); was.put(f, name); n++; }
-                catch (IOException | RuntimeException e) { err = name + ": " + e.getMessage(); }
+                catch (IOException | RuntimeException e) { err = name + ": " + explain(e); }
             }
             for (int k = 0; k < uris.size(); k++) {
                 String name = names.get(k);
@@ -3444,7 +3439,7 @@ public final class MainActivity extends Activity {
                     }
                 }
                 try (InputStream in = getContentResolver().openInputStream(uris.get(k))) { Vids.save(in, dest); n++; }
-                catch (IOException | RuntimeException e) { err = name + ": " + e.getMessage(); }
+                catch (IOException | RuntimeException e) { err = name + ": " + explain(e); }
             }
             int count = n;
             String why = err;
@@ -3539,7 +3534,7 @@ public final class MainActivity extends Activity {
                 app.dicts.reload();
                 app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.toast(this, "Imported " + d.getName()); show(); });
             } catch (IOException | RuntimeException e) {
-                app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.alert(this, "Could not import", String.valueOf(e.getMessage())); });
+                app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.alert(this, "Could not import", explain(e)); });
             }
         });
     }
@@ -3565,7 +3560,7 @@ public final class MainActivity extends Activity {
                 app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.toast(this, "dict.cc: " + n + " entries"); show(); });
             } catch (IOException | RuntimeException e) {
                 out.delete();
-                app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.alert(this, "Could not import", String.valueOf(e.getMessage())); });
+                app.post(() -> { Ui.dismiss(dlg); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.alert(this, "Could not import", explain(e)); });
             }
         });
     }

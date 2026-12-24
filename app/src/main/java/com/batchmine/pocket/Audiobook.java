@@ -250,7 +250,7 @@ final class Audiobook {
                 b.put("key", key);
                 Map<String, Object> r = pc.post("/api/reader/audiosync", b, 20000);
                 said = Boolean.TRUE.equals(r.get("queued")) ? "The PC does it after what it is doing now" : "The PC is matching the voice with the text. Tap Listen again when it has finished.";
-            } catch (IOException e) { said = "Not started: " + e.getMessage(); }
+            } catch (IOException e) { said = "Not started: " + MainActivity.explain(e); }
             String s = said;
             app.post(() -> Ui.toast(a, s));
         }));

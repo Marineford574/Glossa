@@ -159,7 +159,7 @@ final class Details {
                         : "The AI (" + Json.str(r.get("who"), "?") + ") filled " + filled + " field(s)" + (sug > 0 ? " and has " + sug + " tag(s) for you to check" : "") + ". Small models get facts wrong: check them.";
                 App.get().post(() -> done.done(msg));
             } catch (IOException | RuntimeException ex) {
-                App.get().post(() -> done.done("The AI could not answer: " + (ex.getMessage() == null ? ex : ex.getMessage())));
+                App.get().post(() -> done.done("The AI could not answer: " + MainActivity.explain(ex)));
             }
         });
     }

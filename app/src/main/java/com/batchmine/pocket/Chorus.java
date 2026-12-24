@@ -169,7 +169,7 @@ final class Chorus {
                     play(sound, speed, true, null);
                 });
             } catch (IOException | RuntimeException ex) {
-                App.get().post(() -> { if (my == asked) said.setText("No sound for this line: " + MainActivity.explain(ex instanceof IOException ? (IOException) ex : new IOException(ex.getMessage()))); });
+                App.get().post(() -> { if (my == asked) said.setText("No sound for this line: " + MainActivity.explain(ex)); });
             }
         });
     }
@@ -257,7 +257,7 @@ final class Chorus {
                     if (!along && quietFor > Voice.SR * 3 / 2 && n > ref.dur * Voice.SR * 0.7) break;            // you have finished
                 }
                 got = java.util.Arrays.copyOf(all, n);
-            } catch (RuntimeException e) { err = String.valueOf(e.getMessage()); }
+            } catch (RuntimeException e) { err = "another app may be using it. Close it, then try again."; }
             finally { if (r != null) { try { r.stop(); } catch (RuntimeException ignored) { } r.release(); } }
             recording = false;
             short[] pcm = got;

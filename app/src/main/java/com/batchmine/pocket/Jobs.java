@@ -40,6 +40,18 @@ public final class Jobs extends Service {
         volatile int percent;
         volatile boolean cancelled;
         private volatile boolean paused;              // Android wants the phone back: it waits, and goes on the next time
+        private volatile PowerManager.WakeLock awake;
+        private volatile long awakeAt;
+
+        /** The phone may not fall asleep over a long batch: Android ends the hold after some hours, so it is taken again as long as something moves. */
+        private void stayAwake() {
+            PowerManager.WakeLock w = awake;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (w == null || now - awakeAt < 3600000L) return;
+            awakeAt = now;
+            try { w.acquire(HOLD); } catch (RuntimeException ignored) { }
+        }
+
         volatile Thread thread;                       // the one that works on it (woken when it is cancelled)
 
         Job(String id, String title, Body body) { this(id, title, COPY, body); }
@@ -69,12 +81,15 @@ public final class Jobs extends Service {
         boolean active() { return state.equals("waiting") || state.equals("running"); }
 
         void at(String note, double part) {
+            stayAwake();
             int p = (int) Math.round(100 * Math.max(0, Math.min(1, part)));
             if (p == percent && note.equals(this.note)) return;
             percent = p; this.note = note;
             changed(false);
         }
     }
+
+    private static final long HOLD = 5L * 3600 * 1000;
 
     interface Work<T> { T run() throws IOException; }
 
@@ -197,8 +212,12 @@ public final class Jobs extends Service {
 
     /** What Night began stops for now, because Android wants its time back: it waits, and goes on where it was the next time. */
     static void rest() {
+        synchronized (Jobs.class) { if (service != null) return; }      // you opened the app meanwhile: its own notification keeps the work going
+        pause();
+    }
+
+    private static void pause() {
         synchronized (Jobs.class) {
-            if (service != null) return;                          // you opened the app meanwhile: its own notification keeps the work going
             resting = true;
             for (Job j : ALL.values()) {
                 j.tries = 0;                                      // (it was stopped on purpose, it did not break off)
@@ -220,6 +239,7 @@ public final class Jobs extends Service {
             for (Job j : ALL.values()) some |= j.active();
         }
         if (!some) return;
+        if (c instanceof Activity) ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).cancel(ID + 1);
         if (c instanceof Activity && service == null) try { c.startForegroundService(new Intent(c, Jobs.class)); } catch (RuntimeException ignored) { }
         for (int lane = 0; lane < WIDE.length; lane++) work(lane);
     }
@@ -245,9 +265,10 @@ public final class Jobs extends Service {
             PowerManager.WakeLock wl = ((PowerManager) app.getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glossa:jobs");
             android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) app.getSystemService(WIFI_SERVICE);
             @SuppressWarnings("deprecation") android.net.wifi.WifiManager.WifiLock wifi = wm == null ? null : wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "glossa:jobs");
+            wl.setReferenceCounted(false);
             boolean gone = false;
             try {
-                try { wl.acquire(5L * 3600 * 1000); if (wifi != null) wifi.acquire(); } catch (RuntimeException ignored) { }     // (no permission for it: it goes on while the phone is awake)
+                try { wl.acquire(HOLD); if (wifi != null) wifi.acquire(); } catch (RuntimeException ignored) { }     // (no permission for it: it goes on while the phone is awake)
                 while (true) {
                     Job j = null;
                     synchronized (Jobs.class) {
@@ -258,13 +279,16 @@ public final class Jobs extends Service {
                         AT.add(j.id);
                     }
                     changed(true);
+                    j.awake = wl;
+                    j.stayAwake();
                     String err = "";
                     try { j.body.run(j); }
                     catch (IOException e) { err = MainActivity.explain(e); }
                     catch (OutOfMemoryError e) { err = "The phone ran out of memory"; }
-                    catch (RuntimeException e) { err = String.valueOf(e); if (!j.cancelled) app.report("A job stopped: " + j.title, e); }
+                    catch (RuntimeException e) { err = MainActivity.explain(e); if (!j.cancelled) app.report("A job stopped: " + j.title, e); }
                     synchronized (Jobs.class) {
                         j.thread = null;
+                        j.awake = null;
                         AT.remove(j.id);
                         Thread.interrupted();                       // a cancel that came late must not stop the next job
                         boolean later = j.paused && !err.isEmpty();
@@ -335,6 +359,25 @@ public final class Jobs extends Service {
                 .addAction(new Notification.Action.Builder(null, "Stop", PendingIntent.getService(this, 22, new Intent(this, Jobs.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)).build());
         if (run != null) b.setProgress(100, run.percent, run.percent == 0);
         return b.build();
+    }
+
+    /** From Android 15 on an app may work like this for six hours a day; then it has a few seconds to stop, or it is closed. What is not finished waits:
+     *  Night goes on with it a little at a time, and all of it goes on when you open the app (the six hours begin anew then). */
+    public void onTimeout(int startId, int type) {
+        synchronized (Jobs.class) { if (service == this) service = null; }
+        pause();
+        int left = active();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        if (left == 0) return;
+        Night.carryOn(this);
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(ID + 1, new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_pl_play).setAutoCancel(true)
+                .setContentTitle(left == 1 ? "One copy is paused" : left + " copies are paused")
+                .setContentText("Android stops an app after six hours. Tap to go on now.")
+                .setStyle(new Notification.BigTextStyle().bigText("Android stops an app after six hours of work in the background. They go on by themselves on Wi-Fi, a little at a time. Tap to go on with all of it now."))
+                .setContentIntent(PendingIntent.getActivity(this, 21, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+        changed(true);
     }
 
     private void draw() {
