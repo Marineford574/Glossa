@@ -28,6 +28,7 @@ public final class Cards {
 
     public static final class Ctx {
         public final String text; public final double start, end;
+        public String en = "";                             // its English, when it is known (the Reader)
         public Ctx(String text, double start, double end) { this.text = text; this.start = start; this.end = end; }
     }
 
@@ -38,6 +39,7 @@ public final class Cards {
         public Map<String, List<String>> picked = new LinkedHashMap<>();
         public Map<String, String> richBy = new LinkedHashMap<>();   // the meanings of the ticked entries by definition language (IT / DE / EN …)
         public String defHtml = "", freq = "", wordAudio = "";   // all dictionaries' meanings (HTML), frequency rank, "yes": add the word spoken
+        public boolean showEnglish;                        // the word card shows the translation under the sentence (the Reader; a video has it on screen)
         public String video = "", videoName = "";          // the video (a content:// or file:// link) and its file name
         public double start, end, frameAt = -1;
         /** Lines around the sentence that the popup can add to it (nearest first); for a video each has its time. */
@@ -47,7 +49,7 @@ public final class Cards {
             Request r = new Request();
             r.lang = lang; r.kind = kind; r.word = word; r.surface = surface; r.sentence = sentence; r.translation = translation;
             r.ipa = ipa; r.title = title; r.glosses = new ArrayList<>(glosses); r.picked = new LinkedHashMap<>(picked); r.video = video; r.videoName = videoName; r.defHtml = defHtml; r.richBy = new LinkedHashMap<>(richBy); r.freq = freq; r.wordAudio = wordAudio;
-            r.start = start; r.end = end; r.frameAt = frameAt; r.before = before; r.after = after;
+            r.start = start; r.end = end; r.frameAt = frameAt; r.before = before; r.after = after; r.showEnglish = showEnglish;
             return r;
         }
     }

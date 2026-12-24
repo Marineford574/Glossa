@@ -32,6 +32,9 @@ public final class PcLink {
 
     public String link() { return base + "/?t=" + token; }
 
+    /** The PC runs a Glossa that does not have what was asked for yet. */
+    public static final class Missing extends IOException { Missing(String why) { super(why); } }
+
     public interface Bytes { void progress(long done, long total); boolean cancelled(); }
 
     public Map<String, Object> get(String path, int timeoutMs) throws IOException { return Json.obj(call("GET", path, null, timeoutMs)); }
@@ -64,6 +67,7 @@ public final class PcLink {
             if (code >= 400) {
                 String err = parsed instanceof Map ? Json.str(Json.obj(parsed).get("error"), "") : "";
                 if (code == 404 && err.isEmpty()) err = "this Glossa is too old for the phone app: update it on the PC";
+                if (code == 404) throw new Missing(err);
                 throw new IOException(err.isEmpty() ? "the PC answered " + code : err);
             }
             return parsed;
