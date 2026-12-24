@@ -1604,7 +1604,7 @@ public final class MainActivity extends Activity {
             else if (w == 2) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
             else if (w == 3) ratingsDialog(bk);
             else Ui.dialog(this).setTitle("Delete “" + bk.title + "”?").setMessage("The book is removed from the phone (the PC keeps its copy).")
-                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
+                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); English.forget(bk.id); Stress.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
         });
     }
 

@@ -147,6 +147,8 @@ public class ReadHelpTest {
         java.util.List<String> ps = java.util.Arrays.asList(P0, P1);
         assertEquals(2, again.bits(0, "Uno", ps, 1).size());
         assertEquals(1, asked);
+        English.forget("pcabc");
+        assertEquals(0, app.dir("english").listFiles().length);
         assertEquals("The cat fled.", English.part(again.bits(0, "Uno", ps, 1), 17, 32));
     }
 
@@ -203,6 +205,9 @@ public class ReadHelpTest {
         until(() -> came[0]);
         assertEquals(2, s.of(P0).size());
         assertEquals(3, s.of(P0).get(0).at);
+        new File(app.dir("stress"), "pcabc_x_0.json").createNewFile();                        // another book's
+        Stress.forget("pcabc");
+        assertEquals(1, app.dir("stress").listFiles().length);
         assertTrue(s.of(P0).get(0).sure && !s.of(P0).get(0).dots && !s.of(P0).get(1).sure && s.of(P0).get(1).dots);
     }
 }

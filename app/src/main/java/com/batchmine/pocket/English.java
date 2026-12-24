@@ -53,6 +53,12 @@ final class English {
         match = new Parallel(id);
     }
 
+    /** A book was deleted: what was kept beside it goes too. */
+    static void forget(String id) {
+        String n = id.replaceAll("[^\\w.-]", "_");
+        for (String end : new String[]{".json", ".pub.json", ".par.json"}) new File(App.get().dir("english"), n + end).delete();
+    }
+
     /** "The computer's English" was chosen although there is a published translation. */
     boolean machine() { return App.get().prefs().getBoolean("en_mt_" + id, false); }
 
