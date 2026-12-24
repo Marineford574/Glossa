@@ -315,7 +315,7 @@ final class PcMore {
         return out;
     }
 
-    private static String plain(String s) { return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).trim(); }
+    private static String plain(String s) { return com.batchmine.pocket.core.Plain.of(s).trim(); }
 
     private static Map<String, String> names(Map<String, Object> r, String what, String key) {
         Map<String, String> m = new LinkedHashMap<>();

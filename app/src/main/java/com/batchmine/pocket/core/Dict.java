@@ -158,8 +158,8 @@ public final class Dict implements Closeable {
 
     static final String[][] LANG_NAMES = {
         {"it", "italian", "italiano"}, {"de", "german", "deutsch"}, {"hr", "croatian", "hrvatski"}, {"en", "english"}, {"fr", "french", "français", "francais"},
-        {"es", "spanish", "español", "espanol"}, {"pt", "portuguese", "português", "portugues"}, {"nl", "dutch", "nederlands"}, {"ru", "russian"},
-        {"pl", "polish", "polski"}, {"sr", "serbian"}, {"bs", "bosnian"}, {"sl", "slovenian", "slovene"}, {"cs", "czech"}, {"sv", "swedish"},
+        {"es", "spanish", "español", "espanol"}, {"hu", "hungarian", "magyar"}, {"bg", "bulgarian", "български"}, {"sk", "slovak", "slovenčina"}, {"grc", "ancient greek"}, {"pt", "portuguese", "português", "portugues"}, {"nl", "dutch", "nederlands"}, {"ru", "russian"},
+        {"pl", "polish", "polski"}, {"sr", "serbian"}, {"bs", "bosnian"}, {"sl", "slovenian", "slovene", "slovenščina"}, {"cs", "czech"}, {"sv", "swedish"},
         {"ja", "japanese", "jmdict", "jitendex", "jmnedict", "nhk", "日本語"}, {"zh", "chinese"}, {"ko", "korean"}, {"la", "latin"}, {"el", "greek"}};
 
     /** The language a dictionary's title names: "Leipzig Italian Mixed-Typical" → it, "wty-de-en" → de (its first code); "" when it names none. */
@@ -168,10 +168,14 @@ public final class Dict implements Closeable {
         if (t.matches(".*(jmdict|jitendex|jmnedict|kanjidic|nhk).*") ) return "ja";          // "JMdict (English)" is Japanese, not English
         java.util.regex.Matcher w = java.util.regex.Pattern.compile("^(?:wty|kty)[-_]([a-z]{2,3})[-_]").matcher(t);
         if (w.find()) return w.group(1);
+        String best = "";
+        int at = Integer.MAX_VALUE;
         for (String[] l : LANG_NAMES)
-            for (int i = 1; i < l.length; i++)
-                if (java.util.regex.Pattern.compile("(^|[^\\p{L}])" + java.util.regex.Pattern.quote(l[i]) + "($|[^\\p{L}])").matcher(t).find()) return l[0];
-        return "";
+            for (int i = 1; i < l.length; i++) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:^|[^\\p{L}])" + java.util.regex.Pattern.quote(l[i]) + "(?:$|[^\\p{L}])").matcher(t);
+                if (m.find() && m.start() < at) { at = m.start(); best = l[0]; }                          // "Hungarian-English": the first one named
+            }
+        return best;
     }
 
     /** [term, reading, defTags, rules, score, glossary, sequence, termTags] */

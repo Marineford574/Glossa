@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -51,6 +50,9 @@ public final class Reader extends Activity {
     private English english;                   // the translation beside the text
     private final Set<Integer> enOpen = new HashSet<>(), enAsked = new HashSet<>();    // paragraphs of this chapter whose English is shown / asked for
     private boolean enFailed;
+    private int litPara = -1;                   // the sentence lit together with its English: the paragraph, and which of its pieces
+    private int litBit = -1;
+    private Stress stress;                      // stress marks (Russian, Bulgarian)
     private WordBar wordBar;
     private float size = 19;
     private int base, count;                     // the page on screen: paragraphs base .. base+count-1 of the chapter
@@ -66,6 +68,12 @@ public final class Reader extends Activity {
     private int speakAt = -1;
     private int sayFrom = -1, sayTo = -1;           // read-along (8 Dec 2026): the word being said in paragraph speakAt
     private android.widget.ImageView listenIcon;
+    private PageLook look;                          // the page's colours, line spacing and margins (24 Dec 2026)
+    private Turner turner;                          // a tap at the edge and the volume keys turn the page
+    private FindBar finder;
+    private PageMarks marks;
+    private android.widget.ImageView markBtn;
+    private FrameLayout frame;
     private Audiobook audio;                        // the narrator's voice, for a book whose audiobook is on the PC (22 Dec 2026)
     private boolean follow = true, byHand, wordOpen;  // follow: the page goes along with the audiobook; byHand: you scroll; wordOpen: paused for a word
     private long sawAt;
@@ -119,6 +127,7 @@ public final class Reader extends Activity {
         if (book.chapters.isEmpty()) { Ui.toast(this, "This book has no text"); finish(); return; }
         col = new Colourer(app.lang().equals(book.lang) || book.lang.isEmpty() ? app.lang() : book.lang);
         col.colours = app.flag("colours", true);
+        marks = new PageMarks(book);
         size = sp.getFloat(app.lk("fs"), sp.getFloat("fs", 19));
         chapter = Math.max(0, Math.min(sp.getInt("rc_" + id, 0), book.chapters.size() - 1));
         firstPara = Math.max(0, sp.getInt("rp_" + id, 0));
@@ -126,11 +135,10 @@ public final class Reader extends Activity {
 
         Ui.bars(this);
         // the text fills the screen; the bars lie over it and slide away while you scroll down, back while you scroll up
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Ui.BG);
+        frame = new FrameLayout(this);
         list = new ListView(this);
         list.setDividerHeight(0);
-        list.setBackgroundColor(Ui.BG);
+        dress();
         list.setClipToPadding(false);
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             private int state, lastFirst = -1, lastTop, moved;
@@ -185,6 +193,9 @@ public final class Reader extends Activity {
         chapLine.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
         under.addView(chapLine, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         pcSign = new PcSign(this);
+        under.addView(smallBtn(R.drawable.ic_mn_search, "Find in the book", v -> finder.open()));
+        markBtn = smallBtn(R.drawable.ic_rd_mark_o, "Bookmark this page", v -> bookmark());
+        under.addView(markBtn);
         under.addView(pcSign.view);
         top.addView(under);
         View line = new View(this);
@@ -206,6 +217,8 @@ public final class Reader extends Activity {
         bottom.addView(warmBar);
         audio = new Audiobook(this, book, voicePage);
         bottom.addView(audio.view());
+        finder = new FindBar(this, book, findPage);
+        bottom.addView(finder.view());
         wordBar = new WordBar(this, this::soft);
         bottom.addView(wordBar.view());
         navBarV = navBar();
@@ -232,7 +245,10 @@ public final class Reader extends Activity {
         list.setPadding(0, (book.manga ? 0 : top.getMeasuredHeight()) + Ui.dp(this, 8), 0, bottom.getMeasuredHeight() + Ui.dp(this, 24));
         english = new English(book.id, lang());
         english.findPublished(() -> { if (!isFinishing()) refresh(); });
+        turner = new Turner(this, sp, list, turned);
+        english.match.refresh(book, () -> { if (!isFinishing()) refresh(); });
         draw(false);
+        marks.sync(this::showMark);
         if (base + list.getFirstVisiblePosition() == 0 && firstPara == 0) wordsFirst();
         if (getIntent().getBooleanExtra("listen", false)) { getIntent().removeExtra("listen"); listen(); }
     }
@@ -245,6 +261,14 @@ public final class Reader extends Activity {
         iv.setContentDescription(what);
         iv.setOnClickListener(l);
         iv.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        return iv;
+    }
+
+    private android.widget.ImageView smallBtn(int res, String what, View.OnClickListener l) {
+        android.widget.ImageView iv = (android.widget.ImageView) iconBtn(res, what, l);
+        iv.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
+        iv.setColorFilter(Ui.DIM);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 36)));
         return iv;
     }
 
@@ -319,6 +343,7 @@ public final class Reader extends Activity {
 
     private void progress() {
         if (bookBar == null || list == null) return;
+        showMark();
         int before = 0, all = Math.max(1, book.paraCount());
         for (int i = 0; i < chapter && i < book.chapters.size(); i++) before += book.chapters.get(i).paras.size();
         float f = (before + base + list.getFirstVisiblePosition()) / (float) all;
@@ -337,7 +362,7 @@ public final class Reader extends Activity {
         bottomBox.animate().translationY(show ? 0 : bottomBox.getHeight()).setDuration(180).start();
     }
 
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return Pad.key(this, e, "reader", this::pad) || super.dispatchKeyEvent(e); }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return turner != null && turner.key(e) || Pad.key(this, e, "reader", this::pad) || super.dispatchKeyEvent(e); }
 
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) { return Pad.motion(this, e, "reader", this::pad) || super.dispatchGenericMotionEvent(e); }
 
@@ -350,7 +375,8 @@ public final class Reader extends Activity {
             case "pick": {
                 List<TextView> tvs = new ArrayList<>();
                 for (int c = 0; c < list.getChildCount(); c++) if (list.getChildAt(c) instanceof TextView) tvs.add((TextView) list.getChildAt(c));
-                if (!Pad.Picker.start(this, tvs, null)) Ui.toast(this, "No words on this page yet");
+                Runnable pick = () -> { if (!Pad.Picker.start(this, tvs, null)) Ui.toast(this, "No words on this page yet"); };
+                if (look.loosen(tvs)) list.post(() -> list.post(pick)); else pick.run();
                 return true;
             }
             case "back": onBackPressed(); return true;
@@ -358,7 +384,92 @@ public final class Reader extends Activity {
         }
     }
 
-    @Override public void onBackPressed() { if (wordBar != null && wordBar.showing()) wordBar.hide(); else if (!barsShown) bars(true); else super.onBackPressed(); }
+    @Override public void onBackPressed() { if (wordBar != null && wordBar.showing()) wordBar.hide(); else if (finder != null && finder.showing()) finder.close(); else if (!barsShown) bars(true); else super.onBackPressed(); }
+
+    // ---------------------------------------------------------------- turning the page, its look, find, bookmarks (24 Dec 2026)
+    private void dress() {
+        look = new PageLook(sp);
+        col.ink = look.ink;
+        col.dim = look.dim();
+        frame.setBackgroundColor(look.back);
+        list.setBackgroundColor(look.back);
+        list.setCacheColorHint(0);
+    }
+
+    private final Turner.Page turned = new Turner.Page() {
+        @Override public int[] seen() { return new int[]{seeTop(), seeBottom()}; }
+        @Override public void clear() { bars(false); if (audio.open()) followed(false); list.post(Reader.this::progress); }
+        @Override public void beyond(boolean forward) {
+            if (!forward && chapter == 0 && base == 0) { bars(true); return; }
+            if (forward && chapter == book.chapters.size() - 1 && base + count >= book.chapters.get(chapter).paras.size()) { bars(true); Ui.toast(Reader.this, "The end of the book"); return; }
+            step(forward);
+            if (!forward) { list.setSelection(count - 1); list.post(() -> Turner.scroll(list, 1 << 20)); }      // back: to the end of what comes before
+        }
+        @Override public boolean sounds() { return speaking || audio.open(); }
+    };
+
+    private final FindBar.Page findPage = new FindBar.Page() {
+        @Override public int[] here() { return new int[]{chapter, base + list.getFirstVisiblePosition()}; }
+        @Override public void go(com.batchmine.pocket.core.BookFind.Hit h) {
+            if (h.chapter != chapter || h.para < base || h.para >= base + count) { stopListening(); chapter = h.chapter; firstPara = h.para; draw(false); }
+            else refresh();
+            bars(true);
+            list.setSelection(h.para - base);
+            list.post(() -> {                                                   // a long paragraph: down to the line of the word
+                int[] y = lineOf(h.para, h.from);
+                if (y != null && y[1] > seeBottom() - Ui.dp(Reader.this, 24)) Turner.scroll(list, y[0] - seeTop() - (seeBottom() - seeTop()) / 4);
+            });
+        }
+        @Override public void redraw() { refresh(); }
+    };
+
+    /** The paragraphs on the screen: {first, last}. */
+    private int[] onScreen() {
+        int from = base + list.getFirstVisiblePosition(), to = Math.max(from, base + list.getLastVisiblePosition());
+        View c0 = list.getChildAt(0);
+        if (c0 != null && to > from && c0.getBottom() <= seeTop() + Ui.dp(this, 8)) from++;      // only its last bit, under the bar
+        return new int[]{from, to};
+    }
+
+    private void bookmark() {
+        int[] s = onScreen();
+        boolean on = marks.toggle(chapter, s[0], s[1], this::showMark);
+        Buzz.tick(markBtn);
+        showMark();
+        Ui.toast(this, on ? "Bookmarked: find it under Contents" : "Bookmark removed");
+    }
+
+    private int markShown = -1;
+
+    private void showMark() {
+        if (markBtn == null || list == null || marks == null) return;
+        int[] s = onScreen();
+        int on = marks.at(chapter, s[0], s[1]) != null ? 1 : 0;
+        if (on == markShown) return;
+        markShown = on;
+        markBtn.setImageResource(on == 1 ? R.drawable.ic_rd_mark : R.drawable.ic_rd_mark_o);
+        markBtn.setColorFilter(on == 1 ? Ui.ACCENT : Ui.DIM);
+        markBtn.setContentDescription(on == 1 ? "Take the bookmark off" : "Bookmark this page");
+    }
+
+    private void bookmarksSheet() {
+        List<Object> all = marks.all();
+        if (all.isEmpty()) { Ui.alert(this, "Bookmarks", "None yet. The ribbon under the title marks the page you are on."); return; }
+        LinearLayout l = Ui.col(this);
+        l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 16));
+        android.app.Dialog[] d = new android.app.Dialog[1];
+        LinearLayout g = Ui.group(this);
+        for (Object o : all) {
+            Map<String, Object> m = com.batchmine.pocket.core.Json.obj(o);
+            int c = (int) com.batchmine.pocket.core.Json.num(m.get("c"), 0), p = (int) com.batchmine.pocket.core.Json.num(m.get("p"), 0);
+            if (c < 0 || c >= book.chapters.size()) continue;
+            View[] row = new View[1];
+            View off = iconBtn(R.drawable.ic_mn_trash, "Remove this bookmark", v -> { marks.remove(m, this::showMark); markShown = -1; showMark(); row[0].setVisibility(View.GONE); });
+            row[0] = Ui.srow(g, com.batchmine.pocket.core.Json.str(m.get("label"), "") + "…", (c + 1) + " · " + book.chapters.get(c).title, off, v -> { Ui.dismiss(d[0]); stopListening(); chapter = c; firstPara = Math.max(0, p); draw(false); });
+        }
+        l.addView(g);
+        d[0] = Ui.sheet(this, "Bookmarks", Ui.scroll(this, l), true);
+    }
 
     // ---------------------------------------------------------------- pages
     /** How much of a chapter is on one page: 0 = the whole chapter, otherwise about this many characters. */
@@ -450,7 +561,11 @@ public final class Reader extends Activity {
         android.app.Dialog[] d = new android.app.Dialog[1];
         View cur = null;
         int nh = highlights().length();
-        Ui.add(l, Ui.small(this, "✎ Highlights (" + nh + ")", v -> { Ui.dismiss(d[0]); highlightsSheet(); }), 4);
+        Flow tools = new Flow(this, 8);
+        tools.addView(Kit.assist(this, "Find", "Find in the book", false, v -> { Ui.dismiss(d[0]); finder.open(); }));
+        tools.addView(Kit.assist(this, "Bookmarks (" + marks.all().size() + ")", "Bookmarks", false, v -> { Ui.dismiss(d[0]); bookmarksSheet(); }));
+        tools.addView(Kit.assist(this, "Highlights (" + nh + ")", "Highlights", false, v -> { Ui.dismiss(d[0]); highlightsSheet(); }));
+        Ui.add(l, tools, 8);
         for (int i = 0; i < book.chapters.size(); i++) {
             final int k = i;
             LinearLayout r = Ui.row(this);
@@ -506,6 +621,11 @@ public final class Reader extends Activity {
             options();
         }));
         l.addView(g);
+        l.addView(Ui.section(this, "Page"));
+        LinearLayout g1 = Ui.group(this);
+        PageLook.rows(this, g1, sp, () -> { dress(); draw(true); });
+        Turner.rows(g1, sp);
+        l.addView(g1);
         l.addView(Ui.section(this, "Words"));
         LinearLayout g2 = Ui.group(this);
         Ui.switchRow(g2, "Colour the unknown words", "Off: plain text; tapping a word still opens its card.", col.colours, (b, on) -> {
@@ -522,6 +642,12 @@ public final class Reader extends Activity {
                 sp.getBoolean("rd_pageknown", false), (b, on) -> sp.edit().putBoolean("rd_pageknown", on).apply());
         Menu.segRow(g2, "Words first: a new chapter's commonest new words before you read it", new String[]{"Offer", "Always", "Off"}, java.util.Arrays.asList(Study.MODES).indexOf(warmMode()), i -> sp.edit().putString("rd_warm", Study.MODES[i]).apply());
         Ui.pickRow(g2, "Words first for this chapter", "", v -> { Ui.dismiss(opts[0]); warm(true); });
+        Ui.pickRow(g2, "Words you don't know yet", "with meanings", v -> { Ui.dismiss(opts[0]); wordList(); });
+        if (Stress.knows(lang())) Ui.switchRow(g2, "Stress marks", "Where the stress falls (" + ("bg".equals(lang()) ? "чета\u0301" : "чита\u0301ть, and ё for е") + "), drawn over the letters. Cards keep the plain word.", Stress.on(lang()), (b, on) -> {
+            Stress.set(lang(), on);
+            if (on) stressMarks(true);
+            refresh();
+        });
         if (!"en".equals(lang())) Ui.pickRow(g2, "English beside the text", EN_NAMES[java.util.Arrays.asList(EN_KEYS).indexOf(enMode())], v -> { Ui.dismiss(opts[0]); englishMenu(); });
         Ui.pickRow(g2, "Mark this chapter's words as known…", "", v -> chapterKnown());
         Ui.pickRow(g2, "✨ What is this chapter about?", "The AI on the PC tells you, and lists the words to know. No spoilers.", v -> {
@@ -549,37 +675,10 @@ public final class Reader extends Activity {
 
     // ---------------------------------------------------------------- the word list (the PC's side panel)
     private void wordList() {
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 16));
-        android.app.Dialog[] d = new android.app.Dialog[1];
-        if (unknown.isEmpty()) l.addView(Ui.hint(this, "No unknown words in this chapter."));
-        else {
-            Ui.add(l, Ui.primary(this, "Learn the commonest first", v -> { Ui.dismiss(d[0]); warm(true); }), 4);
-            l.addView(Ui.hint(this, "This chapter's words you don't know yet, the most frequent first. Tap one to go to it."));
-            LinearLayout g = Ui.group(this);
-            int n = 0;
-            for (Map.Entry<String, Integer> e : unknown.entrySet()) {
-                if (++n > 300) break;
-                String w = e.getKey();
-                Ui.srow(g, w, null, Ui.text(this, e.getValue() + "×", 13, Ui.DIM), v -> { Ui.dismiss(d[0]); findWord(w); });
-            }
-            l.addView(g);
-            Ui.add(l, Ui.button(this, "Mark all " + unknown.size() + " as known…", v -> { Ui.dismiss(d[0]); chapterKnown(); }), 12);
-        }
-        d[0] = Ui.sheet(this, "Unknown words · chapter " + (chapter + 1), Ui.scroll(this, l), !unknown.isEmpty());
-    }
-
-    private void findWord(String w) {
-        List<String> ps = book.chapters.get(chapter).paras;
-        for (int i = 0; i < ps.size(); i++) {
-            for (int[] t : Subs.words(ps.get(i))) {
-                if (ps.get(i).substring(t[0], t[1]).equalsIgnoreCase(w)) {
-                    if (i < base || i >= base + count) { firstPara = i; draw(false); }
-                    else list.setSelection(i - base);
-                    return;
-                }
-            }
-        }
+        WordList.show(this, lang(), book, chapter, col, (c, p, w) -> {
+            if (c != chapter || p < base || p >= base + count) { chapter = c; firstPara = p; draw(false); }
+            else list.setSelection(p - base);
+        }, () -> warm(true), this::soft);
     }
 
     /** Counts this chapter's unknown words (off the screen's thread), for the line under the text and the word list. */
@@ -747,7 +846,15 @@ public final class Reader extends Activity {
                 .putFloat("rf_" + book.id, (before + pos) / (float) all).putLong("rt_" + book.id, System.currentTimeMillis()).apply();
     }
 
-    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { Stopwatch.active(); return super.dispatchTouchEvent(e); }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        Stopwatch.active();
+        if (turner == null || !turner.touch(e)) return super.dispatchTouchEvent(e);
+        android.view.MotionEvent c = android.view.MotionEvent.obtain(e);         // the word under the finger is not opened
+        c.setAction(android.view.MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(c);
+        c.recycle();
+        return true;
+    }
 
     @Override protected void onResume() { super.onResume(); Stopwatch.start("read", book == null ? "" : "b:" + book.id, null); if (pcSign != null) pcSign.start(); if (audio != null) audio.onResume(); }
 
@@ -762,7 +869,7 @@ public final class Reader extends Activity {
 
     private void draw(boolean keep) {
         Book.Chapter ch = book.chapters.get(chapter);
-        if (enChapter != chapter) { enChapter = chapter; enOpen.clear(); enAsked.clear(); enFailed = false; warmBar.setVisibility(View.GONE); }
+        if (enChapter != chapter) { enChapter = chapter; enOpen.clear(); enAsked.clear(); enFailed = false; litPara = litBit = -1; warmBar.setVisibility(View.GONE); }
         List<int[]> pg = pages();
         int at = keep ? base + list.getFirstVisiblePosition() : firstPara;
         boolean lastTop = at < 0;
@@ -812,19 +919,17 @@ public final class Reader extends Activity {
             @Override public Object getItem(int i) { return ch.paras.get(base + i); }
             @Override public long getItemId(int i) { return i; }
             @Override public View getView(int i, View v, ViewGroup parent) {
-                TextView t = v instanceof TextView ? (TextView) v : new TextView(Reader.this);
+                Stress.Text t = v instanceof Stress.Text ? (Stress.Text) v : new Stress.Text(Reader.this);
                 t.setTextSize(size);
-                t.setLineSpacing(0, 1.35f);
-                t.setTextColor(Ui.TEXT);
                 t.setTypeface(face);
-                int pad = Ui.dp(Reader.this, 18);
-                t.setPadding(pad, Ui.dp(Reader.this, 6), pad, Ui.dp(Reader.this, 6));
-                t.setMovementMethod(LinkMovementMethod.getInstance());
+                look.dress(t, lang());
+                look.words(t);
                 t.setHighlightColor(0x553584E4);
                 final int k = base + i;
-                t.setBackgroundColor(k == speakAt ? Ui.mix(Ui.BG, Ui.ACCENT, 0.12f) : 0x00000000);
+                t.setBackgroundColor(k == speakAt ? Ui.mix(look.back, Ui.ACCENT, 0.12f) : 0x00000000);
                 t.setTag(k);
                 if ("always".equals(enMode()) && !enFailed) askEnglish(k, false);
+                t.marks(Stress.on(lang()) ? stress.of(ch.paras.get(k)) : new ArrayList<>());
                 CharSequence s = cache.get(k);
                 if (s != null) t.setText(deco(k, s));
                 else {
@@ -835,6 +940,7 @@ public final class Reader extends Activity {
             }
         };
         list.setAdapter(ad);
+        stressMarks(false);
         textOf = k -> { CharSequence c = cache.get(k); return c != null ? c : ch.paras.get(k); };
         list.setOnItemLongClickListener((par, v, i, id) -> { highlightAsk(base + i); return true; });
         // after a card or "known": the page keeps its colours; the paragraphs are coloured again off screen and only then swapped in, so
@@ -904,46 +1010,88 @@ public final class Reader extends Activity {
 
     private String enMode() { String m = sp.getString("rd_english", "tap"); return "en".equals(lang()) ? "off" : java.util.Arrays.asList(EN_KEYS).contains(m) ? m : "tap"; }
 
-    private String englishOf(int k) { Book.Chapter ch = book.chapters.get(chapter); return english == null || k >= ch.paras.size() ? null : english.of(chapter, ch.title, ch.paras, k); }
+    /** The English of paragraph K when it is on the phone, piece by piece. */
+    private List<English.Bit> englishOf(int k) { Book.Chapter ch = book.chapters.get(chapter); return english == null || k < 0 || k >= ch.paras.size() ? null : english.bits(chapter, ch.title, ch.paras, k); }
 
-    /** What stands after paragraph K: a small EN to tap, or its English on lines of its own (a tap hides it). Null: nothing. */
-    private CharSequence englishTail(int k) {
-        String m = enMode(), have = englishOf(k);
-        boolean open = enOpen.contains(k) || "always".equals(m) && have != null;
-        if (!open && (!"tap".equals(m) || have == null && app.pc() == null)) return null;
-        String t = !open ? "\u00A0 EN\u00A0" : have != null ? "\n" + have.replace('\u2028', '\n') : "\n…";
+    private boolean englishShown(int k, List<English.Bit> have) { return enOpen.contains(k) || "always".equals(enMode()) && have != null; }
+
+    private static CharSequence span(String t, float size, int colour, Runnable tap) {
         android.text.SpannableString s = new android.text.SpannableString(t);
-        s.setSpan(new android.text.style.RelativeSizeSpan(open ? 0.84f : 0.62f), 0, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        boolean lit = open;
+        s.setSpan(new android.text.style.RelativeSizeSpan(size), 0, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.setSpan(new android.text.style.ClickableSpan() {
-            @Override public void onClick(View v) { if (!"always".equals(enMode())) englishTap(k); }
-            @Override public void updateDrawState(android.text.TextPaint p) { p.setColor(lit ? Ui.DIM : Ui.mix(Ui.BG, Ui.ACCENT, 0.75f)); p.setUnderlineText(false); }
+            @Override public void onClick(View v) { tap.run(); }
+            @Override public void updateDrawState(android.text.TextPaint p) { p.setColor(colour); p.setUnderlineText(false); }
         }, 0, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return s;
     }
 
+    /** What stands after paragraph K: a small EN to tap, or its English on lines of its own. A tap on one of its sentences lights the sentence it
+     *  translates; slanted = the match is only likely. Null: nothing. */
+    private CharSequence englishTail(int k) {
+        String m = enMode();
+        List<English.Bit> have = "off".equals(m) && !enOpen.contains(k) ? null : englishOf(k);
+        if (!englishShown(k, have)) return !"tap".equals(m) || have == null && app.pc() == null ? null : span("\u00A0 EN\u00A0", 0.62f, Ui.mix(look.back, Ui.ACCENT, 0.75f), () -> englishTap(k));
+        if (have == null) return span("\n…", 0.84f, look.dim(), () -> englishTap(k));
+        android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder("\n");
+        for (int i = 0; i < have.size(); i++) {
+            English.Bit b = have.get(i);
+            int bit = i, from = s.length();
+            boolean lit = k == litPara && i == litBit;
+            s.append(span(b.en.replace('\u2028', '\n'), 0.84f, lit ? look.ink : look.dim(), () -> light(k, bit)));
+            if (!b.sure) s.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.ITALIC), from, s.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (lit) s.setSpan(new android.text.style.BackgroundColorSpan(litColour()), from, s.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (i + 1 < have.size()) s.append(' ');
+        }
+        if (!"always".equals(m)) s.append(span("\u00A0 hide\u00A0", 0.62f, Ui.mix(look.back, Ui.ACCENT, 0.75f), () -> englishTap(k)));
+        return s;
+    }
+
+    private int litColour() { return Ui.mix(look.back, Ui.ACCENT, 0.3f); }
+
+    /** Lights a sentence and its English together (again: takes the light off). */
+    private void light(int k, int bit) {
+        int was = litPara;
+        boolean off = litPara == k && litBit == bit;
+        litPara = off ? -1 : k;
+        litBit = off ? -1 : bit;
+        if (was >= 0 && was != k) redrawPara(was);
+        redrawPara(k);
+    }
+
     private void englishTap(int k) {
-        if (enOpen.remove(k)) { redrawPara(k); return; }
+        if (enOpen.remove(k)) { if (litPara == k) litPara = litBit = -1; redrawPara(k); return; }
         enOpen.add(k);
         redrawPara(k);
         askEnglish(k, true);
     }
 
-    /** Asks the PC for paragraph K when it is not here yet. TOLD: you tapped, so a failure is said. */
+    /** Asks the PC for paragraph K when it is not here yet. TOLD: you tapped, so a failure is said (and what a published translation has no match
+     *  for is translated too). */
     private void askEnglish(int k, boolean told) {
-        if (englishOf(k) != null || !enAsked.add(k)) return;
+        if (enAsked.contains(k) || !told && english.published() || englishOf(k) != null) return;
         int c = chapter;
         String para = book.chapters.get(c).paras.get(k);
         if (para.trim().isEmpty()) return;
-        english.ask(para, (t, err) -> {
+        enAsked.add(k);
+        english.ask(java.util.Collections.singletonList(para), err -> {
             if (isFinishing() || c != chapter) return;
             enAsked.remove(k);
-            if (t == null) {
+            if (!err.isEmpty()) {
                 enOpen.remove(k);
                 if (told || !enFailed) Ui.toast(this, "No English: " + err);
                 enFailed = true;                              // "Always" does not go on asking a PC that is off
             } else enFailed = false;
             redrawPara(k);
+        });
+    }
+
+    /** Where the stress falls in this chapter. TOLD: you just turned it on. */
+    private void stressMarks(boolean told) {
+        if (!Stress.on(lang())) return;
+        if (stress == null) stress = new Stress(book.id, lang());
+        stress.open(chapter, book.chapters.get(chapter).paras, () -> { if (!isFinishing()) refresh(); }, why -> {
+            if (isFinishing()) return;
+            if (told) { Stress.set(lang(), false); Ui.alert(this, "Stress marks", why); refresh(); }
         });
     }
 
@@ -954,15 +1102,21 @@ public final class Reader extends Activity {
         Menu.radios(m.group(), EN_NAMES, new String[]{"A small EN stands after each paragraph", "Under every paragraph, as you read", "Hold a paragraph to see its English"}, java.util.Arrays.asList(EN_KEYS).indexOf(enMode()), i -> {
             sp.edit().putString("rd_english", EN_KEYS[i]).apply();
             enOpen.clear();
+            litPara = litBit = -1;
             enFailed = false;
             refresh();
         });
-        m.head("This chapter");
         Book.Chapter ch = book.chapters.get(chapter);
-        if (english.hasPublished()) m.item(R.drawable.ic_nav_book, "The published translation", english.pubName, null, () -> publishedSheet(ch));
+        boolean matched = english.match.has(), book2 = english.hasPublished();
+        m.head("Which English");
+        if (matched || book2) Menu.segRow(m.group(), matched ? "Published: " + english.match.title + " (" + english.match.percent + " % matched)" : "Published: " + english.pubName,
+                new String[]{"Published", "By the computer"}, english.machine() ? 1 : 0, i -> { english.machine(i == 1); litPara = litBit = -1; enFailed = false; refresh(); });
+        english.match.rows(this, book, m.group(), () -> Ui.dismiss(m.d[0]), () -> { if (!isFinishing()) refresh(); });
+        m.head("This chapter");
+        if (book2) m.item(R.drawable.ic_nav_book, "Read the published translation", english.pubName, null, () -> publishedSheet(ch));
         int left = 0;
         for (int k = 0; k < ch.paras.size(); k++) if (englishOf(k) == null && !ch.paras.get(k).trim().isEmpty()) left++;
-        if (left > 0) m.item(R.drawable.ic_mn_down, "Get the English of the whole chapter", "To read it later with the PC off", left + " to get", this::wholeChapter);
+        if (left > 0) m.item(R.drawable.ic_mn_down, english.published() ? "Translate what the published one lacks" : "Get the English of the whole chapter", "To read it later with the PC off", left + " to get", this::wholeChapter);
         else m.item(R.drawable.ic_mn_check, "The whole chapter's English is on the phone", null, null, () -> { });
         m.show();
     }
@@ -979,7 +1133,7 @@ public final class Reader extends Activity {
         Ui.sheet(this, ch.title.isEmpty() ? "English" : "English · " + ch.title, Ui.scroll(this, l), true);
     }
 
-    /** Every paragraph of this chapter, one after the other; it stops at the first that fails. */
+    /** Every paragraph of this chapter, some at a time; it stops where it fails. */
     private void wholeChapter() {
         List<String> todo = new ArrayList<>();
         Book.Chapter ch = book.chapters.get(chapter);
@@ -990,11 +1144,12 @@ public final class Reader extends Activity {
 
     private void nextWhole(List<String> todo, int i) {
         if (isFinishing()) return;
-        if (i >= todo.size()) { Ui.toast(this, "The chapter's English is on the phone"); refresh(); return; }
-        english.ask(todo.get(i), (t, err) -> {
-            if (t == null) { Ui.toast(this, "Stopped after " + i + " of " + todo.size() + ": " + err); return; }
-            if (i % 5 == 4) refresh();
-            nextWhole(todo, i + 1);
+        if (i > 0) refresh();
+        if (i >= todo.size()) { Ui.toast(this, "The chapter's English is on the phone"); return; }
+        int to = Math.min(todo.size(), i + 8);
+        english.ask(todo.subList(i, to), err -> {
+            if (!err.isEmpty()) { refresh(); Ui.toast(this, "Stopped after " + i + " of " + todo.size() + ": " + err); return; }
+            nextWhole(todo, to);
         });
     }
 
@@ -1054,17 +1209,25 @@ public final class Reader extends Activity {
         List<String> hs = highlightsIn(chapter, k);
         boolean say = (speaking || audio != null && audio.open()) && k == speakAt && sayFrom >= 0 && sayTo <= cs.length() && sayFrom < sayTo;
         CharSequence en = englishTail(k), heart = heartTail(k);
-        if (hs.isEmpty() && !say && en == null && heart == null) return cs;
+        com.batchmine.pocket.core.BookFind.Hit hit = finder == null ? null : finder.hit();
+        boolean found = hit != null && hit.chapter == chapter && hit.para == k && hit.to <= cs.length();
+        if (hs.isEmpty() && !say && !found && en == null && heart == null) return cs;
         android.text.SpannableStringBuilder sp2 = new android.text.SpannableStringBuilder(cs);
         if (heart != null) sp2.append(heart);
         if (en != null) sp2.append(en);
         String plain = cs.toString();
+        if (k == litPara) {                                      // the sentence whose English was tapped
+            List<English.Bit> bits = englishOf(k);
+            if (bits != null && litBit < bits.size() && bits.get(litBit).to <= cs.length())
+                sp2.setSpan(new android.text.style.BackgroundColorSpan(litColour()), bits.get(litBit).from, bits.get(litBit).to, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         for (String h : hs) {
             int at = plain.indexOf(h);
-            if (at >= 0) sp2.setSpan(new android.text.style.BackgroundColorSpan(Ui.LIGHT ? 0x66F5C211 : 0x55C9A227), at, at + h.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (at >= 0) sp2.setSpan(new android.text.style.BackgroundColorSpan(look.light ? 0x66F5C211 : 0x55C9A227), at, at + h.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        if (found) sp2.setSpan(new android.text.style.BackgroundColorSpan(Ui.mix(look.back, Ui.ACCENT, 0.45f)), hit.from, hit.to, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (say) {
-            sp2.setSpan(new android.text.style.BackgroundColorSpan(Ui.mix(Ui.BG, Ui.ACCENT, 0.45f)), sayFrom, sayTo, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp2.setSpan(new android.text.style.BackgroundColorSpan(Ui.mix(look.back, Ui.ACCENT, 0.45f)), sayFrom, sayTo, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sp2.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), sayFrom, sayTo, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return sp2;
@@ -1098,7 +1261,7 @@ public final class Reader extends Activity {
         s.setSpan(new android.text.style.RelativeSizeSpan(0.62f), 1, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.setSpan(new android.text.style.ClickableSpan() {
             @Override public void onClick(View v) { byHeart(k); }
-            @Override public void updateDrawState(android.text.TextPaint p) { p.setColor(Ui.mix(Ui.BG, Ui.ACCENT, 0.75f)); p.setUnderlineText(false); }
+            @Override public void updateDrawState(android.text.TextPaint p) { p.setColor(Ui.mix(look.back, Ui.ACCENT, 0.75f)); p.setUnderlineText(false); }
         }, 1, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return s;
     }
@@ -1187,15 +1350,20 @@ public final class Reader extends Activity {
         voiceOf(r, text, at);
         String[] sents = text.split("(?<=[.!?…])\\s+");
         int si = -1, pos = 0;
+        int[] from = new int[sents.length];
         for (int k = 0; k < sents.length; k++) {
             int idx = text.indexOf(sents[k], pos);
+            from[k] = idx < 0 ? pos : idx;
             if (idx < 0) continue;
             pos = idx + sents[k].length();
             if (at < pos && si < 0) si = k;
         }
+        List<English.Bit> en = "en".equals(lang()) ? null : englishOf(book.chapters.get(chapter).paras.indexOf(text));      // what is known of its English goes along
+        if (si >= 0) r.translation = English.part(en, from[si], from[si] + sents[si].length());
+        r.showEnglish = !"off".equals(enMode());
         for (int k = 1; k <= 3 && si >= 0; k++) {
-            if (si - k >= 0) r.before.add(new Cards.Ctx(sents[si - k], 0, 0));
-            if (si + k < sents.length) r.after.add(new Cards.Ctx(sents[si + k], 0, 0));
+            if (si - k >= 0) r.before.add(line(sents[si - k], from[si - k], en));
+            if (si + k < sents.length) r.after.add(line(sents[si + k], from[si + k], en));
         }
         r.title = book.title;
         if (!app.flag("rd_popup", true)) { bars(true); wordBar.show(lang(), word, r); }   // a bar at the bottom first; its ⌃ opens the whole sheet
@@ -1203,6 +1371,12 @@ public final class Reader extends Activity {
             if (audio.playing()) { audio.pause(); wordOpen = true; }                      // the audiobook waits while you look at the word
             WordSheet.show(this, lang(), word, r, this::soft);                            // Settings: the word card opens at once
         }
+    }
+
+    private static Cards.Ctx line(String s, int from, List<English.Bit> en) {
+        Cards.Ctx c = new Cards.Ctx(s, 0, 0);
+        c.en = English.part(en, from, from + s.length());
+        return c;
     }
 
     /** The narrator's own voice for the card's sentence, when the audiobook is on the phone. */

@@ -32,6 +32,7 @@ public final class WordStore {
     private final Map<String, Integer> seenAdd = new LinkedHashMap<>();   // looked up here, not sent yet
     private final Set<String> mined = new LinkedHashSet<>();
     private final List<Map<String, Object>> saved = new ArrayList<>();
+    private Set<String> savedWords;                                         // the words of these in lower case, for the colours (null: to be made again)
     private final List<Map<String, Object>> pending = new ArrayList<>();  // cards for the PC to make
     private final Set<String> savedSent = new LinkedHashSet<>();           // saved words the PC already holds (keys), the last 3000
     private final Map<String, String> levels = new HashMap<>();             // word states from the PC: 1 Seen, 2 Suggested, 3 Learning, 4 Known, x ignored
@@ -70,7 +71,7 @@ public final class WordStore {
                 try {
                     Json.obj(Json.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8)));
                     if (tmp.renameTo(file)) { known.clear(); cards.clear(); knownAdd.clear(); knownDel.clear(); seen.clear(); seenAdd.clear();
-                        mined.clear(); saved.clear(); pending.clear(); load(); }
+                        mined.clear(); saved.clear(); savedWords = null; pending.clear(); load(); }
                 } catch (IOException | RuntimeException ignored) { }
             }
         }
@@ -135,7 +136,11 @@ public final class WordStore {
         if (lv.equals("1")) return "e";
         if (lv.equals("2")) return "s";
         if (lv.equals("3")) return "y";
-        for (Map<String, Object> x : saved) if (cands.contains(Json.str(x.get("word"), "").toLowerCase())) return "s";
+        if (savedWords == null) {                                 // (asked for every word of a page: looked up, not searched)
+            savedWords = new HashSet<>();
+            for (Map<String, Object> x : saved) savedWords.add(Json.str(x.get("word"), "").toLowerCase());
+        }
+        for (String c : cands) if (savedWords.contains(c)) return "s";
         for (String c : cands) if (mined.contains(c)) return "m";
         if (!listed) {
             boolean real = surface.length() > 2 && surface.codePoints().allMatch(Character::isLetter)
@@ -207,10 +212,11 @@ public final class WordStore {
         String w = Json.str(item.get("word"), "").toLowerCase();
         saved.removeIf(x -> Json.str(x.get("word"), "").equalsIgnoreCase(w));
         saved.add(0, item);
+        savedWords = null;
         save();
     }
 
-    public synchronized void unsave(String word) { saved.removeIf(x -> Json.str(x.get("word"), "").equalsIgnoreCase(word)); save(); }
+    public synchronized void unsave(String word) { saved.removeIf(x -> Json.str(x.get("word"), "").equalsIgnoreCase(word)); savedWords = null; save(); }
 
     public synchronized List<Map<String, Object>> saved() { return new ArrayList<>(saved); }
 
@@ -323,17 +329,20 @@ public final class WordStore {
      * side is lost.
      */
     public synchronized void pulled(Map<String, Object> pc) {
-        known.clear();
-        for (Object w : Json.arr(pc.get("known"))) {
+        List<Object> theirs = Json.arr(pc.get("known"));
+        // An answer without a list (it is being built there, or could not be read) says nothing: what is known here stays, and the next sync brings it.
+        boolean list = pc.get("known") instanceof List && !(Boolean.FALSE.equals(pc.get("has_list")) && theirs.isEmpty() && !known.isEmpty());
+        if (list) known.clear();
+        if (list) for (Object w : theirs) {
             String k = Json.str(w, "").toLowerCase();
             int br = k.indexOf('【');                                   // Japanese heteronyms come as 生物【せいぶつ】: the phone knows the word by its spelling
             known.add(br > 0 ? k.substring(0, br) : k);
         }
-        cards.clear();
-        for (Map.Entry<String, Object> e : Json.obj(pc.get("cards")).entrySet()) cards.put(e.getKey().toLowerCase(), Json.str(e.getValue(), "card"));
-        Map<String, Integer> ns = new HashMap<>();
+        if (list) cards.clear();
+        if (list) for (Map.Entry<String, Object> e : Json.obj(pc.get("cards")).entrySet()) cards.put(e.getKey().toLowerCase(), Json.str(e.getValue(), "card"));
+        Map<String, Integer> ns = pc.get("seen") instanceof Map ? new HashMap<>() : new HashMap<>(seen);
         for (Map.Entry<String, Object> e : Json.obj(pc.get("seen")).entrySet()) ns.put(e.getKey().toLowerCase(), (int) Json.num(e.getValue(), 1));
-        for (Map.Entry<String, Integer> e : seenAdd.entrySet()) ns.merge(e.getKey(), e.getValue(), Integer::sum);
+        if (pc.get("seen") instanceof Map) for (Map.Entry<String, Integer> e : seenAdd.entrySet()) ns.merge(e.getKey(), e.getValue(), Integer::sum);
         seen.clear();
         seen.putAll(ns);
         for (Object w : Json.arr(pc.get("mined"))) mined.add(Json.str(w, "").toLowerCase());

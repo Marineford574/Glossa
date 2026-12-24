@@ -28,6 +28,7 @@ final class Storage {
         l.add(new Part("Converted videos", "made by the PC for this phone; take them off on the page of their series", Convert.dir(), false));
         l.add(new Part("Podcasts", "copied episodes; take them off in Watch → Podcasts", PcPods.audioDir(), false));
         l.add(new Part("Books", "", app.dir("books"), false));
+        l.add(new Part("English of your books", "translations kept for reading offline; they go when you delete the book", app.dir("english"), false));
         l.add(new Part("Card pictures and sound", "the media of the cards you made; never deleted from here", app.dir("cards"), false));
         l.add(new Part("Video thumbnails", "cut again when needed", app.dir("thumbs"), true));
         l.add(new Part("Temporary files", "cache; rebuilt when needed", app.getCacheDir(), true));

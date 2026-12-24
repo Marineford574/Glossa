@@ -66,6 +66,21 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
+            <!-- "Open with Glossa" for books and subtitles in the browser, mail or files (24 Dec 2026) -->
+            <intent-filter android:label="Read in Glossa">
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="text/vtt" />
+                <data android:mimeType="text/x-ssa" />
+            </intent-filter>
+            <intent-filter android:label="Read in Glossa">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <!-- The icon on the launcher: one of these is switched on (Settings → Look → App icon); Icons.java switches them. -->
         <activity-alias android:name=".Launch" android:targetActivity=".MainActivity" android:exported="true" android:enabled="true"

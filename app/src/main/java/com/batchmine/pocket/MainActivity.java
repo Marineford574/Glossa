@@ -20,6 +20,7 @@ import android.widget.TextView;
 import com.batchmine.pocket.core.Book;
 import com.batchmine.pocket.core.Dict;
 import com.batchmine.pocket.core.Json;
+import com.batchmine.pocket.core.Lang;
 import com.batchmine.pocket.core.PcLink;
 import com.batchmine.pocket.core.Shows;
 import com.batchmine.pocket.core.SubLang;
@@ -38,12 +39,14 @@ import java.util.Map;
 
 /** The main screen: Home (continue, shelves), Books, Videos, Words and Settings, with the language and the sync button on top. */
 public final class MainActivity extends Activity {
-    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14;
+    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17;
     private App app;
     private FrameLayout body;
     private TextView langBtn, status, pageTitle;
     private String tab = "home";
     private static volatile boolean syncing;
+
+    static boolean syncing() { return syncing; }
     private final List<View> tabs = new ArrayList<>();
     private TextView syncBtn;
     private PcBar pcBar;                                      // what plays on the PC, above the tabs
@@ -160,6 +163,7 @@ public final class MainActivity extends Activity {
         setContentView(whole);
         if (b != null) { tab = b.getString("tab", "home"); before = b.getString("before", "home"); }
         sharedText(getIntent());
+        Shortcuts.set(this);
         File crash = new File(getFilesDir(), "crash.txt");
         if (crash.isFile()) {
             File seen = new File(getFilesDir(), "crash-seen.txt");
@@ -211,6 +215,13 @@ public final class MainActivity extends Activity {
         String open = i.getStringExtra("open");
         if (open != null) { i.removeExtra("open"); body.post(() -> fromWidget(open)); return; }
         CharSequence t = null;
+        Uri file = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : Intent.ACTION_SEND.equals(i.getAction()) && !String.valueOf(i.getType()).startsWith("image/") && i.getCharSequenceExtra(Intent.EXTRA_TEXT) == null ? i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
+        if (file != null) {                                         // "Open with Glossa", or a file shared here
+            String type = i.getType();
+            i.setAction(Intent.ACTION_MAIN);
+            body.post(() -> openFile(file, type));
+            return;
+        }
         if (Intent.ACTION_SEND.equals(i.getAction()) && i.getType() != null && i.getType().startsWith("image/")) {     // a shared screenshot / photo: the PC reads it
             Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
             i.setAction(Intent.ACTION_MAIN);
@@ -223,9 +234,14 @@ public final class MainActivity extends Activity {
         else if (Intent.ACTION_SEND.equals(i.getAction())) t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         i.setAction(Intent.ACTION_MAIN);                           // handled once
         if (t == null) return;
+        String url = com.batchmine.pocket.core.Article.link(t.toString());
+        if (url != null) {
+            if (com.batchmine.pocket.core.Article.video(url)) askDownload(url); else body.post(() -> WebRead.ask(this, url));
+            return;
+        }
         String text = t.toString().trim().replaceAll("\\s+", " ");
-        if (text.isEmpty() || text.length() > 2000) return;
-        if (text.matches("https?://\\S+")) { askDownload(text); return; }
+        if (text.isEmpty()) return;
+        if (text.length() > 2000) { String whole = t.toString(); body.post(() -> WebRead.text(this, whole)); return; }      // too long for one card: read like a book
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("[\\p{L}][\\p{L}'’-]*").matcher(text);
         if (!m.find()) return;
         Cards.Request r = new Cards.Request();
@@ -240,6 +256,13 @@ public final class MainActivity extends Activity {
     /** A tap on the home screen widget: "b:<book>", "v:<file>" (a video or a podcast episode) or "lookup". */
     private void fromWidget(String open) {
         if (open.equals("lookup")) { Lookup.open(this, null); return; }
+        if (open.equals("review")) { Review.open(this); return; }
+        if (open.equals("camera")) { snapText(); return; }
+        if (open.equals("go")) {
+            String last = Shortcuts.last();
+            if (last.isEmpty()) Ui.toast(this, "Nothing begun yet"); else fromWidget(last);
+            return;
+        }
         String what = open.substring(open.indexOf(':') + 1);
         if (open.startsWith("b:")) {
             if (new File(app.dir("books"), what + ".json").isFile()) startActivity(new Intent(this, Reader.class).putExtra("id", what));
@@ -321,20 +344,13 @@ public final class MainActivity extends Activity {
         PcLink pc = app.pc();
         if (pc == null || key.isEmpty()) return;
         Ui.toast(this, "Getting it from the PC…");
-        app.bg(() -> {
-            try {
-                Book bk = null;
-                for (int tries = 0; tries < 45 && bk == null; tries++) {
-                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key + "&verse=1", 60000)); }
-                    catch (IOException e) { if (tries == 44) throw e; try { Thread.sleep(2000); } catch (InterruptedException ie) { return; } }
-                }
-                bk.id = "pc" + key;
-                if (bk.lang.isEmpty()) bk.lang = lang;
-                bk.write(new File(app.dir("books"), bk.id + ".json"));
-                String id = bk.id;
-                app.post(() -> { Intent i = new Intent(this, Reader.class); i.putExtra("id", id); startActivity(i); });
-            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not get it", e instanceof IOException ? explain((IOException) e) : String.valueOf(e))); }
-        });
+        Jobs.add(this, new Jobs.Job("book:" + key, "A text from the PC", Jobs.WAIT, j -> {
+            String id = PcWork.book(j, key, lang).id;
+            app.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                Intent i = new Intent(this, Reader.class); i.putExtra("id", id); startActivity(i);
+            });
+        }));
     }
 
     /** To watch on the phone: a link on the list goes to the same download as a shared link. */
@@ -376,47 +392,7 @@ public final class MainActivity extends Activity {
         for (PcVideos.Series s : pcSeries()) for (PcVideos.Item i : s.eps) if (i.sid.equals(sid)) { openPc = s.key; show(); return; }
     }
 
-    void downloadFromLink(String url, String lg) {
-        PcLink pc = app.pc();
-        Ui.toast(this, "Asking the PC…");
-        app.bg(() -> {
-            try {
-                Map<String, Object> body = new java.util.LinkedHashMap<>();
-                body.put("lang", lg); body.put("url", url);
-                Map<String, Object> r = pc.post("/api/pocket/download", body, 30000);
-                for (int i = 0; i < 720 && Json.str(r.get("state"), "").equals("working"); i++) {      // up to an hour
-                    app.post(() -> status.setText("the PC is downloading the video…"));
-                    try { Thread.sleep(5000); } catch (InterruptedException ie) { return; }
-                    r = pc.get("/api/pocket/download?lang=" + PcLink.enc(lg) + "&url=" + PcLink.enc(url), 30000);
-                }
-                String st = Json.str(r.get("state"), "");
-                if (st.equals("error")) { String why = Json.str(r.get("error"), "?"); app.post(() -> { status.setText(""); Ui.alert(this, "The PC could not download it", why); }); return; }
-                if (!st.equals("ready")) { app.post(() -> { status.setText(""); Ui.alert(this, "Still working", "The PC has not finished. Share the link again later: it continues, and the phone then fetches it."); }); return; }
-                int n = 0;
-                for (Object o : Json.arr(r.get("files"))) {
-                    Map<String, Object> x = Json.obj(o);
-                    String name = Json.str(x.get("name"), "video.mp4").replaceAll("[\\\\/:*?\"<>|]+", "_");
-                    File dest = new File(app.videoDir(), name);
-                    for (int k = 2; dest.exists(); k++) dest = new File(app.videoDir(), name.replaceAll("(\\.[^.]+)$", " " + k + "$1"));
-                    final File fd = dest;
-                    app.post(() -> status.setText("fetching " + fd.getName() + "…"));
-                    pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(x.get("id"), "")), dest, null);
-                    setVideoLang(dest, lg);
-                    String stem = dest.getName().replaceAll("\\.[^.]+$", "");
-                    for (Object so : Json.arr(x.get("subs"))) {
-                        Map<String, Object> sx = Json.obj(so);
-                        String ext = Json.str(sx.get("name"), ".srt").replaceAll("^.*(\\.[A-Za-z0-9]+)$", "$1");
-                        File sd = new File(app.videoDir(), stem + "." + lg + ext);
-                        for (int k = 2; sd.exists(); k++) sd = new File(app.videoDir(), stem + "." + lg + k + ext);
-                        pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(sx.get("id"), "")), sd, null);
-                    }
-                    n++;
-                }
-                int got = n;
-                app.post(() -> { status.setText(""); Ui.toast(this, got + " video" + (got == 1 ? "" : "s") + " added to Videos"); show(); });
-            } catch (IOException ex) { app.post(() -> { status.setText(""); Ui.alert(this, "Could not get the video", explain(ex)); }); }
-        });
-    }
+    void downloadFromLink(String url, String lg) { PcWork.download(this, url, lg); }
 
     /** Cards for the commonest of the 2500 kanji that the known words use at most twice (needs the KANJIDIC zip imported). */
     private void weakKanjiDialog() {
@@ -538,9 +514,11 @@ public final class MainActivity extends Activity {
         show();
         pcBar.start();
         Jobs.listen(jobs);
+        Jobs.restore(this);
         Reminder.touch(this);
         Reminder.schedule(this);
         Stopwatch.tidy();
+        app.later(AutoBackup::maybe, 8000);                                 // when Home stands
         if (!updateAsked) {
             updateAsked = true;
             if (System.currentTimeMillis() - app.prefs().getLong("update_checked", 0) > 20L * 3600 * 1000) checkUpdate(false);
@@ -706,20 +684,20 @@ public final class MainActivity extends Activity {
 
     // ================================================================ language, sync
     private String[] langList() {
-        List<String> langs = new ArrayList<>(Arrays.asList("it", "de", "en", "fr", "es", "hr", "pt", "nl", "ru", "la", "grc"));
-        for (Dict d : app.dicts.list()) if (!d.lang.isEmpty() && !langs.contains(d.lang)) langs.add(0, d.lang);
-        if (!langs.contains("ja")) langs.add("ja");
-        return langs.toArray(new String[0]);
+        List<String> first = app.usedLangs();                          // the ones you use, then those of the dictionaries, then the rest
+        for (Dict d : app.dicts.list()) first.add(d.lang);
+        return Lang.choice(first);
     }
 
     private void pickLang() {
         String[] items = langList();
-        Ui.choose(this, "Language", items, Math.max(0, Arrays.asList(items).indexOf(app.lang())), i -> { app.setLang(items[i]); langLook(); });
+        Ui.choose(this, "Language", Lang.lines(items), Math.max(0, Arrays.asList(items).indexOf(app.lang())), i -> { app.setLang(items[i]); langLook(); });
     }
 
     /** The ‹ › beside the language name: the next / previous language of the list, on any page. */
     private void stepLang(int dir) {
-        String[] items = langList();
+        List<String> mine = app.usedLangs();                           // only those you use: there are 16 by now
+        String[] items = mine.size() > 1 ? mine.toArray(new String[0]) : langList();
         int at = Arrays.asList(items).indexOf(app.lang());
         app.setLang(items[((at < 0 ? 0 : at) + dir + items.length) % items.length]);
         langLook();
@@ -752,11 +730,13 @@ public final class MainActivity extends Activity {
         String lang = app.lang();
         app.bg(() -> {
             try {
-                String msg = pc.sync(app.store(lang), positions());
+                String msg = pc.sync(app.store(lang), positions(lang));
                 app.prefs().edit().putLong("synced_at", System.currentTimeMillis()).apply();
                 syncErr = "";
                 PcDicts.forms(app, pc, lang);
                 app.post(() -> { if (loud) Ui.toast(this, "Synced: " + msg); show(); });
+                String more = syncOthers(pc, lang, loud);
+                if (loud && !more.isEmpty()) app.post(() -> Ui.toast(this, more));
             } catch (IOException e) {
                 syncErr = String.valueOf(e.getMessage());
                 app.post(() -> { show(); if (loud) Ui.alert(this, "Could not sync", explain(e)); });
@@ -767,16 +747,58 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** The other languages you use here: at once when something waits to be sent (or you asked for the sync), else every few hours. The open
+     *  language is synced by then, so nothing of it is held up. -> what to say about it. */
+    private String syncOthers(PcLink pc, String open, boolean all) {
+        List<String> done = new ArrayList<>(), not = new ArrayList<>();
+        for (String l : app.usedLangs()) {
+            if (l.equals(open)) continue;
+            WordStore ws = app.store(l);
+            if (!all && ws.unsentCount() == 0 && System.currentTimeMillis() - ws.pulledAt() < 6L * 3600 * 1000) continue;
+            try { pc.sync(ws, positions(l)); PcDicts.forms(app, pc, l); done.add(Lang.name(l)); }
+            catch (java.net.SocketException | java.net.SocketTimeoutException e) { not.add(Lang.name(l) + " (the PC is gone)"); break; }
+            catch (IOException e) { not.add(Lang.name(l) + " (" + e.getMessage() + ")"); }
+            catch (RuntimeException e) { app.report("The sync of " + l + " stopped", e); }
+        }
+        return (done.isEmpty() ? "" : "Also synced: " + String.join(", ", done)) + (not.isEmpty() ? "" : (done.isEmpty() ? "" : ". ") + "Not synced: " + String.join(", ", not));
+    }
+
+    /** Whether the video F takes part in the sync of LANG (one without a language does in the open one). */
+    private boolean synced(File f, String lang) {
+        String l = app.prefs().getString("vlang_" + f.getName(), "");
+        return l.isEmpty() ? lang.equals(app.lang()) : l.equals(lang);
+    }
+
     /** Where you stopped in videos and books, to and from the PC (the later change wins). */
-    private PcLink.Positions positions() {
+    private PcLink.Positions positions(String lang) {
         return new PcLink.Positions() {
+            private long at;                                                 // when the changes were collected
+            private final File[] vs = Vids.all();
+            private final java.util.Set<File> twice = new java.util.HashSet<>();     // the PC cannot tell these by their name
+
+            /** The names the PC may have used for F in its answer: its id first; its name only when no other video here has it. */
+            private Object of(Map<String, Object> m, File f) {
+                String id = Vids.idOf(f);
+                Object v = id.isEmpty() ? null : m.get("id:" + id);
+                return v != null ? v : twice.contains(f) ? null : m.get(Player.videoName(f).toLowerCase(Locale.ROOT));
+            }
+
+            /** What F is called when something about it is sent; null: the PC could take it for another one. */
+            private String key(File f) {
+                String k = Vids.forPc(f);
+                return k.startsWith("id:") ? k : twice.contains(f) ? null : k.toLowerCase(Locale.ROOT);
+            }
+
+            { for (File f : vs) if (Vids.twice(f, vs)) twice.add(f); }
+
             @Override public void collect(Map<String, Object> out) {
+                at = System.currentTimeMillis();
                 android.content.SharedPreferences sp = app.prefs();
                 Map<String, Object> vp = new java.util.LinkedHashMap<>(), bp = new java.util.LinkedHashMap<>();
-                File[] vs = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-                if (vs != null) for (File f : vs) {
+                for (File f : vs) {
                     long t = sp.getLong("vpost_" + f.getName(), 0);
-                    if (t > 0) vp.put(Player.videoName(f).toLowerCase(Locale.ROOT), new ArrayList<Object>(Arrays.asList((double) sp.getFloat("vpos_" + f.getName(), 0), (double) t)));
+                    String k = key(f);
+                    if (t > 0 && k != null && synced(f, lang)) vp.put(k, new ArrayList<Object>(Arrays.asList((double) sp.getFloat("vpos_" + f.getName(), 0), (double) t)));
                 }
                 File[] bs = app.dir("books").listFiles((d, n) -> n.startsWith("pc") && n.endsWith(".json"));
                 if (bs != null) for (File f : bs) {
@@ -786,8 +808,9 @@ public final class MainActivity extends Activity {
                 }
                 Map<String, Object> ex = new java.util.LinkedHashMap<>(), mk = new java.util.LinkedHashMap<>(), bt = new java.util.LinkedHashMap<>();
                 List<Object> done = new ArrayList<>();
-                if (vs != null) for (File f : vs) {
-                    String nm = Player.videoName(f).toLowerCase(Locale.ROOT);
+                for (File f : vs) {
+                    String nm = key(f);
+                    if (nm == null || !synced(f, lang)) continue;
                     if (sp.getBoolean("vdone_" + f.getName(), false)) done.add(nm);
                     List<Object> rows = new ArrayList<>();
                     for (Marks.Line ln : Marks.list(f.getName())) rows.add(new ArrayList<Object>(Arrays.asList(ln.start, ln.kind, ln.text)));
@@ -804,12 +827,12 @@ public final class MainActivity extends Activity {
                     if (st > 0) shv.put(id.substring(2), new ArrayList<Object>(Arrays.asList(shelfName(sp.getInt("bshelf_" + id, 0)), (double) st)));
                 }
                 ex.put("shelves", shv);
-                ex.put("phone_only", phoneOnly());
+                ex.put("phone_only", phoneOnly(lang));
                 ex.put("meta", Details.toPush());
                 ex.put("video_done", done);
                 ex.put("marks", mk);
                 ex.put("book_titles", bt);
-                Extras.push(ex);                                       // what later features send (levels, switches, tray cards …)
+                Extras.push(lang, ex);                                       // what later features send (levels, switches, tray cards …)
                 out.put("extra", ex);
                 out.put("stopwatch", Stopwatch.forSync(14));
                 out.put("video_pos", vp);
@@ -817,17 +840,18 @@ public final class MainActivity extends Activity {
             }
 
             @Override public void apply(Map<String, Object> pulled) {
-                if (Ui.setPcLook(MainActivity.this, Json.obj(pulled.get("look")))) runOnUiThread(() -> recreate());
-                Icons.followPc(MainActivity.this, Json.str(Json.obj(pulled.get("look")).get("icon"), ""));      // the PC's theme changed: the screens are built again
+                boolean open = lang.equals(app.lang());                      // (switched meanwhile: what belongs to the screen is left alone)
+                app.prefs().edit().putBoolean("pc_ids", Json.bool(Json.obj(pulled.get("extra")).get("ids"), false)).apply();
+                if (open && Ui.setPcLook(MainActivity.this, Json.obj(pulled.get("look")))) runOnUiThread(() -> recreate());
+                if (open) Icons.followPc(MainActivity.this, Json.str(Json.obj(pulled.get("look")).get("icon"), ""));      // the PC's theme changed: the screens are built again
                 android.content.SharedPreferences sp = app.prefs();
                 android.content.SharedPreferences.Editor ed = sp.edit();
-                File[] vs = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-                for (Map.Entry<String, Object> e : Json.obj(pulled.get("video_pos")).entrySet()) {
-                    List<Object> v = Json.arr(e.getValue());
-                    if (v.size() < 2 || vs == null) continue;
+                Map<String, Object> pos = Json.obj(pulled.get("video_pos"));
+                for (File f : vs) {
+                    List<Object> v = Json.arr(of(pos, f));
+                    if (v.size() < 2) continue;
                     long t = (long) Json.num(v.get(1), 0);
-                    for (File f : vs) if (Player.videoName(f).equalsIgnoreCase(e.getKey()) && t > sp.getLong("vpost_" + f.getName(), 0))
-                        ed.putFloat("vpos_" + f.getName(), (float) Json.num(v.get(0), 0)).putLong("vpost_" + f.getName(), t);
+                    if (t > sp.getLong("vpost_" + f.getName(), 0)) ed.putFloat("vpos_" + f.getName(), (float) Json.num(v.get(0), 0)).putLong("vpost_" + f.getName(), t);
                 }
                 for (Map.Entry<String, Object> e : Json.obj(pulled.get("book_pos")).entrySet()) {
                     List<Object> v = Json.arr(e.getValue());
@@ -844,19 +868,19 @@ public final class MainActivity extends Activity {
                     } catch (IOException | RuntimeException ignored) { }
                 }
                 Map<String, Object> ex = Json.obj(pulled.get("extra"));
-                Extras.pulled(ex);
-                if (!Json.obj(ex.get("card_profile")).isEmpty()) app.prefs().edit().putString("card_profile_" + app.lang(), Json.write(Json.obj(ex.get("card_profile")))).apply();   // the PC's note type and field map
+                Extras.pulled(lang, ex);
+                if (!Json.obj(ex.get("card_profile")).isEmpty()) app.prefs().edit().putString("card_profile_" + lang, Json.write(Json.obj(ex.get("card_profile")))).apply();   // the PC's note type and field map
                 Details.take(Json.arr(ex.get("meta")), System.currentTimeMillis());
-                Details.pushed();
+                Details.pushed(at);
                 Map<String, Object> hm = Json.obj(ex.get("home"));
-                if (!hm.isEmpty()) {
+                if (!hm.isEmpty()) {                                      // (the figures of Home, for each language)
                     Map<String, Object> gl = Json.obj(hm.get("goal"));
                     StringBuilder tw = new StringBuilder();
                     for (Object o : Json.arr(hm.get("trouble"))) { List<Object> r = Json.arr(o); if (r.size() >= 3) tw.append(r.get(0)).append('\t').append((int) Json.num(r.get(1), 0)).append('\n'); }
-                    ed.putInt("pc_goal_cards", (int) Json.num(gl.get("cards"), 10)).putInt("pc_goal_min", (int) Json.num(gl.get("minutes"), 30))
-                      .putInt("pc_cards_today", (int) Json.num(hm.get("cards_today"), 0)).putInt("pc_min_today", (int) Json.num(hm.get("minutes_today"), 0))
-                      .putInt("pc_streak", (int) Json.num(hm.get("streak"), 0)).putString("pc_trouble", tw.toString())
-                      .putString("pc_home_day", Stopwatch.day(System.currentTimeMillis()));
+                    ed.putInt("pc_goal_cards_" + lang, (int) Json.num(gl.get("cards"), 10)).putInt("pc_goal_min_" + lang, (int) Json.num(gl.get("minutes"), 30))
+                      .putInt("pc_cards_today_" + lang, (int) Json.num(hm.get("cards_today"), 0)).putInt("pc_min_today_" + lang, (int) Json.num(hm.get("minutes_today"), 0))
+                      .putInt("pc_streak_" + lang, (int) Json.num(hm.get("streak"), 0)).putString("pc_trouble_" + lang, tw.toString())
+                      .putString("pc_home_day_" + lang, Stopwatch.day(System.currentTimeMillis()));
                 }
                 for (Map.Entry<String, Object> e : Json.obj(ex.get("shelves")).entrySet()) {
                     List<Object> v = Json.arr(e.getValue());
@@ -865,18 +889,18 @@ public final class MainActivity extends Activity {
                     if (t > sp.getLong("bshelft_" + id, 0) && new File(app.dir("books"), id + ".json").isFile())
                         ed.putInt("bshelf_" + id, shelfNo(String.valueOf(v.get(0)))).putLong("bshelft_" + id, t);
                 }
-                takePcPlaylists(Json.arr(ex.get("playlists")));
-                File[] mine = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-                if (mine != null) {
+                takePcPlaylists(lang, Json.arr(ex.get("playlists")));
+                {
                     java.util.Set<String> pcDone = new java.util.HashSet<>();
                     for (Object o : Json.arr(ex.get("video_done"))) pcDone.add(String.valueOf(o).toLowerCase(Locale.ROOT));
                     Map<String, Object> pcLang = Json.obj(ex.get("video_lang")), pcMarks = Json.obj(ex.get("marks"));
-                    for (File f : mine) {
-                        String nm = Player.videoName(f).toLowerCase(Locale.ROOT);
-                        if (pcDone.contains(nm) && !sp.getBoolean("vdone_" + f.getName(), false)) ed.putBoolean("vdone_" + f.getName(), true).putLong("vpost_" + f.getName(), Math.max(1, sp.getLong("vpost_" + f.getName(), 1)));
-                        String lg = Json.str(pcLang.get(nm), "");
+                    Map<String, Object> dn = new java.util.HashMap<>();
+                    for (String n : pcDone) dn.put(n, true);
+                    for (File f : vs) {
+                        if (of(dn, f) != null && !sp.getBoolean("vdone_" + f.getName(), false)) ed.putBoolean("vdone_" + f.getName(), true).putLong("vpost_" + f.getName(), Math.max(1, sp.getLong("vpost_" + f.getName(), 1)));
+                        String lg = Json.str(of(pcLang, f), "");
                         if (!lg.isEmpty() && sp.getString("vlang_" + f.getName(), "").isEmpty()) ed.putString("vlang_" + f.getName(), lg);
-                        for (Object r : Json.arr(pcMarks.get(nm))) {
+                        for (Object r : Json.arr(of(pcMarks, f))) {
                             List<Object> row = Json.arr(r);
                             if (row.size() < 3) continue;
                             double st = Json.num(row.get(0), 0);
@@ -977,16 +1001,14 @@ public final class MainActivity extends Activity {
         }
         if (recent.size() > 1) l.addView(new View(this), new LinearLayout.LayoutParams(1, Ui.dp(this, Kit.GAP - 8)));
 
-        // 1b. Today (13 Dec 2026): short things to do now - the Mining queue to swipe and AnkiDroid's reviews (both filled in when they answer)
-        todayFeed(l);
+        // 1b. Today: what waits, as one list with one time (the lines to review, AnkiDroid, the Mining queue, the tray)
+        Today.add(this, l);
+        if (AutoBackup.trouble()) Kit.add(l, Kit.actionCard(this, "The weekly backup did not work", AutoBackup.error(), "Look", v -> toSettings("BACKUP")));
 
         // 2. the rings and the week, "Continue from the PC"
         Extras.addHomeCards(this, l, 0, 300);
 
-        // 3. things that ask for you: the card tray, linking the PC
-        int tray = Tray.count();
-        if (tray > 0) Kit.add(l, Kit.actionCard(this, tray + (tray == 1 ? " card in the tray" : " cards in the tray"),
-                app.pc() == null ? "Made when you send them" : "Look them over, then make them all at once", "Review", v -> Tray.show(this, this::show)));
+        // 3. linking the PC
         if (app.pc() == null)
             Kit.add(l, Kit.actionCard(this, "Link the PC", "Exchange words, cards and where you stopped with Glossa on the PC.", "Link", v -> toSettings()));
         {   // quick actions as one row of Material 3 assist chips (they were three big cards)
@@ -1006,36 +1028,6 @@ public final class MainActivity extends Activity {
     // the blocks of Home that are registered in Extras (they can be moved or added to there)
     void homeToday(LinearLayout l) { todayBox(l); }
 
-    private static volatile long feedAt;
-    private static volatile String feedLang = "";
-    private static volatile int[] feedQ, feedDue;
-
-    /** The Mining queue (from the PC) and the cards due in AnkiDroid as two cards; each is added when it answers, nothing when there is nothing. */
-    private void todayFeed(LinearLayout l) {
-        LinearLayout slot = Ui.col(this);
-        l.addView(slot);
-        PcLink pc = app.pc();
-        String lang = app.lang();
-        app.bg(() -> {
-            long now = System.currentTimeMillis();
-            boolean fresh = now - feedAt < 60000 && lang.equals(feedLang);      // Home is drawn often: the PC is asked at most once a minute
-            int[] q = fresh ? feedQ : pc == null ? null : SwipeQueue.counts(pc, lang);
-            int[] due = fresh ? feedDue : AnkiDroid.dueToday(this);
-            if (!fresh) { feedAt = now; feedLang = lang; feedQ = q; feedDue = due; }
-            app.post(() -> {
-                if (!slot.isAttachedToWindow() && slot.getParent() == null) return;
-                if (q != null && q[0] > 0)
-                    Kit.add(slot, Kit.actionCard(this, q[0] + (q[0] == 1 ? " sentence" : " sentences") + " in the Mining queue",
-                            "Swipe right to keep, left to drop: about " + Math.max(1, q[0] / 12) + " min" + (q[1] > 0 ? " · " + q[1] + " kept, waiting for cards" : ""),
-                            "Swipe", v -> SwipeQueue.open(this, () -> { feedAt = 0; show(); })));
-                else if (q != null && q[1] > 0)
-                    Kit.add(slot, Kit.actionCard(this, q[1] + " kept sentences wait for cards", "Make them on the PC with their sound and picture.", "Open", v -> SwipeQueue.open(this, this::show)));
-                if (due != null && due[0] + due[1] > 0)
-                    Kit.add(slot, Kit.actionCard(this, due[0] + " reviews" + (due[1] > 0 ? " and " + due[1] + " new cards" : "") + " in AnkiDroid",
-                            "About " + Math.max(1, (due[0] * 8 + due[1] * 20) / 60) + " min", "Review", v -> AnkiDroid.openAnkiDroid(this)));
-            });
-        });
-    }
     void homeWeek(LinearLayout l) { weekBox(l); }
     void homeReview(LinearLayout l) { reviewBox(l); }
     void homeTrouble(LinearLayout l) { troubleBox(l); }
@@ -1064,6 +1056,7 @@ public final class MainActivity extends Activity {
         box.addView(v, new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88)));
         TextView t = Ui.text(this, label, 12, Ui.DIM);
         t.setPadding(0, Ui.dp(this, 4), 0, 0);
+        t.setGravity(Gravity.CENTER);
         box.addView(t);
         return box;
     }
@@ -1072,20 +1065,20 @@ public final class MainActivity extends Activity {
     private void todayBox(LinearLayout l) {
         android.content.SharedPreferences sp = app.prefs();
         String today = Stopwatch.day(System.currentTimeMillis());
-        boolean fresh = today.equals(sp.getString("pc_home_day", ""));
-        int goalC = sp.getInt("pc_goal_cards", 0), goalM = sp.getInt("pc_goal_min", 0);
+        boolean fresh = today.equals(sp.getString(app.lk("pc_home_day"), ""));
+        int goalC = sp.getInt(app.lk("pc_goal_cards"), 0), goalM = sp.getInt(app.lk("pc_goal_min"), 0);
         if (goalC == 0 && goalM == 0 && !fresh) return;               // never synced with a PC: nothing to measure against
-        int cards = sp.getInt("cards_" + today, 0) + (fresh ? sp.getInt("pc_cards_today", 0) : 0);     // made here in AnkiDroid, and made on the PC
+        int cards = sp.getInt("cards_" + today, 0) + (fresh ? sp.getInt(app.lk("pc_cards_today"), 0) : 0);     // made here in AnkiDroid, and made on the PC
         for (Map<String, Object> c : app.store(app.lang()).pending()) if (today.equals(Stopwatch.day((long) Json.num(c.get("made"), 0)))) cards++;      // on their way to the PC
-        int mins = Math.round((Stopwatch.seconds(today, "watch") + Stopwatch.seconds(today, "read")) / 60f) + (fresh ? sp.getInt("pc_min_today", 0) : 0);
-        l.addView(Ui.title(this, "Today"));
+        int mins = Math.round((Stopwatch.seconds(today, "watch") + Stopwatch.seconds(today, "read")) / 60f) + (fresh ? sp.getInt(app.lk("pc_min_today"), 0) : 0);
+        l.addView(Ui.title(this, "Your goals today"));
         LinearLayout card = Ui.card(this);
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER);
         row.addView(Ui.weight(ring(cards, goalC, "cards made"), 1));
         row.addView(Ui.weight(ring(mins, goalM, "minutes"), 1));
         card.addView(row);
-        int streak = sp.getInt("pc_streak", 0);
+        int streak = sp.getInt(app.lk("pc_streak"), 0);
         if (streak > 0) {
             TextView st = Ui.text(this, streak + (streak == 1 ? " day" : " days") + " in a row with a card", 12, Ui.DIM);
             st.setGravity(Gravity.CENTER);
@@ -1097,7 +1090,7 @@ public final class MainActivity extends Activity {
 
     /** Words that keep coming up in the videos you watch and are still unknown (from the PC); tap one for its card. */
     private void troubleBox(LinearLayout l) {
-        String raw = app.prefs().getString("pc_trouble", "");
+        String raw = app.prefs().getString(app.lk("pc_trouble"), "");
         if (raw.isEmpty()) return;
         l.addView(Ui.title(this, "Words that keep coming up"));
         LinearLayout card = Ui.card(this);
@@ -1183,7 +1176,7 @@ public final class MainActivity extends Activity {
         int total = 0;
         for (File f : with) { int[] c = Marks.counts(f.getName()); total += c[0] + c[1]; }
         LinearLayout head = Ui.row(this);
-        head.addView(Ui.weight(Ui.title(this, "Review"), 1));
+        head.addView(Ui.weight(Ui.title(this, "Lines without a card"), 1));
         TextView n = Ui.text(this, total + (total == 1 ? " line" : " lines"), 13, Ui.DIM);
         head.addView(n);
         Ui.add(l, head, 0);
@@ -1448,13 +1441,23 @@ public final class MainActivity extends Activity {
             }
             Ui.add(l, sh, 8);
             books = new ArrayList<>(books);
+            boolean byKnown = app.prefs().getBoolean("books_by_known", false), counts = !lang.equals("hr");     // (Croatian: no word list to judge by)
+            if (counts && books.size() > 1) Ui.add(l, Kit.chips(this, new String[]{"Last opened", "Easiest first"}, byKnown ? 1 : 0, i -> { app.prefs().edit().putBoolean("books_by_known", i == 1).apply(); show(); }), 8);
             java.util.Collections.sort(books, (a, b) -> Long.compare(Math.max(app.prefs().getLong("rt_" + b.id, 0), b.file.lastModified() / 1000), Math.max(app.prefs().getLong("rt_" + a.id, 0), a.file.lastModified() / 1000)));   // the last opened on top
+            if (counts && byKnown) java.util.Collections.sort(books, (a, b) -> NextUp.pct(b.id) - NextUp.pct(a.id));
+            if (counts) {
+                List<BookInfo> shown = new ArrayList<>();
+                for (BookInfo bk : books) if (shelfOf(bk.id) == bookShelf) shown.add(bk);
+                NextUp.countShown(this, shown);
+            }
         }
         for (BookInfo bk : books) {
             if (shelfOf(bk.id) != bookShelf) continue;
             if (!bookTagFilter.isEmpty() && !Details.hasTag(Details.bookKey(bk.id), bookTagFilter)) continue;
             int[] pos = Reader.position(bk.id);
             String sub = bk.chapters + " chapters" + (pos[0] > 0 || pos[1] > 0 ? " · at chapter " + (pos[0] + 1) : "");
+            int know = lang.equals("hr") ? -1 : NextUp.pct(bk.id);
+            if (know > 0) sub = "you know " + know + "% · " + sub;
             Map<String, Object> det = Details.get(Details.bookKey(bk.id));
             String by = com.batchmine.pocket.core.Meta.line(det);
             LinearLayout it = Ui.item(this, bk.title, by.isEmpty() ? sub : by + " · " + sub, v -> { openBookId = bk.id; show(); });
@@ -1487,14 +1490,14 @@ public final class MainActivity extends Activity {
     static int shelfNo(String s) { return "done".equals(s) ? 1 : "retired".equals(s) ? 2 : 0; }
 
     /** What is on the phone only, for the PC's list: series names, the books that did not come from the PC, the words waiting in the card tray. */
-    private Map<String, Object> phoneOnly() {
+    private Map<String, Object> phoneOnly(String lang) {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         java.util.Set<String> series = new java.util.TreeSet<>();
         File[] vs = myVideos();
-        if (vs != null) for (File f : vs) { Shows.Ep e = Player.epOf(f); if (!e.show.isEmpty()) series.add(e.show); }
+        if (vs != null) for (File f : vs) if (synced(f, lang)) { Shows.Ep e = Player.epOf(f); if (!e.show.isEmpty()) series.add(e.show); }
         List<Object> books = new ArrayList<>(), tray = new ArrayList<>();
-        for (BookInfo b : bookList(app.lang())) if (!b.id.startsWith("pc")) books.add(b.title);
-        for (Cards.Request r : Tray.all()) tray.add(r.word);
+        for (BookInfo b : bookList(lang)) if (!b.id.startsWith("pc")) books.add(b.title);
+        for (Cards.Request r : Tray.all()) if (r.lang.isEmpty() || r.lang.equals(lang)) tray.add(r.word);
         m.put("series", new ArrayList<Object>(series));
         m.put("books", books);
         m.put("tray", tray);
@@ -1502,18 +1505,24 @@ public final class MainActivity extends Activity {
     }
 
     /** The PC's playlists become playlists here ("pc…" ids, renewed at each sync) with the videos that are on the phone; your own are not touched. */
-    private void takePcPlaylists(List<Object> pcLists) {
+    private void takePcPlaylists(String lang, List<Object> pcLists) {
         File[] fs = myVideos();
         List<Lists.PL> keep = new ArrayList<>();
-        for (Lists.PL p : Lists.all()) if (!p.id.startsWith("pc")) keep.add(p);
+        for (Lists.PL p : Lists.all()) if (!p.id.startsWith("pc") || p.id.matches("pc[a-z]{2,8}_.+") && !p.id.startsWith("pc" + lang + "_")) keep.add(p);      // (those of the other languages stay)
         if (fs != null) for (Object o : pcLists) {
             Map<String, Object> m = Json.obj(o);
             Lists.PL p = new Lists.PL();
-            p.id = "pc" + Json.str(m.get("id"), "");
+            p.id = Json.str(m.get("id"), "").isEmpty() ? "" : "pc" + lang + "_" + Json.str(m.get("id"), "");
             p.name = Json.str(m.get("name"), "Playlist") + " (PC)";
-            for (Object nm : Json.arr(m.get("videos"))) {
-                String want = String.valueOf(nm);
-                for (File f : fs) if (f.getName().equalsIgnoreCase(want) || Player.videoName(f).equalsIgnoreCase(Player.videoName(new File(want)))) { if (!p.items.contains(f.getName())) p.items.add(f.getName()); break; }
+            List<Object> names = Json.arr(m.get("videos")), ids = Json.arr(m.get("ids"));
+            for (int k = 0; k < names.size(); k++) {
+                String want = String.valueOf(names.get(k)), id = k < ids.size() ? String.valueOf(ids.get(k)) : "";
+                for (File f : fs) {
+                    String mine = Vids.idOf(f);
+                    if (!id.isEmpty() && !mine.isEmpty() ? !id.equals(mine) : !Player.videoName(f).equalsIgnoreCase(want)) continue;
+                    if (!p.items.contains(f.getName())) p.items.add(f.getName());
+                    break;
+                }
             }
             if (p.id.length() > 2 && !p.items.isEmpty()) keep.add(p);
         }
@@ -1544,7 +1553,7 @@ public final class MainActivity extends Activity {
         Object stamp = ws.knownCount() + ":" + bk.stamp + ":" + app.dicts.list().size();
         Object[] hit = rateCache.get(bk.id);
         if (hit != null && stamp.equals(hit[0])) { @SuppressWarnings("unchecked") List<com.batchmine.pocket.core.Rating.Row> r = (List<com.batchmine.pocket.core.Rating.Row>) hit[1]; return r; }
-        boolean plain = lang.equals("hr");                          // no dictionary list to judge by: counts as read
+        boolean plain = lang.equals("hr") && !app.dicts.has(lang);                         // no dictionary list to judge by: counts as read
         Map<String, Integer> memo = new java.util.HashMap<>();
         List<com.batchmine.pocket.core.Rating.Row> rows = com.batchmine.pocket.core.Rating.rate(b, w -> {
             if (plain) return 1;
@@ -1595,7 +1604,7 @@ public final class MainActivity extends Activity {
             else if (w == 2) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
             else if (w == 3) ratingsDialog(bk);
             else Ui.dialog(this).setTitle("Delete “" + bk.title + "”?").setMessage("The book is removed from the phone (the PC keeps its copy).")
-                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
+                    .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); English.forget(bk.id); Stress.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
         });
     }
 
@@ -1903,9 +1912,9 @@ public final class MainActivity extends Activity {
         Runnable draw = () -> {
             grid.removeAllViews();
             List<View> cells = new ArrayList<>();
-            String q = max > 0 ? "" : pcFind.toLowerCase(Locale.ROOT);
+            String q = max > 0 ? "" : Finder.plain(pcFind);
             for (PcVideos.Series s : pcs) {
-                if (!q.isEmpty() && !s.name.toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (!q.isEmpty() && !Finder.plain(s.name).contains(q)) continue;
                 if (max > 0 && cells.size() >= max) break;
                 PcVideos.Item n = s.next();
                 int done = s.done(), copies = s.copies();
@@ -2304,11 +2313,10 @@ public final class MainActivity extends Activity {
         t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         c.addView(t); c.addView(s);
         Jobs.Listener draw = x -> {
-            Jobs.Job run = null;
-            for (Jobs.Job j : Jobs.all()) if (j.state.equals("running")) run = j;
+            Jobs.Job run = Jobs.shown();
             int more = Jobs.active() - (run == null ? 0 : 1);
             t.setText(run == null ? "Getting ready…" : run.title);
-            s.setText(run == null ? "" : run.percent + "% · " + run.note + (more > 0 ? " · " + more + " more waiting" : ""));
+            s.setText(run == null ? "" : run.percent + "% · " + run.note + (more > 0 ? " · " + more + " more" : ""));
         };
         draw.jobs(false);
         c.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -2432,8 +2440,8 @@ public final class MainActivity extends Activity {
 
     // ---- which language a video is for, and how it is named
     /** The language a video belongs to: the one chosen when it was added, else from its subtitle files (the learning language, not English), else "" (unknown). */
-    private String vlang(File f) {
-        String own = app.prefs().getString("vlang_" + f.getName(), "");
+    private static String vlang(File f) {
+        String own = App.get().prefs().getString("vlang_" + f.getName(), "");
         if (!own.isEmpty()) return own;
         java.util.Set<String> found = new java.util.LinkedHashSet<>();
         for (File sf : Player.subsOf(f)) found.add(Player.guessLang(sf.getName()));
@@ -2441,11 +2449,13 @@ public final class MainActivity extends Activity {
     }
 
     /** The videos for the language on show (podcast episodes have their own page); videos whose language is not known yet appear everywhere (long-press → Set language). */
-    File[] myVideos() {
+    File[] myVideos() { return videosIn(app.lang()); }
+
+    static File[] videosIn(String cur) {
+        App app = App.get();
         File[] all = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
         if (all == null) return new File[0];
         List<File> out = new ArrayList<>();
-        String cur = app.lang();
         for (File f : all) if (app.prefs().getString("vpod_" + f.getName(), "").isEmpty()) { String l = vlang(f); if (l.isEmpty() || l.equals(cur)) out.add(f); }
         return out.toArray(new File[0]);
     }
@@ -2540,79 +2550,27 @@ public final class MainActivity extends Activity {
         Ui.dialog(this).setTitle(Transcribe.name(kind) + " · " + Kit.langName(lang)).setMessage("The sound of this video, made small (about 11 MB an hour), is sent to " + Transcribe.name(kind) + " with your key. The picture stays on the phone. The subtitles are saved next to the video.")
                 .setPositiveButton("Make them", (d, w) -> Transcribe.start(this, f, lang, kind)).setNeutralButton("Other language", (d, w) -> {
                     String[] ls = langList();
-                    Ui.choose(this, "Spoken in the video", ls, -1, i -> Transcribe.start(this, f, ls[i], kind));
+                    Ui.choose(this, "Spoken in the video", Lang.lines(ls), -1, i -> Transcribe.start(this, f, ls[i], kind));
                 }).setNegativeButton("Cancel", null).show();
     }
 
     private void whisperGo(File f, PcLink pc) {
         String lang = vlang(f).isEmpty() ? app.lang() : vlang(f);
         if (lang.equals("en") && !app.lang().equals("en")) lang = app.lang();
-        final String lg = lang, name = Player.videoName(f);
+        final String lg = lang, asr = trAsr, to = trTo;
         Ui.toast(this, "Asking the PC…");
         app.bg(() -> {
             try {
-                Map<String, Object> body = new java.util.LinkedHashMap<>();
-                body.put("lang", lg); body.put("video", name);
-                if (!trAsr.isEmpty()) body.put("asr", trAsr);
-                if (!trTo.isEmpty()) body.put("translate", trTo);
-                Map<String, Object> r = pc.post("/api/pocket/transcribe", body, 60000);
-                if (Json.str(r.get("state"), "").equals("missing")) {
-                    app.post(() -> Ui.dialog(this).setTitle("The PC does not have this video")
+                Map<String, Object> r = pc.post("/api/pocket/transcribe", PcWork.body(lg, Vids.forPc(f), asr, to), 60000);
+                boolean missing = Json.str(r.get("state"), "").equals("missing");
+                app.post(() -> {
+                    if (!missing) { PcWork.whisper(this, f, lg, asr, to, false); return; }
+                    Ui.dialog(this).setTitle("The PC does not have this video")
                             .setMessage("Send only its sound? It is made small first (mono, a low bit rate: an hour is about 11 MB) and the PC listens to it with Whisper. The picture stays on the phone.")
-                            .setPositiveButton("Send the sound", (d, w) -> sendSound(f, pc, lg, name)).setNegativeButton("Cancel", null).show());
-                    return;
-                }
-                waitForWhisper(f, pc, lg, name, r);
+                            .setPositiveButton("Send the sound", (d, w) -> PcWork.whisper(this, f, lg, asr, to, true)).setNegativeButton("Cancel", null).show();
+                });
             } catch (IOException ex) { app.post(() -> Ui.alert(this, "Could not ask the PC", explain(ex))); }
         });
-    }
-
-    /** Sound of the video, small, to the PC (which starts Whisper on it). */
-    private void sendSound(File f, PcLink pc, String lg, String name) {
-        Ui.toast(this, "Making the sound small…");
-        app.bg(() -> {
-            File small = null;
-            try {
-                small = MediaCut.smallAudio(this, Player.videoUri(f), getCacheDir(), "send_" + System.currentTimeMillis(), p -> app.post(() -> status.setText("preparing the sound… " + Math.round(p * 100) + " %")));
-                final File sf = small;
-                app.post(() -> Ui.toast(this, "Sending " + (sf.length() / 1024 / 1024 + 1) + " MB to the PC…"));
-                Map<String, Object> r = pc.upload("/api/pocket/audio?lang=" + PcLink.enc(lg) + "&video=" + PcLink.enc(name) + "&asr=" + PcLink.enc(trAsr) + "&translate=" + PcLink.enc(trTo), small, new PcLink.Bytes() {
-                    @Override public void progress(long done, long total) { app.post(() -> status.setText("sending the sound… " + (total > 0 ? Math.round(100.0 * done / total) : 0) + " %")); }
-                    @Override public boolean cancelled() { return false; }
-                });
-                app.post(() -> status.setText(""));
-                waitForWhisper(f, pc, lg, name, r);
-            } catch (IOException ex) { app.post(() -> Ui.alert(this, "Could not send the sound", explain(ex))); }
-            finally { if (small != null) //noinspection ResultOfMethodCallIgnored
-                small.delete(); }
-        });
-    }
-
-    private void waitForWhisper(File f, PcLink pc, String lg, String name, Map<String, Object> first) throws IOException {
-        Map<String, Object> r = first;
-        boolean told = false;
-        for (int i = 0; i < 270; i++) {                                    // up to 90 minutes
-            String st = Json.str(r.get("state"), "none");
-            if (st.equals("missing")) { String why = Json.str(r.get("error"), "The PC does not have this video."); app.post(() -> Ui.alert(this, "Not on the PC", why)); return; }
-            if (st.equals("ready")) {
-                List<Object> subs = Json.arr(r.get("subs"));
-                if (subs.isEmpty()) break;
-                Map<String, Object> x = Json.obj(subs.get(0));
-                String ext = Json.str(x.get("name"), ".srt").replaceAll("^.*(\\.[A-Za-z0-9]+)$", "$1");
-                String stem = Player.niceName(f);
-                File dest = new File(app.videoDir(), stem + "." + lg + ext);
-                for (int k = 2; dest.exists(); k++) dest = new File(app.videoDir(), stem + "." + lg + k + ext);
-                pc.download("/api/pocket/file?id=" + PcLink.enc(Json.str(x.get("id"), "")), dest, null);
-                if (vlang(f).isEmpty()) setVideoLang(f, lg);
-                File saved = dest;
-                app.post(() -> { Ui.toast(this, "Subtitles from the PC: " + saved.getName()); show(); });
-                return;
-            }
-            if (!told) { told = true; app.post(() -> Ui.toast(this, "The PC is transcribing (a few minutes for an episode). The subtitles arrive by themselves while the app is open.")); }
-            try { Thread.sleep(20000); } catch (InterruptedException ie) { return; }
-            r = pc.get("/api/pocket/transcribe?lang=" + PcLink.enc(lg) + "&video=" + PcLink.enc(name), 30000);
-        }
-        app.post(() -> Ui.alert(this, "Still working", "The PC has not finished yet. Open this menu again later: the subtitles are fetched when they are there."));
     }
 
     private void getSub(File f, String lang, Map<String, Object> item, Shows.Ep e) {
@@ -2635,9 +2593,7 @@ public final class MainActivity extends Activity {
                     Map<String, Object> r = pc.post("/api/pocket/subget", body, 90000);
                     text = Json.str(r.get("text"), ""); ext = Json.str(r.get("ext"), ".srt");
                 }
-                String stem = Player.niceName(f);
-                File dest = new File(app.videoDir(), stem + "." + lang + ext);
-                for (int k = 2; dest.exists(); k++) dest = new File(app.videoDir(), stem + "." + lang + k + ext);
+                File dest = Vids.newSub(f, lang, ext);
                 java.nio.file.Files.write(dest.toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 if (vlang(f).isEmpty()) setVideoLang(f, lang);
                 File saved = dest;
@@ -2647,14 +2603,16 @@ public final class MainActivity extends Activity {
     }
 
     private void pickVideoLang(File f) {
-        String[] codes = {"it", "de", "hr", "en", "fr", "es", "pt", "nl"};
-        Ui.choose(this, "Which language is this video for?", codes, Arrays.asList(codes).indexOf(vlang(f)), i -> { setVideoLang(f, codes[i]); show(); });
+        String[] codes = langList();
+        Ui.choose(this, "Which language is this video for?", Lang.lines(codes), Arrays.asList(codes).indexOf(vlang(f)), i -> { setVideoLang(f, codes[i]); show(); });
     }
 
     private void setVideoLang(File f, String lang) { app.prefs().edit().putString("vlang_" + f.getName(), lang).apply(); }
 
     /** What to call a video: the series name for an episode, a cleaned-up name for a film. */
-    String vtitle(File f) {
+    String vtitle(File f) { return titleOf(f); }
+
+    static String titleOf(File f) {
         Shows.Ep e = Player.epOf(f);
         return !e.show.isEmpty() ? e.show : Shows.pretty(Player.videoName(f));
     }
@@ -2925,7 +2883,7 @@ public final class MainActivity extends Activity {
         List<Map<String, Object>> pend = ws.pending();
         List<Map<String, Object>> saved = ws.saved();
         int tray = Tray.count();
-        todayFeed(l);                                                           // review first: AnkiDroid's cards and the Mining queue, when there are any
+        Today.add(this, l);                                                     // what waits comes first
         List<View> acts = new ArrayList<>();
         acts.add(Kit.assist(this, "Look up a sentence", "Look up a sentence", true, v -> Lookup.open(this, null)));
         if (!pend.isEmpty()) acts.add(Kit.assist(this, "Send now", "Send the waiting cards to the PC", false, v -> sync()));
@@ -2967,6 +2925,7 @@ public final class MainActivity extends Activity {
                         Ui.toast(this, "Downloading …");
                         SentenceAudio.fetchMissing(app.lang(), 200, n -> { if (!isFinishing()) { Ui.toast(this, n + " sentence(s) kept on the phone"); show(); } });
                     }), 8);
+                Kit.add(l, Ui.hint(this, "Hold a word to remove it."), 6);
                 android.widget.EditText q = Ui.input(this, wordFilter, "Search your words");
                 q.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
                 q.addTextChangedListener(new android.text.TextWatcher() {
@@ -3091,6 +3050,15 @@ public final class MainActivity extends Activity {
             }
             LinearLayout it = wordRow(w, sn, sn.isEmpty() ? null : ends, open);
             it.setTag("saved");
+            it.setOnLongClickListener(v -> {
+                Ui.choose(this, w, new String[]{"Remove it from the saved words", "I know it: remove it and mark it as known"}, -1, i -> {
+                    WordStore ws = app.store();
+                    ws.unsave(w);
+                    if (i == 1) ws.markKnown(new java.util.HashSet<>(java.util.Collections.singletonList(w.toLowerCase(Locale.ROOT))));
+                    show();
+                });
+                return true;
+            });
             if (shown > 0) { View line = new View(this); line.setBackgroundColor(Ui.outlineVar()); line.setTag("saved"); l.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
             Kit.add(l, it, 0);
             if (++shown >= 150) break;
@@ -3115,20 +3083,15 @@ public final class MainActivity extends Activity {
         TextView lt = Ui.text(this, pc == null ? "Not linked" : "Linked to " + pc.base.replaceFirst("^https?://", ""), 15, Ui.TEXT);
         lt.setTypeface(Ui.medium());
         lk.addView(lt);
-        TextView lh = Ui.hint(this, "On the PC: Glossa → Phone (gear menu) → switch Phone access on, copy the link and paste it here. Same Wi-Fi, or both on Tailscale.");
+        TextView lh = Ui.hint(this, "On the PC: Glossa → Phone (gear menu) → switch Phone access on. Then take a photo of the code it shows, or paste the link. Same Wi-Fi, or both on Tailscale.");
         lk.addView(lh);
+        Ui.add(lk, Ui.button(this, "Photograph the code", v -> Scan.photo(this, REQ_QR)), 0);
         android.widget.EditText link = Ui.input(this, pc == null ? "" : pc.link(), "http://192.168.1.20:8780/?t=…");
         Ui.add(lk, link, 8);
         lk.addView(Ui.buttons(this, Ui.primary(this, "Save and test", v -> {
             PcLink p = PcLink.parse(link.getText().toString());
             if (p == null) { Ui.toast(this, "That is not a Glossa link (it has ?t=… at the end)"); return; }
-            app.prefs().edit().putString("pc_link", p.link()).apply();
-            app.bg(() -> {
-                try {
-                    Map<String, Object> h = p.get("/api/pocket/hello", 6000);
-                    app.post(() -> { Ui.alert(this, "Connected", "Glossa on “" + Json.str(h.get("name"), "the PC") + "” answered." + (Boolean.TRUE.equals(h.get("anki")) ? "\nAnki is open there." : "\nAnki is not open there (cards wait until it is).")); show(); });
-                } catch (IOException e) { app.post(() -> Ui.alert(this, "Not connected", explain(e))); }
-            });
+            linkPc(p);
         }), Ui.button(this, "Forget", v -> { app.prefs().edit().remove("pc_link").apply(); show(); })));
         g.addView(lk);
         Ui.switchRow(g, "Sync by itself", "When the app opens (at most every 10 minutes). If the PC is off nothing happens.", app.prefs().getBoolean("auto_sync", true),
@@ -3267,7 +3230,7 @@ public final class MainActivity extends Activity {
 
         l.addView(Ui.section(this, "Reminder"));
         g = Ui.group(this);
-        Ui.switchRow(g, "Remind me once a day", "A notification at the time below, on days you have not opened the app yet.", Reminder.on(app.prefs()),
+        Ui.switchRow(g, "Remind me once a day", "It says what waits, like “8 lines to review: about 2 min”. Only on days you have not opened the app yet.", Reminder.on(app.prefs()),
                 (b, on) -> { Reminder.enable(this, on); });
         int rm = Reminder.minutes(app.prefs());
         Ui.pickRow(g, "Time", String.format(Locale.getDefault(), "%02d:%02d", rm / 60, rm % 60), v ->
@@ -3284,7 +3247,13 @@ public final class MainActivity extends Activity {
 
         l.addView(Ui.section(this, "Backup"));
         g = Ui.group(this);
-        Ui.pickRow(g, "Make a backup", "words, details, settings, books, tray", v -> {
+        Ui.switchRow(g, "Back up by itself every week", "The last four are kept, also when the app is removed.", AutoBackup.on(), (b, on) -> { app.prefs().edit().putBoolean("ab_on", on).apply(); show(); });
+        if (AutoBackup.on()) {
+            Ui.pickRow(g, "Weekly backup: folder", AutoBackup.place(), v -> backupPlace());
+            if (AutoBackup.placed()) Ui.pickRow(g, "Weekly backup: the last one", !AutoBackup.error().isEmpty() ? "It did not work: " + AutoBackup.error() : AutoBackup.last() == 0 ? "none yet; tap to make it now" : Ui.ago(AutoBackup.last()),
+                    v -> { Ui.toast(this, "Making a backup…"); backupNow(); });
+        }
+        Ui.pickRow(g, "Make a backup", "words, settings, highlights, review, books", v -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/zip");
@@ -3296,7 +3265,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Choose the file", (d, w) -> pick(REQ_RESTORE, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"}, false))
                 .setNegativeButton("Cancel", null).show());
         Ui.add(l, g, 0);
-        l.addView(Ui.hint(this, "Dictionaries are not in it (import them again, a minute or two each); videos stay where they are."));
+        l.addView(Ui.hint(this, "Dictionaries are not in it (import them again, a minute or two each); videos stay where they are. The weekly backup also leaves out the link to the PC and your keys."));
 
         // ---- controller
         l.addView(Ui.section(this, "Game controller"));
@@ -3509,16 +3478,16 @@ public final class MainActivity extends Activity {
                 String stem = it.name.replaceAll("\\.[^.]+$", "");
                 String prefix = it.rel.length == 0 ? (directVideos > 1 ? safe(r.rootName) + " - " : "") : safe(String.join(" - ", it.rel)) + " - ";
                 String base = safe(prefix + stem);
-                File link = new File(dir, base + ".vlink");
-                for (int k = 2; link.exists(); k++) link = new File(dir, base + " (" + k + ").vlink");
+                File link;
                 try {
                     boolean copy = app.prefs().getBoolean("copy_videos", false);
+                    String ext = it.name.substring(it.name.lastIndexOf('.'));
+                    link = Vids.place(base + ext, "", sizeOf(it.uri), "", !copy);
                     if (!copy) {
                         try { getContentResolver().takePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (RuntimeException ignored) { /* the folder's permission covers it */ }
                         java.nio.file.Files.write(link.toPath(), (it.uri.toString() + "\n" + it.name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     } else {
-                        link = new File(dir, base + it.name.substring(it.name.lastIndexOf('.')));
-                        try (InputStream in = getContentResolver().openInputStream(it.uri); OutputStream out = new FileOutputStream(link)) { byte[] b = new byte[1 << 16]; int n; while (in != null && (n = in.read(b)) > 0) out.write(b, 0, n); }
+                        try (InputStream in = getContentResolver().openInputStream(it.uri)) { Vids.save(in, link); }
                     }
                 } catch (IOException | RuntimeException e) { continue; }
                 added++;
@@ -3617,8 +3586,22 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_QR || req == REQ_SNAP) {                         // the camera gives no data back: the photo is in its file
+            if (res == RESULT_OK && Scan.file(this).length() > 0) { if (req == REQ_QR) readCode(); else scanRead(Scan.uri(this)); }
+            return;
+        }
         if (res != RESULT_OK || data == null) return;
         if (req == REQ_BACKUP && data.getData() != null) { makeBackup(data.getData()); return; }
+        if (req == REQ_ABFOLDER && data.getData() != null) {
+            Uri tree = data.getData();
+            try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
+            catch (RuntimeException e) { Ui.alert(this, "That folder cannot be used", "Android does not let Glossa keep writing to it. Choose another one."); return; }
+            app.bg(() -> {
+                String name = Folders.name(this, tree);
+                app.post(() -> { AutoBackup.choose(tree, name); show(); backupNow(); });
+            });
+            return;
+        }
         if (req == REQ_RESTORE && data.getData() != null) { restoreBackup(data.getData()); return; }
         if ((req == REQ_VFOLDER || req == REQ_BFOLDER) && data.getData() != null) {
             Uri tree = data.getData();
@@ -3639,6 +3622,56 @@ public final class MainActivity extends Activity {
     }
 
     /** "Read a picture": a photo or screenshot (a sign, a menu, a page, a game) is read by the PC (tesseract / manga-ocr); the text opens in "Look up a sentence". */
+    /** A photo of a page, sign or menu, taken now: the PC reads it. */
+    private void snapText() {
+        if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
+        Scan.photo(this, REQ_SNAP);
+    }
+
+    /** The code on the PC's Phone page, from a photo of the screen. */
+    private void readCode() {
+        app.bg(() -> {
+            String t = null;
+            try { t = Scan.code(this, Scan.uri(this)); } catch (IOException | RuntimeException | OutOfMemoryError ignored) { }
+            Scan.file(this).delete();
+            PcLink p = PcLink.parse(t);
+            String got = t;
+            app.post(() -> {
+                if (p != null) linkPc(p);
+                else Ui.alert(this, got == null ? "No code found" : "Not the code of Glossa", got == null ? "Take the photo again, a little closer and straight on, so that the code fills most of the picture." : "The right one is on the PC: Glossa → Phone (gear menu), with Phone access switched on.");
+            });
+        });
+    }
+
+    /** Keeps the link and says whether the PC answers. */
+    private void linkPc(PcLink p) {
+        app.prefs().edit().putString("pc_link", p.link()).apply();
+        Ui.toast(this, "Asking the PC…");
+        app.bg(() -> {
+            try {
+                Map<String, Object> h = p.get("/api/pocket/hello", 6000);
+                app.post(() -> { Ui.alert(this, "Connected", "Glossa on “" + Json.str(h.get("name"), "the PC") + "” answered." + (Boolean.TRUE.equals(h.get("anki")) ? "\nAnki is open there." : "\nAnki is not open there (cards wait until it is).")); show(); });
+            } catch (IOException e) { app.post(() -> { Ui.alert(this, "Not connected", explain(e)); show(); }); }
+        });
+    }
+
+    /** A file from another app: a book opens at once, subtitles go to the videos. */
+    private void openFile(Uri u, String type) {
+        if (!"content".equals(u.getScheme())) return;
+        String name = nameOf(u), low = name.toLowerCase(Locale.ROOT);
+        if (Player.isSub(name)) { addVideos(java.util.Collections.singletonList(u)); return; }
+        boolean epub = low.endsWith(".epub") || type != null && type.startsWith("application/epub");
+        if (!epub && !low.endsWith(".txt") && !"text/plain".equals(type)) { Ui.toast(this, "Glossa opens books (EPUB, text) and subtitles"); return; }
+        String as = epub && !low.endsWith(".epub") ? name + ".epub" : name, lang = app.lang();
+        Ui.toast(this, "Reading the book…");
+        app.bg(() -> {
+            try {
+                String id = addBookFrom(u, as, lang);
+                app.post(() -> { show(); startActivity(new Intent(this, Reader.class).putExtra("id", id)); });
+            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", String.valueOf(e.getMessage()))); }
+        });
+    }
+
     void scanPicture() {
         if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
@@ -3667,17 +3700,34 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private Map<String, File> backupFolders() {
-        Map<String, File> m = new java.util.LinkedHashMap<>();
-        m.put("words", app.dir("words"));
-        m.put("books", app.dir("books"));
-        return m;
+    /** Where the weekly backup goes. */
+    private void backupPlace() {
+        if (android.os.Build.VERSION.SDK_INT < 29) { pickBackupFolder(); return; }
+        Ui.choose(this, "Keep the weekly backup in", new String[]{"Downloads/Glossa", "A folder I choose"}, app.prefs().getString("ab_tree", "").isEmpty() ? 0 : 1, i -> {
+            if (i == 1) { pickBackupFolder(); return; }
+            AutoBackup.choose(null, "");
+            show();
+        });
+    }
+
+    private void pickBackupFolder() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i, REQ_ABFOLDER);
+    }
+
+    private void backupNow() {
+        AutoBackup.now(err -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (err.isEmpty()) Ui.toast(this, "Saved in " + AutoBackup.place()); else Ui.alert(this, "The backup was not saved", err);
+            show();
+        });
     }
 
     private void makeBackup(Uri to) {
         app.bg(() -> {
             try (java.io.OutputStream o = getContentResolver().openOutputStream(to)) {
-                int n = com.batchmine.pocket.core.Backup.write(o, app.prefs().getAll(), backupFolders());
+                int n = com.batchmine.pocket.core.Backup.write(o, app.prefs().getAll(), AutoBackup.folders());
                 app.post(() -> Ui.alert(this, "Backup saved", n + " files and all settings are in the backup."));
             } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "The backup was not saved", ex.toString())); }
         });
@@ -3686,13 +3736,13 @@ public final class MainActivity extends Activity {
     private void restoreBackup(Uri from) {
         app.bg(() -> {
             try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
-                com.batchmine.pocket.core.Backup.Result r = com.batchmine.pocket.core.Backup.read(in, backupFolders(), com.batchmine.pocket.core.Backup.names("books"));
+                com.batchmine.pocket.core.Backup.Result r = com.batchmine.pocket.core.Backup.read(in, AutoBackup.folders(), com.batchmine.pocket.core.Backup.names("books"));
                 android.content.SharedPreferences.Editor e = app.prefs().edit();
                 String link = app.prefs().getString("pc_link", "");
                 for (Map.Entry<String, com.batchmine.pocket.core.Backup.Pref> x : r.prefs.entrySet()) {
                     String k = x.getKey();
                     Object v = x.getValue().value;
-                    if (k.equals("pc_link") && !link.isEmpty()) continue;
+                    if (k.equals("pc_link") && !link.isEmpty() || k.startsWith("ab_")) continue;       // (the weekly backup's folder belongs to the phone it was chosen on)
                     switch (x.getValue().type) {
                         case "b": e.putBoolean(k, Boolean.TRUE.equals(v)); break;
                         case "i": e.putInt(k, (int) Json.num(v, 0)); break;
@@ -3704,6 +3754,7 @@ public final class MainActivity extends Activity {
                 }
                 e.apply();
                 app.forgetStores();
+                Review.forget();
                 app.post(() -> { Ui.alert(this, "Restored", r.prefs.size() + " settings and " + r.files + " files came back. Close the app and open it again to see everything."); show(); });
             } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "Could not restore", ex.toString())); }
         });
@@ -3715,9 +3766,8 @@ public final class MainActivity extends Activity {
         if (pc == null) return;
         String lang = app.lang();
         Ui.toast(this, "Sending " + uris.size() + " picture(s) to the PC to be read…");
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        app.bg(() -> {
-            try {
+        Jobs.add(this, new Jobs.Job("photo:" + System.currentTimeMillis(), "Text from " + uris.size() + " picture(s)", Jobs.WAIT, j -> {
+                j.at("The PC reads the text", 0);
                 List<Object> images = new ArrayList<>();
                 for (Uri u : uris.subList(0, Math.min(10, uris.size()))) images.add(jpegDataUrl(u));
                 Map<String, Object> body = new java.util.LinkedHashMap<>();
@@ -3725,20 +3775,9 @@ public final class MainActivity extends Activity {
                 Map<String, Object> r = pc.post("/api/reader/photo", body, 300000);
                 String key = Json.str(r.get("key"), "");
                 if (key.isEmpty()) throw new IOException("The PC could not read the text from the picture");
-                Book bk = null;
-                for (int tries = 0; tries < 45 && bk == null; tries++) {           // the PC builds the book from the text: a few seconds
-                    try { bk = Book.fromJson(pc.get("/api/pocket/book?key=" + key + "&verse=1", 60000)); }
-                    catch (IOException e) { if (tries == 44) throw e; try { Thread.sleep(2000); } catch (InterruptedException ie) { return; } }
-                }
-                bk.id = "pc" + key;
-                if (bk.lang.isEmpty()) bk.lang = lang;
-                bk.write(new File(app.dir("books"), bk.id + ".json"));
-                Book done = bk;
-                app.post(() -> { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.toast(this, "“" + done.title + "” is in your books"); show(); });
-            } catch (IOException | RuntimeException e) {
-                app.post(() -> { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); Ui.alert(this, "Could not read the page", e instanceof IOException ? explain((IOException) e) : String.valueOf(e)); });
-            }
-        });
+                Book done = PcWork.book(j, key, lang);
+                app.post(() -> { Ui.toast(app, "“" + done.title + "” is in your books"); if (!isFinishing() && !isDestroyed()) show(); });
+        }));
     }
 
     /** A picture as a JPEG data URL, at most 2600 px on the long side (the text stays readable, the upload stays small). */
@@ -3817,50 +3856,75 @@ public final class MainActivity extends Activity {
         Ui.toast(this, "Copying…");
         app.bg(() -> {
             List<String> names = new ArrayList<>();
-            for (Uri u : uris) names.add(nameOf(u).replaceAll("[\\\\/:*?\"<>|]", "_"));
-            // Subtitle files picked together with one video get its name (VIDEO.de.srt …), so they always belong to it.
-            String video = null;
-            int videos = 0;
-            for (String n : names) if (Player.isVideo(n)) { video = n; videos++; }
-            String stem = videos == 1 ? Player.niceName(new File(video)) : null;
-            List<String> used = new ArrayList<>();
+            for (Uri u : uris) names.add(Stream.safe(nameOf(u)));
+            boolean copies = app.prefs().getBoolean("copy_videos", false);
+            String lang = app.lang();
+            List<File> videos = new ArrayList<>();
+            Map<File, String> was = new java.util.HashMap<>();                     // the video's own file name (its name here can be another one)
             int n = 0;
-            try {
-                for (int k = 0; k < uris.size(); k++) {
-                    String name = names.get(k);
-                    if (stem != null && Player.isSub(name) && !name.toLowerCase(Locale.ROOT).startsWith(stem.toLowerCase(Locale.ROOT) + ".")) {
-                        String ext = name.substring(name.lastIndexOf('.')).toLowerCase(Locale.ROOT);
-                        String tag = Player.guessLang(name);
-                        String nn = stem + "." + tag + ext;
-                        for (int i = 2; used.contains(nn.toLowerCase(Locale.ROOT)); i++)
-                            nn = stem + "." + tag + i + ext;
-                        name = nn;
-                    }
-                    used.add(name.toLowerCase(Locale.ROOT));
-                    if (Player.isVideo(name) && !app.prefs().getBoolean("copy_videos", false)) {      // not copied: the app remembers where it is
-                        try {
-                            getContentResolver().takePersistableUriPermission(uris.get(k), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            String link = name.replaceAll("\\.[^.]+$", "") + ".vlink";
-                            java.nio.file.Files.write(new File(app.videoDir(), link).toPath(), (uris.get(k).toString() + "\n" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                            n++;
-                            continue;
-                        } catch (SecurityException | IOException ignored) { /* this app of files cannot be linked: copy instead */ }
-                    }
-                    try (InputStream in = getContentResolver().openInputStream(uris.get(k)); OutputStream out = new FileOutputStream(new File(app.videoDir(), name))) {
-                        if (in == null) throw new IOException("could not open " + names.get(k));
-                        byte[] buf = new byte[1 << 16];
-                        int r;
-                        while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-                        n++;
+            String err = "";
+            for (int k = 0; k < uris.size(); k++) {
+                String name = names.get(k);
+                if (!Player.isVideo(name)) continue;
+                try { File f = addVideo(uris.get(k), name, copies, lang); videos.add(f); was.put(f, name); n++; }
+                catch (IOException | RuntimeException e) { err = name + ": " + e.getMessage(); }
+            }
+            for (int k = 0; k < uris.size(); k++) {
+                String name = names.get(k);
+                if (Player.isVideo(name)) continue;
+                File dest = new File(app.videoDir(), name), of = null;
+                if (Player.isSub(name)) {
+                    // Subtitle files picked together with one video belong to it (VIDEO.de.srt …); with several, by their name.
+                    for (File f : videos) if (videos.size() == 1 || name.toLowerCase(Locale.ROOT).startsWith(was.get(f).replaceAll("\\.[^.]+$", "").toLowerCase(Locale.ROOT) + ".")) of = f;
+                    if (of != null) {
+                        String stem = was.get(of).replaceAll("\\.[^.]+$", "");
+                        dest = name.toLowerCase(Locale.ROOT).startsWith(stem.toLowerCase(Locale.ROOT) + ".") ? new File(app.videoDir(), Player.niceName(of) + name.substring(stem.length()))
+                                : Vids.newSub(of, Player.guessLang(name), name.substring(name.lastIndexOf('.')).toLowerCase(Locale.ROOT));
                     }
                 }
-                int count = n;
-                for (String nm : used) if (Player.isVideo(nm)) app.prefs().edit().putString("vlang_" + nm, app.lang()).apply();
-                for (int k = 0; k < uris.size(); k++) if (Player.isVideo(names.get(k)) && !app.prefs().getBoolean("copy_videos", false))
-                    app.prefs().edit().putString("vlang_" + names.get(k).replaceAll("\\.[^.]+$", "") + ".vlink", app.lang()).apply();
-                app.post(() -> { Ui.toast(this, count + " file(s) copied"); show(); });
-            } catch (IOException e) { app.post(() -> Ui.alert(this, "Could not copy", String.valueOf(e.getMessage()))); }
+                try (InputStream in = getContentResolver().openInputStream(uris.get(k))) { Vids.save(in, dest); n++; }
+                catch (IOException | RuntimeException e) { err = name + ": " + e.getMessage(); }
+            }
+            int count = n;
+            String why = err;
+            app.post(() -> {
+                if (why.isEmpty()) Ui.toast(this, count + " file(s) added"); else Ui.alert(this, count == 0 ? "Could not add it" : count + " added, but not everything", why);
+                show();
+            });
         });
+    }
+
+    /** One picked video: a link to where it lies, or (COPIES, or when it cannot be linked) a copy. The same video again takes the same place. */
+    private File addVideo(Uri u, String name, boolean copies, String lang) throws IOException {
+        long size = sizeOf(u);
+        File f = null;
+        for (File x : Vids.all()) {                                                // the same one again
+            if (!Player.videoName(x).equalsIgnoreCase(name)) continue;
+            if (Vids.isLink(x) ? Player.videoUri(x).equals(u) || size > 0 && app.prefs().getLong("vsize_" + x.getName(), 0) == size : size > 0 && x.length() == size) f = x;
+        }
+        if (f != null && !Vids.isLink(f)) return f;
+        boolean link = !copies;
+        if (link) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException e) { link = false; }     // this app of files cannot be linked: copy instead
+        String folder = Vids.folderOf(u);
+        if (link) {
+            if (f == null) f = Vids.place(name, "", size, folder, true);
+            java.nio.file.Files.write(f.toPath(), (u + "\n" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } else {
+            if (f == null) f = Vids.place(name, "", size, folder, false);
+            else { File c = new File(app.videoDir(), Player.niceName(f) + name.substring(name.lastIndexOf('.'))); Vids.remember(c, name, "", size); f = c; }
+            try (InputStream in = getContentResolver().openInputStream(u)) { Vids.save(in, f); }
+        }
+        android.content.SharedPreferences.Editor ed = app.prefs().edit().putString("vlang_" + f.getName(), lang);
+        if (!Player.niceName(f).equalsIgnoreCase(name.replaceAll("\\.[^.]+$", ""))) Vids.show(f, name, folder, ed);      // "01.mkv" of another folder: that folder is its series
+        ed.apply();
+        return f;
+    }
+
+    private long sizeOf(Uri u) {
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+        } catch (RuntimeException ignored) { }
+        return 0;
     }
 
     /** The dictionaries of the PC for this language: what is not on the phone yet comes with a tap. */

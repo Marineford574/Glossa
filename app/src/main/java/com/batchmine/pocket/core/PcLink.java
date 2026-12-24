@@ -32,6 +32,9 @@ public final class PcLink {
 
     public String link() { return base + "/?t=" + token; }
 
+    /** The PC runs a Glossa that does not have what was asked for yet. */
+    public static final class Missing extends IOException { Missing(String why) { super(why); } }
+
     public interface Bytes { void progress(long done, long total); boolean cancelled(); }
 
     public Map<String, Object> get(String path, int timeoutMs) throws IOException { return Json.obj(call("GET", path, null, timeoutMs)); }
@@ -64,6 +67,7 @@ public final class PcLink {
             if (code >= 400) {
                 String err = parsed instanceof Map ? Json.str(Json.obj(parsed).get("error"), "") : "";
                 if (code == 404 && err.isEmpty()) err = "this Glossa is too old for the phone app: update it on the PC";
+                if (code == 404) throw new Missing(err);
                 throw new IOException(err.isEmpty() ? "the PC answered " + code : err);
             }
             return parsed;
@@ -131,9 +135,12 @@ public final class PcLink {
         Map<String, Object> out = ws.outgoing();
         if (pos != null) pos.collect(out);
         Map<String, Object> res = post("/api/pocket/push", out, 60000);
+        if (Boolean.FALSE.equals(res.get("ok"))) throw new IOException("the PC did not take the changes, they stay here and are sent again: " + Json.str(res.get("error"), "no reason given"));
         ws.sent(out, res);
         lastCards = Json.arr(res.get("cards"));
         Map<String, Object> pc = get("/api/pocket/pull?lang=" + enc(ws.lang), 60000);
+        String of = Json.str(pc.get("lang"), ws.lang);
+        if (!of.equals(ws.lang)) throw new IOException("the PC answered for " + of + " instead of " + ws.lang);
         ws.pulled(pc);
         if (pos != null) pos.apply(pc);
         int cards = Json.arr(res.get("cards")).size();

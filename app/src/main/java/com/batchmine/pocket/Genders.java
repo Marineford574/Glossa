@@ -29,7 +29,7 @@ final class Genders {
             return g.isEmpty() ? Collections.<Extras.Fact>emptyList() : Collections.singletonList(new Extras.Fact(g, "gender"));
         });
         Extras.syncPart("genders", new Extras.SyncPart() {
-            @Override public void pulled(Map<String, Object> extra) { TABLE.pull(); }
+            @Override public void pulled(String lang, Map<String, Object> extra) { TABLE.pull(lang); }
         });
     }
 }

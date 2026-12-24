@@ -80,7 +80,7 @@ final class PcDicts {
     static void get(Activity a, List<Map<String, Object>> xs, String lang, Runnable started) {
         long sum = 0;
         for (Map<String, Object> x : xs) sum += (long) Json.num(x.get("size"), 0);
-        Runnable go = () -> { for (Map<String, Object> x : xs) Jobs.add(a, new Jobs.Job(jobId(x), Json.str(x.get("title"), "Dictionary"), j -> copy(j, x, lang))); started.run(); };
+        Runnable go = () -> { for (Map<String, Object> x : xs) Jobs.add(a, new Jobs.Job(jobId(x), Json.str(x.get("title"), "Dictionary"), Jobs.MAKE, j -> copy(j, x, lang))); started.run(); };
         if (PcPods.metered(a) && sum > (5 << 20)) Ui.dialog(a).setTitle("You are on mobile data").setMessage("Copy " + Ui.size(sum) + " over it?").setPositiveButton("Copy now", (d, w) -> go.run()).setNegativeButton("Not now", null).show();
         else go.run();
     }

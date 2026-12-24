@@ -26,7 +26,7 @@ public final class Listen extends Service {
     private static final String CHANNEL = "listen";
     private static final int ID = 4711;
     static final String STOP = "com.batchmine.pocket.LISTEN_STOP", TOGGLE = "com.batchmine.pocket.LISTEN_TOGGLE",
-            PREV = "com.batchmine.pocket.LISTEN_PREV", NEXT = "com.batchmine.pocket.LISTEN_NEXT";
+            PREV = "com.batchmine.pocket.LISTEN_PREV", NEXT = "com.batchmine.pocket.LISTEN_NEXT", MARK = "com.batchmine.pocket.LISTEN_MARK";
 
     /** The one that plays now (null: none). The player asks it where it got to. */
     static Listen now;
@@ -36,6 +36,11 @@ public final class Listen extends Service {
     private AudioManager am;
     private AudioFocusRequest focus;
     private String path = "", title = "", book = "";
+    /** The words of the lines and how far they are moved against the video, for the marks (given by the player just before it starts this). */
+    static String[] lines = new String[0];
+    static double shift;
+    private String[] text = new String[0];
+    private double late;
     private double[] starts = new double[0], ends = new double[0];
     private float speed = 1f;
     private boolean prepared;
@@ -92,6 +97,7 @@ public final class Listen extends Service {
         path = next.getPath();
         book = "";
         starts = ends = new double[0];
+        text = new String[0]; late = 0;
         String own = App.get().prefs().getString("vtitle_" + next.getName(), "");
         title = own.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(Player.videoName(next)) : own;
         float at = App.get().prefs().getBoolean("vdone_" + next.getName(), false) ? 0 : App.get().prefs().getFloat("vpos_" + next.getName(), 0);
@@ -109,6 +115,7 @@ public final class Listen extends Service {
         if (TOGGLE.equals(a)) { toggle(); return START_NOT_STICKY; }
         if (PREV.equals(a)) { step(-1); return START_NOT_STICKY; }
         if (NEXT.equals(a)) { step(1); return START_NOT_STICKY; }
+        if (MARK.equals(a)) { mark(); return START_NOT_STICKY; }
         if (i == null) { stopSelf(); return START_NOT_STICKY; }
         now = this;
         path = str(i.getStringExtra("path"));
@@ -119,6 +126,9 @@ public final class Listen extends Service {
         passed.clear();
         double[] s = i.getDoubleArrayExtra("starts"), e = i.getDoubleArrayExtra("ends");
         if (s != null && e != null && s.length == e.length) { starts = s; ends = e; }
+        text = lines.length == starts.length ? lines : new String[0];
+        late = shift;
+        lines = new String[0]; shift = 0;
         foreground(true);
         play(str(i.getStringExtra("uri")), i.getIntExtra("pos", 0));
         sleepCheck();
@@ -141,6 +151,8 @@ public final class Listen extends Service {
             @Override public void onSkipToNext() { step(1); }
             @Override public void onSkipToPrevious() { step(-1); }
             @Override public void onStop() { stopSelf(); }
+            @Override public void onCustomAction(String what, android.os.Bundle b) { if (MARK.equals(what)) mark(); }
+            @Override public boolean onMediaButtonEvent(Intent i) { return markKey(i.getParcelableExtra(Intent.EXTRA_KEY_EVENT)) || super.onMediaButtonEvent(i); }
             @Override public void onSeekTo(long ms) { try { if (prepared) mp.seekTo((int) ms); state(); } catch (IllegalStateException ignored) { } }
         });
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -254,6 +266,33 @@ public final class Listen extends Service {
         state();
     }
 
+    // ---------------------------------------------------------------- a line kept with one press (24 Dec 2026)
+    static final String MARK_KEY = "listen_mark_key";          // on: "back" on the headphones marks instead of going a line back
+
+    /** "Back" pressed on the headphones (often three quick presses); the buttons on the screen stay what they are. */
+    boolean markKey(android.view.KeyEvent e) {
+        if (e == null || e.getKeyCode() != android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS || !book.isEmpty() || !App.get().prefs().getBoolean(MARK_KEY, false)) return false;
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) mark();
+        return true;
+    }
+
+    /** Marks the line you hear, or the one before when the next has only just begun: you press after you have heard it. A beep says it is kept. */
+    void mark() {
+        if (!prepared || !book.isEmpty()) return;
+        double t = position() / 1000.0;
+        int k = -1;
+        for (int i = 0; i < starts.length; i++) if (starts[i] <= t + 0.05) k = i; else break;
+        if (k > 0 && t - starts[k] < 1) k--;
+        String video = new java.io.File(path).getName();
+        if (k >= 0 && k < text.length) { if (!Marks.isMarked(video, starts[k] - late)) Marks.add(video, starts[k] - late, text[k], true); }
+        else if (!Marks.isMarked(video, Math.floor(t))) Marks.add(video, Math.floor(t), "Marked while listening, at " + Ui.time(t), true);      // no lines to go by
+        try {
+            android.media.ToneGenerator g = new android.media.ToneGenerator(AudioManager.STREAM_MUSIC, 45);
+            g.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 160);
+            sleeper.postDelayed(g::release, 500);
+        } catch (RuntimeException ignored) { /* no tone: the mark is kept all the same */ }
+    }
+
     private void savePos() {
         if (path.isEmpty() || !prepared) return;
         String n = new java.io.File(path).getName();
@@ -264,7 +303,9 @@ public final class Listen extends Service {
         if (session == null) return;
         boolean on = false;
         try { on = mp != null && prepared && mp.isPlaying(); } catch (IllegalStateException ignored) { }
-        session.setPlaybackState(new PlaybackState.Builder()
+        PlaybackState.Builder st = new PlaybackState.Builder();
+        if (book.isEmpty()) st.addCustomAction(new PlaybackState.CustomAction.Builder(MARK, "Mark this line", R.drawable.ic_pl_star_o).build());      // (Android 13 and later draw the buttons from these)
+        session.setPlaybackState(st
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
                 .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position(), on ? speed : 0f).build());
@@ -290,8 +331,9 @@ public final class Listen extends Service {
                 .setDeleteIntent(act(STOP, 2))
                 .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_prev), "Previous line", act(PREV, 3)).build())
                 .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, on ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play), on ? "Pause" : "Play", act(TOGGLE, 4)).build())
-                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_next), "Next line", act(NEXT, 5)).build())
-                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_close), "Stop", act(STOP, 6)).build());
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_next), "Next line", act(NEXT, 5)).build());
+        if (book.isEmpty()) b.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_star_o), "Mark this line", act(MARK, 7)).build());
+        b.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pl_close), "Stop", act(STOP, 6)).build());
         Notification.MediaStyle st = new Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2);
         if (session != null) st.setMediaSession(session.getSessionToken());
         b.setStyle(st);

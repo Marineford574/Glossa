@@ -13,13 +13,20 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** What every screen shares: the dictionaries, the word store of each language, settings, a worker thread pool. */
 public final class App extends Application {
     private static App me;
     public Dictionaries dicts;
-    public final ExecutorService work = Executors.newFixedThreadPool(3);
+    /** Short work off the screen's thread (lookups, colours, small questions to the PC). Long work belongs in Jobs. */
+    public final ExecutorService work = pool();
+
+    private static ExecutorService pool() {
+        java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(8, 8, 30, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
+        p.allowCoreThreadTimeOut(true);
+        return p;
+    }
+
     public final Handler ui = new Handler(Looper.getMainLooper());
     private final Map<String, WordStore> stores = new HashMap<>();
 
@@ -95,6 +102,19 @@ public final class App extends Application {
         return s;
     }
 
+    /** The languages you use here: the open one, then those with words, books or videos of their own. */
+    public java.util.List<String> usedLangs() {
+        java.util.LinkedHashSet<String> s = new java.util.LinkedHashSet<>();
+        s.add(lang());
+        String[] fs = dir("words").list();
+        java.util.TreeSet<String> more = new java.util.TreeSet<>();
+        if (fs != null) for (String f : fs) if (f.matches("words_[a-z]{2,8}\\.json")) more.add(f.substring(6, f.length() - 5));
+        SharedPreferences sp = prefs();
+        for (File f : Vids.all()) { String l = sp.getString("vlang_" + f.getName(), ""); if (l.matches("[a-z]{2,8}")) more.add(l); }
+        s.addAll(more);
+        return new java.util.ArrayList<>(s);
+    }
+
     public WordStore store() { return store(lang()); }
 
     /** After a restore: the word files are read again from disk. */
@@ -122,6 +142,9 @@ public final class App extends Application {
             }
         });
     }
+
+    /** The same a moment later. */
+    public void later(Runnable r, long ms) { ui.postDelayed(() -> post(r), ms); }
 
     /** Work on the screen's thread; a mistake in it is reported instead of closing the app. */
     public void post(Runnable r) {

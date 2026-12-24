@@ -41,7 +41,7 @@ final class PcVideos {
         String label() { return ep.episode >= 0 ? ep.longLabel().replace("Season ", "S").replace(" · Episode ", " · Ep ") : title.isEmpty() ? Shows.pretty(name) : title; }
         String subject() { return ep.episode >= 0 && !title.isEmpty() ? label() + " · " + title : label(); }
         int subs() { return Json.arr(raw.get("subs")).size(); }
-        String job() { return "v:" + Stream.safe(name).toLowerCase(Locale.ROOT); }
+        String job() { return Stream.jobId(raw); }
     }
 
     static final class Series {
@@ -101,6 +101,13 @@ final class PcVideos {
         return false;
     }
 
+    /** Whether several videos of the PC's list are called NAME ("01.mkv" of two series). */
+    static boolean twice(String lang, String name) {
+        int n = 0;
+        for (Object o : raw(lang)) if (Stream.safe(Json.str(Json.obj(o).get("name"), "")).equalsIgnoreCase(name)) n++;
+        return n > 1;
+    }
+
     static boolean asked(String lang) { return ASKED.containsKey(lang); }
 
     /** Asks the PC for its list when the last answer is older than a minute (or NOW); CHANGED runs when there is something new to show. */
@@ -134,12 +141,16 @@ final class PcVideos {
     static List<Series> series(String lang) {
         App app = App.get();
         android.content.SharedPreferences sp = app.prefs();
-        Map<String, File> here = new HashMap<>();
-        File[] fs = app.videoDir().listFiles((d, n) -> Player.isVideo(n));
-        if (fs != null) for (File f : fs) {
-            String k = Player.videoName(f).toLowerCase(Locale.ROOT);
-            File h = here.get(k);
-            if (h == null || Stream.isStream(h)) here.put(k, f);
+        // by the PC's id; one without an id, or with one the PC does not list any more (the file was moved there), by its name
+        Map<String, File> here = new HashMap<>(), named = new HashMap<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        Map<String, Integer> names = new HashMap<>();
+        for (Object o : raw(lang)) { Map<String, Object> m = Json.obj(o); ids.add(Json.str(m.get("id"), "")); names.merge(Stream.safe(Json.str(m.get("name"), "")).toLowerCase(Locale.ROOT), 1, Integer::sum); }
+        for (File f : Vids.all()) {
+            String id = Vids.idOf(f), k = ids.contains(id) ? id : Player.videoName(f).toLowerCase(Locale.ROOT);
+            Map<String, File> to = ids.contains(id) ? here : named;
+            File h = to.get(k);
+            if (h == null || Stream.isStream(h)) to.put(k, f);
         }
         Map<String, Series> by = new LinkedHashMap<>();
         for (Object o : raw(lang)) {
@@ -147,7 +158,12 @@ final class PcVideos {
             i.pos = Json.num(i.raw.get("pos"), 0);
             i.done = Json.bool(i.raw.get("done"), false);
             i.touched = Math.max((long) Json.num(i.raw.get("t"), 0), (long) (Json.num(i.raw.get("last"), 0) * 1000));
-            i.here = here.get(Stream.safe(i.name).toLowerCase(Locale.ROOT));
+            i.here = here.get(i.id);
+            if (i.here == null) {
+                String k = Stream.safe(i.name).toLowerCase(Locale.ROOT);
+                File f = named.get(k);
+                if (f != null && (names.getOrDefault(k, 1) == 1 || !Vids.isLink(f) && f.length() == i.size)) i.here = f;
+            }
             if (i.here != null) {
                 i.copy = !Stream.isStream(i.here);
                 String n = i.here.getName();

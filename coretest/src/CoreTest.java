@@ -3,6 +3,28 @@ import java.io.*; import java.nio.file.*; import java.util.*;
 public class CoreTest {
   static int fails = 0;
   static void check(String name, boolean ok, Object info) { System.out.println((ok ? "  ok  " : "  FAIL ") + name + (ok ? "" : "  " + info)); if (!ok) fails++; }
+  static Set<String> set(String... x) { return new HashSet<>(Arrays.asList(x)); }
+  /** 24 Dec 2026, the Reader's help: sentences and the word list. */
+  static void readHelp() {
+    String[][] cut = {{"it", "È qui. Il sig. Rossi disse: «Vieni!» Poi andò via.", "È qui.|Il sig. Rossi disse: «Vieni!»|Poi andò via."},
+        {"it", "Sì. Ma A. Manzoni no.", "Sì.|Ma A. Manzoni no."}, {"de", "Dr. Müller kam. Er sagte nichts.", "Dr. Müller kam.|Er sagte nichts."}, {"ru", "Он ушёл… Она осталась!", "Он ушёл…|Она осталась!"},
+        {"it", "Nel mezzo del cammin\ndi nostra vita. Ahi", "Nel mezzo del cammin\ndi nostra vita.|Ahi"}, {"it", "  ", ""}};
+    for (String[] c : cut) {
+      StringBuilder b = new StringBuilder();
+      for (int[] x : ReadHelp.sentences(c[1], c[0])) b.append(b.length() > 0 ? "|" : "").append(c[1], x[0], x[1]);
+      check("sentences: " + c[1], b.toString().equals(c[2]), b);
+    }
+    java.util.List<java.util.List<String>> bk = Arrays.asList(Arrays.asList("Il gatto dorme. Il gatto nero dorme sul tetto con la volpe e la lepre.", "Gatto e 1984."), Arrays.asList("La volpe corre."));
+    Set<String> know = set("il", "la", "e", "con", "sul", "nero", "corre");
+    java.util.function.Function<String, String> st = w -> know.contains(w.toLowerCase()) ? "k" : "u";
+    ReadHelp.Words ws = ReadHelp.words(bk, 0, 1, st), all = ReadHelp.words(bk, 0, 2, st);
+    check("word list: the most frequent first", ws.rows.get(0).word.equals("gatto") && ws.rows.get(0).n == 3 && ws.rows.get(1).word.equals("dorme") && ws.rows.size() == 5, ws.rows.size());
+    check("word list: numbers and single letters are not counted", ws.total == 15 && ws.known == 7, ws.total + " " + ws.known);
+    check("word list: how much you know", ws.percent(0) == 46.7 && ws.percent(1) == 66.7 && ws.percent(99) == 100, ws.percent(1));
+    check("word list: the whole book", all.rows.stream().anyMatch(r -> r.word.equals("volpe") && r.n == 2 && r.at.get(1)[0] == 1), all.rows.size());
+    check("word list: the best sentence", ReadHelp.best(ws.rows.get(1), bk, "it", st).equals("Il gatto dorme."), ReadHelp.best(ws.rows.get(1), bk, "it", st));
+  }
+
   public static void main(String[] a) throws Exception {
     String d = "coretest/";
     List<Subs.Cue> c = Subs.parse(new String(Files.readAllBytes(Paths.get(d+"s.srt")), "UTF-8"));
@@ -306,6 +328,71 @@ public class CoreTest {
           {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
       for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
     }
+    {   // 24 Dec 2026: web pages as text, finding in a book, bookmarks in step with the PC
+      String page = "<!DOCTYPE html><html lang=\"it-IT\"><head><title>Il gatto | Sito</title><meta property=\"og:title\" content=\"Il gatto &amp; il cane\"><style>p{}</style></head><body class=\"has-sidebar\">"
+          + "<nav><ul><li><a href=/>Home</a><li><a href=/a>Notizie di oggi e di ieri</a></ul></nav><div class=\"wrap\"><div class=\"content\"><h1>Il gatto &amp; il cane</h1>"
+          + "<p>C&#39;era una volta un gatto che viveva in una casa <a href=x>molto grande</a>, vicino al mare.<p>Perch&eacute; il cane non lo sapeva? Nessuno lo disse mai a nessuno, nemmeno al re."
+          + "<div class=\"share-buttons\">Condividi questo articolo con tutti i tuoi amici, subito, adesso, qui</div><script>var a = '<p>no</p>';</script>"
+          + "<h2>Il ritorno</h2><p>Il giorno dopo il gatto torn&ograve; a casa&nbsp;&mdash; stanco, ma contento della sua lunga passeggiata.</p><p><a href=y>Leggi anche: dieci gatti famosi</a></p></div>"
+          + "<div class=\"comments\"><p>Bellissimo articolo, complimenti davvero a chi lo ha scritto, lo leggo sempre con piacere!</p></div></div><footer><p>Copyright del sito, tutti i diritti riservati, partita IVA 1234567890.</p></footer></body></html>";
+      Book art = Article.parse(page, "https://www.sito.it/gatto?x=1");
+      check("web page: title, language, text without menu, share box, comments and footer", art.title.equals("Il gatto & il cane") && art.lang.equals("it") && art.chapters.size() == 1
+          && art.chapters.get(0).paras.equals(Arrays.asList("C'era una volta un gatto che viveva in una casa molto grande, vicino al mare.", "Perché il cane non lo sapeva? Nessuno lo disse mai a nessuno, nemmeno al re.", "Il ritorno",
+          "Il giorno dopo il gatto tornò a casa — stanco, ma contento della sua lunga passeggiata.")), art.title + " " + (art.chapters.isEmpty() ? "" : art.chapters.get(0).paras));
+      Book side = Article.parse("<html><body><div class='page with sidebar'><p>" + "Una frase abbastanza lunga per essere letta. ".repeat(20) + "</p></div></body></html>", "https://a.b/");
+      check("web page: a box called \"with sidebar\" around everything is still read", side.chapters.size() == 1 && side.title.equals("a.b"), side.title);
+      check("web page: nothing to read", Article.parse("<html><body><nav><a href=/>Home</a></nav></body></html>", "https://a.b/").chapters.isEmpty(), "");
+      check("web page: its encoding", Article.decode("<meta charset=\"iso-8859-2\">Želim".getBytes("iso-8859-2"), "text/html").endsWith("Želim") && Article.decode("Привет".getBytes("windows-1251"), "text/html; charset=windows-1251").equals("Привет"), "");
+      check("shared link: alone, after a title, not in a chosen passage", "https://a.b/c".equals(Article.link("https://a.b/c")) && "https://a.b/c".equals(Article.link("Un titolo\nhttps://a.b/c")) && Article.link("“Una frase scelta”\n https://a.b/c") == null && Article.link("solo testo") == null, "");
+      check("shared link: a video goes to the PC", Article.video("https://m.youtube.com/watch?v=1") && Article.video("https://youtu.be/1") && Article.video("https://a.b/x.mp4") && !Article.video("https://www.ilpost.it/2026/12/24/x/"), "");
+      Book fb = Book.fromText("Capitolo 1\n\nPerché no? E perche’ sì, perché.\n\nSecondo paragrafo.\n\nCapitolo 2\n\nAltro: PERCHÉ?", "T");
+      List<BookFind.Hit> hits = BookFind.find(fb, "perche");
+      check("find: accents and capitals do not matter, in the book's order", hits.size() == 4 && hits.get(0).from == 0 && hits.get(3).chapter == 1 && BookFind.around(fb, hits.get(3))[1].equals("PERCHÉ") && BookFind.next(hits, 0, 1) == 3 && BookFind.next(hits, 1, 5) == 0, hits.size());
+      Plain pl = Plain.map("Die Stra\u00DFe, \u00C6on, e\u0301t");
+      check("plain: one letter as two, accents of their own, and the way back", pl.text.equals("die strasse, aeon, et") && "Stra\u00DFe".equals("Die Stra\u00DFe, \u00C6on, e\u0301t".substring(pl.from(4), pl.to(11)))
+          && "e\u0301".equals("Die Stra\u00DFe, \u00C6on, e\u0301t".substring(pl.from(19), pl.to(20))) && Plain.of("\u0110ak \u0141\u00F3d\u017A \u00D8l \u304C").equals("dak lodz ol \u304C"), pl.text);
+      Book pb = new Book(); Book.Chapter pc1 = new Book.Chapter("x"); pc1.paras.add("Auf der Stra\u00DFe steht ein \u0111ak."); pb.chapters.add(pc1);
+      BookFind.Hit ph = BookFind.find(pb, "strasse").get(0);
+      check("find: \u00DF is found as ss, \u0111 as d", ph.from == 8 && ph.to == 14 && BookFind.find(pb, "dak").size() == 1, ph.from + " " + ph.to);
+      check("find: nothing asked, nothing found", BookFind.find(fb, "  ").isEmpty() && BookFind.find(fb, "zzz").isEmpty(), "");
+      Map<String,Object> bm = Bookmarks.make(fb, 1, 0, 1000);
+      Map<String,Object> theirs = new LinkedHashMap<>(); theirs.put("id", "b1"); theirs.put("pi", 2.0); theirs.put("label", "2 · Secondo paragrafo."); theirs.put("t", 5.0);
+      Bookmarks.Merged mg = Bookmarks.merge(fb, Arrays.asList((Object) bm), Arrays.asList((Object) theirs), new HashSet<>());
+      check("bookmarks: both sides get the other's, the place put right by its words", mg.pcChanged && mg.pc.size() == 2 && mg.here.size() == 2 && Json.num(Json.obj(mg.here.get(0)).get("p"), 9) == 1 && Json.num(Json.obj(mg.pc.get(1)).get("pi"), 9) == 2, Json.write(mg.here));
+      Bookmarks.Merged m2 = Bookmarks.merge(fb, mg.here, mg.pc, new HashSet<>());
+      check("bookmarks: nothing new, nothing sent", !m2.pcChanged && m2.here.size() == 2, "");
+      Bookmarks.Merged m3 = Bookmarks.merge(fb, mg.here, Arrays.asList((Object) theirs), new HashSet<>());
+      check("bookmarks: taken off on the PC, gone here", !m3.pcChanged && m3.here.size() == 1, Json.write(m3.here));
+      Bookmarks.Merged m4 = Bookmarks.merge(fb, Arrays.asList(), mg.pc, new HashSet<>(Arrays.asList("b1", Json.str(bm.get("id"), ""))));
+      check("bookmarks: taken off here, gone on the PC", m4.pcChanged && m4.pc.isEmpty() && m4.here.isEmpty(), Json.write(m4.pc));
+    }
+    // 24 Dec 2026: the languages in one table; an empty answer of the PC; the colour of saved words
+    {
+      check("every language to learn", Lang.LEARN.containsAll(Arrays.asList("it", "de", "fr", "es", "hr", "pt", "nl", "ja", "ru", "hu", "bg", "sk", "sl", "la", "grc", "en")), Lang.LEARN);
+      check("a language is offered once, the used ones first", Arrays.asList(Lang.choice(Arrays.asList("sk", "pl", "sk", ""))).subList(0, 3).equals(Arrays.asList("sk", "pl", "it"))
+            && new HashSet<>(Arrays.asList(Lang.choice(Arrays.asList("it")))).size() == Lang.choice(Arrays.asList("it")).length, "");
+      check("the language's name and tag", Lang.name("bg").equals("Bulgarian") && Lang.tag("sk").equals("sk-SK") && Lang.name("xx").equals("XX"), "");
+      check("dictionary titles", Dict.langOfTitle("Magyar Hungarian-English").equals("hu") && Dict.langOfTitle("Slovak wordlist").equals("sk") && Dict.langOfTitle("Bulgarian").equals("bg")
+            && Dict.langOfTitle("Slovene").equals("sl") && Dict.langOfTitle("Ancient Greek LSJ").equals("grc") && Dict.langOfTitle("Greek").equals("el") && Dict.langOfTitle("Spanish-English").equals("es"), Dict.langOfTitle("Magyar Hungarian-English"));
+      check("other sites", Sites.urls("hu", "ház").get(0)[1].contains("/hungarian-english/") && Sites.urls("xx", "a").get(0)[1].contains("/english-english/"), Sites.urls("hu", "ház").get(0)[1]);
+      File ld = java.nio.file.Files.createTempDirectory("ws").toFile();
+      WordStore kw = new WordStore(ld, "hu");
+      kw.pulled(Json.obj(Json.parse("{\"has_list\":true,\"known\":[\"ház\",\"kutya\"],\"cards\":{\"alma\":\"mature\"},\"seen\":{\"szó\":2}}")));
+      kw.pulled(Json.obj(Json.parse("{\"has_list\":false,\"known\":[],\"cards\":{},\"seen\":{}}")));
+      check("an answer without a list keeps the words", kw.knownCount() == 2 && kw.state(set("alma"), "alma", true).equals("k"), kw.knownCount());
+      kw.pulled(new java.util.HashMap<>());
+      check("an empty answer keeps the words", kw.knownCount() == 2, kw.knownCount());
+      kw.pulled(Json.obj(Json.parse("{\"has_list\":true,\"known\":[\"ház\"],\"cards\":{}}")));
+      check("a shorter list is taken", kw.knownCount() == 1, kw.knownCount());
+      java.util.Map<String, Object> it = new java.util.HashMap<>();
+      it.put("word", "Fa"); it.put("sentence", "Egy fa.");
+      String before = kw.state(set("fa"), "fa", true);
+      kw.saveWord(it);
+      String saved = kw.state(set("fa"), "fa", true), again = new WordStore(ld, "hu").state(set("fa"), "fa", true);
+      kw.unsave("fa");
+      check("a saved word has its colour at once", before.equals("u") && saved.equals("s") && again.equals("s") && kw.state(set("fa"), "fa", true).equals("u"), before + saved + again);
+    }
+    readHelp();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

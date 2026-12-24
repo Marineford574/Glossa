@@ -53,6 +53,9 @@ public final class Dictionaries {
         Ja.LISTED = hasTerms("ja") ? this::listedJa : null;           // Japanese text is cut into words only when a Japanese dictionary is there
     }
 
+    /** Whether a dictionary of LANG is here. */
+    public synchronized boolean has(String lang) { for (Dict d : dicts) if (d.lang.equals(lang)) return true; return false; }
+
     public synchronized List<Dict> list() { return new ArrayList<>(dicts); }
 
     public synchronized List<Dict> forLang(String lang) {

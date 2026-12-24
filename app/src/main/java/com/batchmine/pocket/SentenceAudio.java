@@ -99,9 +99,8 @@ final class SentenceAudio {
 
     static void register() {
         Extras.syncPart("sentence_audio", new Extras.SyncPart() {
-            @Override public void pulled(Map<String, Object> extra) {
+            @Override public void pulled(String lang, Map<String, Object> extra) {
                 if (!auto()) return;
-                String lang = App.get().lang();
                 PcLink pc = App.get().pc();
                 if (pc == null) return;
                 int n = 0;

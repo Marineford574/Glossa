@@ -51,6 +51,20 @@ public final class MediaCut {
         }
     }
 
+    /** Small pictures of the video at these times, one after the other; a time without one is left out. */
+    static void frames(Context c, Uri video, double[] at, java.util.function.BiConsumer<Double, Bitmap> each) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(c, video);
+            for (double t : at) {
+                Bitmap b = r.getFrameAtTime((long) (Math.max(0, t) * 1_000_000), MediaMetadataRetriever.OPTION_CLOSEST);
+                if (b == null) continue;
+                each.accept(t, b.getWidth() <= 480 ? b : Bitmap.createScaledBitmap(b, 480, Math.max(1, Math.round(b.getHeight() * 480f / b.getWidth())), true));
+            }
+        } catch (RuntimeException ignored) { /* cannot be read: the ones there are */ }
+        finally { try { r.release(); } catch (Exception ignored) { } }
+    }
+
     /** Whether there is a picture in it (a podcast has only sound). */
     static boolean hasPicture(Context c, Uri video) {
         MediaMetadataRetriever r = new MediaMetadataRetriever();

@@ -57,11 +57,10 @@ public final class SubLang {
 
     /** The language of a video with subtitles in these: one the app teaches first, English (often the translation) last. "" = not known. */
     public static String ofVideo(Collection<String> found) {
-        for (String g : found) if (LEARN.contains(g)) return g;
+        for (String g : found) if (!g.equals("en") && Lang.LEARN.contains(g)) return g;
         for (String g : found) if (!g.equals("sub") && !g.equals("en")) return g;
         return found.contains("en") ? "en" : "";
     }
-    private static final Set<String> LEARN = new HashSet<>(Arrays.asList("it", "de", "fr", "es", "hr", "pt", "nl", "ja", "ru", "la", "grc"));
 
     /** What a file that is not Unicode is most likely written in. */
     static String charset(String lang) {

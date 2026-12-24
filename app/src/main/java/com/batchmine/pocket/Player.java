@@ -102,7 +102,7 @@ public final class Player extends Activity {
             try { String[] p = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n"); if (p.length > 1 && !p[1].trim().isEmpty()) return p[1].trim(); }
             catch (IOException ignored) { }
         }
-        return f.getName();
+        return App.get().prefs().getString("vname_" + f.getName(), f.getName());       // (another "01.mkv" was here first: this one has a name of its own on the phone)
     }
 
     /** Where the video is: a copy in the app's folder, or (".vlink") a small file that points to the video where it already is. */
@@ -1504,6 +1504,8 @@ public final class Player extends Activity {
                 app.prefs().getBoolean("player_gestures", true), (b, on) -> app.prefs().edit().putBoolean("player_gestures", on).apply());
         Ui.switchRow(gps, "Headphone mode: go on playing with the screen off", "The sound goes on from the lock screen; headphone buttons step the lines.",
                 app.prefs().getBoolean("headphone_mode", true), (b, on) -> app.prefs().edit().putBoolean("headphone_mode", on).apply());
+        Ui.switchRow(gps, "“Back” on the headphones marks the line", "With the screen off. Often three quick presses; a beep says the line is kept, and it comes back under Review. The star on the lock screen always marks.",
+                app.prefs().getBoolean(Listen.MARK_KEY, false), (b, on) -> app.prefs().edit().putBoolean(Listen.MARK_KEY, on).apply());
         l.addView(gps);
         l.addView(Ui.section(this, "Controls and look"));
         LinearLayout g4 = Ui.group(this);
@@ -1750,7 +1752,7 @@ public final class Player extends Activity {
 
     private void finishVideo() {
         app.prefs().edit().putBoolean("vdone_" + file.getName(), true).putFloat("vpos_" + file.getName(), 0).putLong("vpost_" + file.getName(), System.currentTimeMillis()).apply();
-        Grammar.seen(lang, videoName(file), niceTitle(), main);              // the grammar points met: to the PC's Grammar page at the next sync
+        Grammar.seen(lang, Vids.forPc(file), niceTitle(), main);              // the grammar points met: to the PC's Grammar page at the next sync
         if (!main.isEmpty() && !Study.mode("wrapup").equals("off")) {      // the wrap-up: words to mine, grammar, a quiz (8 Dec 2026)
             Study.wrapup(this, lang, col, main, niceTitle(), i -> requestFor(main.get(i), main.get(i).text), this::playNextInQueue);
             return;
@@ -2668,7 +2670,7 @@ public final class Player extends Activity {
             names = new java.util.HashMap<>();
             com.batchmine.pocket.core.PcLink pc = app.pc();
             if (pc != null && file != null) {
-                String vn = videoName(file);
+                String vn = Vids.forPc(file);
                 app.bg(() -> {
                     try {
                         java.util.Map<String, Object> r = pc.get("/api/pocket/names?lang=" + com.batchmine.pocket.core.PcLink.enc(lang) + "&video=" + com.batchmine.pocket.core.PcLink.enc(vn), 15000);
@@ -2745,7 +2747,7 @@ public final class Player extends Activity {
         r.start = c.start + delay;
         r.end = c.end + delay;
         r.video = videoUri(file).toString();
-        r.videoName = videoName(file);
+        r.videoName = Vids.forPc(file);
         r.title = com.batchmine.pocket.core.Shows.pretty(videoName(file));
         StringBuilder tr = new StringBuilder();
         for (Subs.Cue x : second) if (x.start < c.end && x.end > c.start) { if (tr.length() > 0) tr.append(' '); tr.append(x.text.replace('\n', ' ')); }
@@ -2788,6 +2790,9 @@ public final class Player extends Activity {
         for (int k = 0; k < main.size(); k++) { st[k] = main.get(k).start + delay; en[k] = main.get(k).end + delay; }
         com.batchmine.pocket.core.Shows.Ep ep = epOf(file);
         String title = (!ep.show.isEmpty() ? ep.show : com.batchmine.pocket.core.Shows.pretty(videoName(file))) + (ep.episode >= 0 ? " · " + ep.longLabel() : "");
+        Listen.lines = new String[main.size()];
+        for (int k = 0; k < main.size(); k++) Listen.lines[k] = main.get(k).text;
+        Listen.shift = delay;
         Listen.start(this, file.getPath(), (converting ? Convert.stream(Convert.pcId(file), 1080, app.lang()) : Convert.playUri(file, app.lang())).toString(), video.getCurrentPosition(), speed, title, st, en, queue);
     }
 

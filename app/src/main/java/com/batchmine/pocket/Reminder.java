@@ -13,7 +13,7 @@ import android.content.SharedPreferences;
 
 import java.util.Calendar;
 
-/** Feature 9: one reminder a day at a time you choose ("Time for some Italian"), skipped on a day you already opened the app.
+/** Feature 9: one reminder a day at a time you choose that says what waits ("8 lines to review: about 2 min"), skipped on a day you already opened the app.
  *  Inexact alarm (no special permission), set again each time it fires, each time the app starts,
  *  and after a restart of the phone, an update of the app or a change of the time zone (Android forgets the alarm then, or it would come at the old hour). */
 public final class Reminder extends BroadcastReceiver {
@@ -60,23 +60,28 @@ public final class Reminder extends BroadcastReceiver {
                 Calendar used = Calendar.getInstance(), now = Calendar.getInstance();
                 used.setTimeInMillis(p.getLong("rem_used", 0));
                 boolean today = used.get(Calendar.YEAR) == now.get(Calendar.YEAR) && used.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR);
-                if (!today) post(c, p);
+                if (!today) {
+                    PendingResult r = goAsync();                                // the review dates are read and AnkiDroid is asked: not on this thread
+                    App.get().bg(() -> { try { post(c); } finally { if (r != null) r.finish(); } });
+                }
             }
         } catch (RuntimeException e) { android.util.Log.w("Glossa", "reminder", e); }
         schedule(c);
     }
 
-    private static void post(Context c, SharedPreferences p) {
+    private static void post(Context c) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Daily reminder", NotificationManager.IMPORTANCE_DEFAULT));
-        String lang = p.getString("lang", "").toUpperCase(java.util.Locale.ROOT);
+        String[] say = Today.reminder(c);
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (!say[2].isEmpty()) open.putExtra("open", say[2]);
         PendingIntent pi = PendingIntent.getActivity(c, 78, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_nav_book)
-                .setContentTitle("Glossa Pocket")
-                .setContentText(lang.isEmpty() ? "Time for a little reading or watching." : "Time for a little " + lang + ": a video, a few pages.")
+                .setContentTitle(say[0])
+                .setContentText(say[1])
+                .setStyle(new Notification.BigTextStyle().bigText(say[1]))
                 .setContentIntent(pi).setAutoCancel(true).build();
         nm.notify(77, n);
     }
