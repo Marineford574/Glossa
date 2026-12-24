@@ -100,6 +100,8 @@ public final class WordSheet {
 
     public static void show(Activity a, String lang, String word0, Cards.Request base, Changed onChange) { show(a, lang, word0, base, onChange, null); }
 
+    private static final int BESIDE = 420;
+
     /** CLOSED runs when the sheet goes away (the player keeps the video paused until then). */
     public static void show(Activity a, String lang, String word0, Cards.Request base, Changed onChange, Runnable closed) {
         App app = App.get();
@@ -419,6 +421,7 @@ public final class WordSheet {
         if (base != null) { whereBtn[0] = where; drawSites.run(); }
         box.addView(btns);
         d.setContentView(box);
+        Ui.edges(box);
         final boolean wide = a.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         final int tall = (int) (a.getResources().getDisplayMetrics().heightPixels * (wide ? 0.95 : 0.92)), half = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72);
         final String keep = base != null && base.kind.equals("video") ? "pop_tall_video" : "pop_tall";      // the size you left it at; at first the whole height, over a video less
@@ -428,8 +431,10 @@ public final class WordSheet {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));      // the dialog theme's own frame left a strip free on each side
             w.getDecorView().setPadding(0, 0, 0, 0);
             int sw = a.getResources().getDisplayMetrics().widthPixels, cap = Ui.dp(a, 640);    // the whole width, unless that is very wide (a tablet, landscape)
-            w.setLayout(sw > cap * 1.15 ? cap : ViewGroup.LayoutParams.MATCH_PARENT, first ? tall : half);
-            w.setGravity(Gravity.BOTTOM);
+            boolean beside = sw >= Ui.dp(a, 840) && !(base != null && base.kind.equals("video"));      // on a wide screen beside the text, not over it
+            w.setLayout(beside ? Ui.dp(a, BESIDE) : sw > cap * 1.15 ? cap : ViewGroup.LayoutParams.MATCH_PARENT, first || beside ? tall : half);
+            w.setGravity(beside ? Gravity.BOTTOM | Gravity.END : Gravity.BOTTOM);
+            if (beside && a instanceof Reader) ((Reader) a).beside(Ui.dp(a, BESIDE));
             handle.setOnTouchListener(new android.view.View.OnTouchListener() {
                 float y0; int h0;
                 @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {

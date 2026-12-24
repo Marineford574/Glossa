@@ -321,13 +321,18 @@ public final class Reader extends Activity {
         LinearLayout r = Ui.row(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, Ui.dp(this, 8), 0, 0);
-        backBtn = Ui.button(this, "‹ Back", v -> step(false));
-        nextBtn = Ui.primary(this, "Next ›", v -> step(true));
+        boolean big = Kit.bigText(this);                                       // no room for the words: the arrows alone
+        backBtn = Ui.button(this, big ? "‹" : "‹ Back", v -> step(false));
+        nextBtn = Ui.primary(this, big ? "›" : "Next ›", v -> step(true));
+        backBtn.setContentDescription("Back");
+        nextBtn.setContentDescription("Next");
         LinearLayout mid = Ui.col(this);
         mid.setGravity(Gravity.CENTER);
-        posText = Ui.text(this, "", 13, Ui.TEXT);
+        float less = Math.min(1f, 1.4f / Math.max(1f, getResources().getConfiguration().fontScale));     // very large text: the foot grows with it only so far
+        posText = Ui.text(this, "", 13 * less, Ui.TEXT);
         posText.setGravity(Gravity.CENTER);
-        unkText = Ui.text(this, "", 12, Ui.DIM);
+        unkText = Ui.text(this, "", 12 * less, Ui.DIM);
+        for (TextView t : new TextView[]{posText, unkText}) { t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); }
         unkText.setGravity(Gravity.CENTER);
         mid.addView(posText);
         mid.addView(unkText);
@@ -350,7 +355,7 @@ public final class Reader extends Activity {
         int w = Math.round(bookBar.getWidth() * Math.max(0, Math.min(1, f)));
         if (bookFill.getLayoutParams().width != w) { bookFill.getLayoutParams().width = w; bookFill.requestLayout(); }
         List<int[]> pg = pageChars() > 0 ? pages() : null;
-        posText.setText((chapter + 1) + " / " + book.chapters.size() + (pg == null ? "" : " · page " + (pageOf(pg, base) + 1) + "/" + pg.size()) + " · " + Math.round(f * 100) + " %");
+        posText.setText((chapter + 1) + " / " + book.chapters.size() + (pg == null ? "" : Kit.bigText(this) ? " · " : " · page " + (pageOf(pg, base) + 1) + "/" + pg.size()) + " · " + Math.round(f * 100) + " %");
     }
 
     // ---------------------------------------------------------------- the bars slide away
@@ -405,6 +410,7 @@ public final class Reader extends Activity {
             step(forward);
             if (!forward) { list.setSelection(count - 1); list.post(() -> Turner.scroll(list, 1 << 20)); }      // back: to the end of what comes before
         }
+        @Override public int margin() { return look.side(Reader.this, wide(), android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, size, getResources().getDisplayMetrics())); }
         @Override public boolean sounds() { return speaking || audio.open(); }
     };
 
@@ -422,6 +428,14 @@ public final class Reader extends Activity {
         }
         @Override public void redraw() { refresh(); }
     };
+
+    private int wide() { return list.getWidth() > 0 ? list.getWidth() : getResources().getDisplayMetrics().widthPixels; }
+
+    /** The word card stands at the right, CARD wide (0: it is closed): the text moves out of its way as far as there is room. */
+    void beside(int card) {
+        int over = Math.min(turned.margin() - Ui.dp(this, 12), card + Ui.dp(this, 12) - turned.margin());
+        list.animate().translationX(card == 0 ? 0 : -Math.max(0, over)).setDuration(180).start();
+    }
 
     /** The paragraphs on the screen: {first, last}. */
     private int[] onScreen() {
@@ -709,7 +723,7 @@ public final class Reader extends Activity {
                 if (ch != chapter) return;
                 unknown.clear();
                 for (Map.Entry<String, Integer> e : es) unknown.put(e.getKey(), e.getValue());
-                unkText.setText(unknown.isEmpty() ? "nothing new in this chapter" : unknown.size() + " unknown in this chapter");
+                unkText.setText((unknown.isEmpty() ? "nothing new" : unknown.size() + " new") + (Kit.bigText(this) ? "" : " in this chapter"));
             });
         });
     }
@@ -869,6 +883,7 @@ public final class Reader extends Activity {
 
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
+        if (on && list != null && list.getTranslationX() != 0) beside(0);
         if (on && wordOpen) { wordOpen = false; if (audio.open() && !audio.playing()) audio.toggle(); }      // the word card is closed: it reads on
     }
 
@@ -931,7 +946,7 @@ public final class Reader extends Activity {
                 Stress.Text t = v instanceof Stress.Text ? (Stress.Text) v : new Stress.Text(Reader.this);
                 t.setTextSize(size);
                 t.setTypeface(face);
-                look.dress(t, lang());
+                look.dress(t, lang(), wide());
                 look.words(t);
                 t.setHighlightColor(0x553584E4);
                 final int k = base + i;
@@ -1181,7 +1196,7 @@ public final class Reader extends Activity {
                 warmBar.removeAllViews();
                 warmBar.setGravity(Gravity.CENTER_VERTICAL);
                 warmBar.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 2));
-                warmBar.addView(Ui.weight(Ui.text(this, n + " new words come up most in this chapter", 13.5f, Ui.TEXT), 1));
+                warmBar.addView(Ui.weight(Ui.text(this, n + (Kit.bigText(this) ? " new words" : " new words come up most in this chapter"), 13.5f, Ui.TEXT), 1));
                 warmBar.addView(Ui.small(this, "Words first", v -> { warmBar.setVisibility(View.GONE); warm(false); }));
                 View x = iconBtn(R.drawable.ic_pl_close, "Not now", v -> warmBar.setVisibility(View.GONE));
                 x.setPadding(Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13));
@@ -1250,15 +1265,26 @@ public final class Reader extends Activity {
         }
     }
 
+    private String hlRaw;                                          // the highlights as they are kept, and by paragraph: read once, not for every paragraph drawn
+    private final Map<Long, List<String>> hlBy = new java.util.HashMap<>();
+
     private org.json.JSONArray highlights() {
         try { return new org.json.JSONArray(sp.getString("hl_" + book.id, "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); }
     }
 
     private List<String> highlightsIn(int c, int p) {
-        List<String> out = new ArrayList<>();
-        org.json.JSONArray a = highlights();
-        for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); if (o != null && o.optInt("c") == c && o.optInt("p") == p) out.add(o.optString("text")); }
-        return out;
+        String raw = sp.getString("hl_" + book.id, "[]");
+        if (!raw.equals(hlRaw)) {
+            hlRaw = raw;
+            hlBy.clear();
+            org.json.JSONArray a = highlights();
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                if (o != null) hlBy.computeIfAbsent(((long) o.optInt("c") << 32) | o.optInt("p"), k -> new ArrayList<>()).add(o.optString("text"));
+            }
+        }
+        List<String> l = hlBy.get(((long) c << 32) | p);
+        return l == null ? java.util.Collections.emptyList() : l;
     }
 
     /** After a stanza: a small "by heart" to tap (with a tick once you know it). Null: this is prose. */

@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * and may stop it after ten minutes; a copy that is not finished then goes on the next time, or when you open the app.
  */
 public final class Night extends JobService {
-    private static final int ID = 7201;
+    private static final int ID = 7201, REST = 7202;
     private static final long EVERY = 4L * 3600000;
 
     static boolean on() { return App.get().prefs().getBoolean("night_on", true); }
@@ -40,6 +40,17 @@ public final class Night extends JobService {
         } catch (RuntimeException e) { App.get().report("the work while charging could not be set", e); }
     }
 
+    /** Copies had to stop because Android's time for them was over: they go on soon, on Wi-Fi, some minutes at a time, until none is left. This is
+     *  not the work while charging, so that setting does not matter. */
+    static void carryOn(Context c) {
+        JobScheduler js = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (js == null) return;
+        try {
+            js.schedule(new JobInfo.Builder(REST, new ComponentName(c, Night.class)).setMinimumLatency(10 * 60000L).setRequiresBatteryNotLow(true)
+                    .setBackoffCriteria(10 * 60000L, JobInfo.BACKOFF_POLICY_LINEAR).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true).build());
+        } catch (RuntimeException e) { App.get().report("the rest of the copies could not be set for later", e); }
+    }
+
     /** One line for Settings: when it was last at work, and what came of it. */
     static String last() {
         SharedPreferences sp = App.get().prefs();
@@ -50,10 +61,11 @@ public final class Night extends JobService {
     private volatile Thread work;
 
     @Override public boolean onStartJob(JobParameters p) {
-        if (!on()) return false;
+        boolean rest = p != null && p.getJobId() == REST;
+        if (!on() && !rest) return false;
         Extras.register();
         Thread t = new Thread(() -> {
-            try { run(this); }
+            try { if (rest) copies(this); else run(this); }
             catch (InterruptedException e) { return; }                          // stopped: onStopJob has said that it goes on later
             catch (RuntimeException e) { App.get().report("The work while charging stopped", e); }
             work = null;
@@ -73,6 +85,11 @@ public final class Night extends JobService {
     }
 
     // ---------------------------------------------------------------- what is done
+    private static void copies(Context c) throws InterruptedException {
+        onScreen(then -> { Jobs.restore(c); Jobs.wake(c); then.run(); });
+        while (Jobs.active() > 0) Thread.sleep(1000);
+    }
+
     static void run(Context c) throws InterruptedException {
         App app = App.get();
         List<String> say = new ArrayList<>();

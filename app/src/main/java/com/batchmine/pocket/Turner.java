@@ -19,6 +19,8 @@ final class Turner {
     interface Page {
         /** {top, bottom} of the part of the list you can see. */
         int[] seen();
+        /** How wide the empty room beside the text is: all of it turns the page. */
+        default int margin() { return 0; }
         /** The bars away: the text has the whole screen. */
         void clear();
         /** There is no more text this way: the page or chapter after (before) it, opened at its start (end). */
@@ -60,7 +62,7 @@ final class Turner {
                 float y = y0 - at[1];
                 int[] s = page.seen();
                 if (y < Math.max(0, s[0]) || y > s[1]) return false;
-                int edge = Ui.dp(a, EDGE);
+                int edge = Math.max(Ui.dp(a, EDGE), page.margin());
                 float x = x0 - at[0];
                 side = x >= 0 && x < edge ? -1 : x <= list.getWidth() && x > list.getWidth() - edge ? 1 : 0;
                 return false;

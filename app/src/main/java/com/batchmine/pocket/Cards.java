@@ -204,11 +204,11 @@ public final class Cards {
                 countToday();
                 app.post(() -> { Ui.toast(a, "Card for “" + r.word + "” added to AnkiDroid"); if (done != null) done.run(); });
             } catch (Exception e) {
-                if (failed != null) { app.post(() -> failed.accept(String.valueOf(e.getMessage()))); return; }
+                if (failed != null) { app.post(() -> failed.accept(MainActivity.explain(e))); return; }
                 app.post(() -> {
                     if (Ui.gone(a)) { Tray.add(r); Ui.toast(app, "The card for “" + r.word + "” could not be made. It waits in the card tray (Home)."); return; }      // the screen it came from is closed
                     Ui.dialog(a).setTitle("The card was not made on the phone")
-                        .setMessage(e.getMessage() + "\n\nKeep it for the PC instead? It is made there at the next sync.")
+                        .setMessage(MainActivity.explain(e) + "\n\nKeep it for the PC instead? It is made there at the next sync.")
                         .setPositiveButton("Keep for the PC", (d, w) -> keepForPc(a, r, done, null))
                         .setNegativeButton("Cancel", null).show();
                 });
@@ -330,7 +330,7 @@ public final class Cards {
                 List<AnkiDroid.Deck> decks = AnkiDroid.decks(a);
                 app.post(() -> setupDialog(a, lang, models, decks, then));
             } catch (Exception e) {
-                app.post(() -> Ui.alert(a, "AnkiDroid", e.getMessage()));
+                app.post(() -> Ui.alert(a, "AnkiDroid", MainActivity.explain(e)));
             }
         });
     }

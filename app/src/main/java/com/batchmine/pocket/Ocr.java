@@ -79,10 +79,10 @@ final class Ocr {
                 prepare(App.get(), lang);
                 throw new IOException("Google's text reader is still coming to the phone. It needs internet for that once. Try again in a minute.");
             }
-            throw new IOException("The phone could not read the picture (" + (w == null ? e : w).getMessage() + ").");
+            throw new IOException("The phone could not read the picture. Try another one; with the PC on, Glossa there reads it.", e);
         } catch (InterruptedException e) { throw new IOException("stopped"); }
         catch (java.util.concurrent.TimeoutException e) { throw new IOException("Reading the picture took too long."); }
-        catch (RuntimeException e) { throw new IOException("Google's text reader does not work on this phone (" + e.getMessage() + ")."); }
+        catch (RuntimeException e) { throw new IOException("Google's text reader does not work on this phone. With the PC on, Glossa there reads pictures.", e); }
     }
 
     /** A picture the right way up, at most about 2600 px on the long side. */

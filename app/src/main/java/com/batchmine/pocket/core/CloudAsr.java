@@ -225,7 +225,7 @@ public final class CloudAsr {
                 text = in == null ? "" : new String(Book.readAll(in), StandardCharsets.UTF_8);
             } catch (IOException e) {
                 if (go < 3 && wait.pause(4)) continue;
-                throw new IOException(name + " cannot be reached: " + e.getMessage());
+                throw new IOException(name + " cannot be reached. Is the phone on the internet?", e);
             } finally { c.disconnect(); }
             Map<String, Object> j;
             try { j = Json.obj(Json.parse(text)); } catch (RuntimeException e) { j = Collections.emptyMap(); }

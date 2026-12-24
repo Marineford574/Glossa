@@ -113,7 +113,7 @@ final class Parallel {
             Map<String, Object> r = null;
             String err = "";
             try { r = body == null ? app.pc().get(path, 15000) : app.pc().post(path, body, 30000); }
-            catch (IOException | RuntimeException e) { err = String.valueOf(e.getMessage()); }
+            catch (IOException | RuntimeException e) { err = MainActivity.explain(e); }
             Map<String, Object> got = r;
             String why = err;
             app.post(() -> then.of(got, why));
@@ -183,7 +183,7 @@ final class Parallel {
                 else if (state.equals("error")) say = Json.str(r.get("error"), "The matching stopped");
             } catch (IOException | RuntimeException e) {
                 lost = true;
-                if (done || failed >= 4) { done = true; say = String.valueOf(e.getMessage()); }
+                if (done || failed >= 4) { done = true; say = MainActivity.explain(e); }
             }
             String t = say;
             boolean end = done;
@@ -238,7 +238,7 @@ final class Parallel {
             try {
                 Map<String, Object> r = app.pc().get("/api/reader/list?lang=en", 20000);
                 for (Object o : Json.arr(r.get("docs"))) if (!key().equals(Json.str(Json.obj(o).get("key"), ""))) books.add(Json.obj(o));
-            } catch (IOException | RuntimeException e) { err = String.valueOf(e.getMessage()); }
+            } catch (IOException | RuntimeException e) { err = MainActivity.explain(e); }
             String why = err;
             app.post(() -> {
                 if (Ui.gone(a)) return;

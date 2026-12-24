@@ -57,7 +57,7 @@ public final class SubSearch {
         SubSearch.jimakuKey = jimakuKey == null ? "" : jimakuKey.trim();
         List<Map<String, Object>> all = new ArrayList<>();
         if (lang.equalsIgnoreCase("ja") && !SubSearch.jimakuKey.isEmpty()) {
-            try { all.addAll(jimaku(q, SubSearch.jimakuKey)); } catch (IOException | RuntimeException e) { notes.add("Jimaku: " + e.getMessage()); }
+            try { all.addAll(jimaku(q, SubSearch.jimakuKey)); } catch (IOException | RuntimeException e) { notes.add("Jimaku: " + Why.web(e)); }
         } else if (lang.equalsIgnoreCase("ja")) notes.add("Jimaku: add the API key of your jimaku.cc account in Settings for Japanese subtitles");
         all.addAll(search(q, lang, subdlKey, notes, true));
         all.sort((a, b) -> Integer.compare(rank(a, q), rank(b, q)));
@@ -100,9 +100,9 @@ public final class SubSearch {
 
     private static List<Map<String, Object>> search(Query q, String lang, String subdlKey, List<String> notes, boolean quiet) {
         List<Map<String, Object>> all = new ArrayList<>();
-        try { all.addAll(podnapisi(q, lang)); } catch (IOException | RuntimeException e) { notes.add("Podnapisi: " + e.getMessage()); }
+        try { all.addAll(podnapisi(q, lang)); } catch (IOException | RuntimeException e) { notes.add("Podnapisi: " + Why.web(e)); }
         if (subdlKey == null || subdlKey.trim().isEmpty()) notes.add("SubDL: add its free key in Settings for more results");
-        else try { all.addAll(subdl(q, lang, subdlKey.trim())); } catch (IOException | RuntimeException e) { notes.add("SubDL: " + e.getMessage()); }
+        else try { all.addAll(subdl(q, lang, subdlKey.trim())); } catch (IOException | RuntimeException e) { notes.add("SubDL: " + Why.web(e)); }
         all.sort((a, b) -> Integer.compare(rank(a, q), rank(b, q)));
         return all.size() > 40 ? new ArrayList<>(all.subList(0, 40)) : all;
     }

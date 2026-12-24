@@ -42,7 +42,7 @@ final class Sync {
             error = "";
             PcDicts.forms(app, pc, lang);
             return msg;
-        } catch (IOException e) { error = String.valueOf(e.getMessage()); throw e; }
+        } catch (IOException e) { error = MainActivity.explain(e); throw e; }
     }
 
     /** The other languages you use here: at once when something waits to be sent (or you asked for the sync), else every few hours. The open
@@ -56,7 +56,7 @@ final class Sync {
             if (!all && ws.unsentCount() == 0 && System.currentTimeMillis() - ws.pulledAt() < 6L * 3600 * 1000) continue;
             try { pc.sync(ws, positions(l)); PcDicts.forms(app, pc, l); done.add(Lang.name(l)); }
             catch (java.net.SocketException | java.net.SocketTimeoutException e) { not.add(Lang.name(l) + " (the PC is gone)"); break; }
-            catch (IOException e) { not.add(Lang.name(l) + " (" + e.getMessage() + ")"); }
+            catch (IOException e) { not.add(Lang.name(l) + ": " + MainActivity.explain(e)); }
             catch (RuntimeException e) { app.report("The sync of " + l + " stopped", e); }
         }
         return (done.isEmpty() ? "" : "Also synced: " + String.join(", ", done)) + (not.isEmpty() ? "" : (done.isEmpty() ? "" : ". ") + "Not synced: " + String.join(", ", not));

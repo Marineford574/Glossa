@@ -45,7 +45,7 @@ public final class MediaCut {
             try (OutputStream o = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.JPEG, 82, o); }
             return out;
         } catch (RuntimeException e) {
-            throw new IOException("could not take the picture: " + e.getMessage());
+            throw new IOException("could not take the picture: this phone has trouble with the format of the video. The PC can do it", e);
         } finally {
             try { r.release(); } catch (Exception ignored) { }
         }
@@ -100,7 +100,7 @@ public final class MediaCut {
             }
             return w;
         } catch (RuntimeException e) {
-            throw new IOException("could not tidy the sound: " + e.getMessage());
+            throw new IOException("could not tidy the sound: this phone has trouble with the format of the video. The PC can do it", e);
         } finally {
             ex.release();
         }
@@ -167,7 +167,7 @@ public final class MediaCut {
             ok = true;
             return out;
         } catch (RuntimeException e) {
-            throw new IOException("could not cut the sound: " + e.getMessage());
+            throw new IOException("could not cut the sound: this phone has trouble with the format of the video. The PC can do it", e);
         } finally {
             try { if (mux != null) mux.release(); } catch (RuntimeException ignored) { }
             ex.release();
@@ -241,7 +241,7 @@ public final class MediaCut {
             ok = true;
             return out;
         } catch (RuntimeException e) {
-            throw new IOException("could not cut the sound: " + e.getMessage());
+            throw new IOException("could not cut the sound: this phone has trouble with the format of the video. The PC can do it", e);
         } finally {
             try { if (dec != null) { dec.stop(); dec.release(); } } catch (RuntimeException ignored) { }
             if (!ok && out.exists()) //noinspection ResultOfMethodCallIgnored
@@ -272,7 +272,7 @@ public final class MediaCut {
                 o.write(d, 0, n);
             }
             return out;
-        } catch (RuntimeException e) { throw new IOException("could not cut the sound: " + e.getMessage()); }
+        } catch (RuntimeException e) { throw new IOException("could not cut the sound: this phone has trouble with the format of the video. The PC can do it", e); }
         finally { ex.release(); }
     }
 

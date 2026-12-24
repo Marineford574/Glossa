@@ -69,6 +69,7 @@ final class Conj {
         web.loadDataWithBaseURL(null, "<html><head><meta name=viewport content='width=device-width, initial-scale=1'><style>" + css + "</style></head><body>" + html + "</body></html>", "text/html", "utf-8", null);
         box.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.setContentView(box);
+        Ui.edges(box);
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));

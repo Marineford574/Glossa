@@ -99,8 +99,7 @@ final class AutoBackup {
             } catch (SecurityException e) {
                 err = "Glossa may not write to that folder any more. Choose it again.";
             } catch (IOException | RuntimeException e) {
-                String m = String.valueOf(e.getMessage());
-                err = m.contains("ENOSPC") || m.contains("No space") ? "There is not enough free space on the phone." : "The file could not be written (" + m + ").";
+                err = "The file could not be written" + com.batchmine.pocket.core.Why.after(e);
             } finally { BUSY.set(false); }
             if (!err.isEmpty()) sp().edit().putString("ab_error", err).putInt("ab_fails", sp().getInt("ab_fails", 0) + 1).apply();
             String say = err;
