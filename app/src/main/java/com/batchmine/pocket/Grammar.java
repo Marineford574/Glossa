@@ -35,9 +35,8 @@ final class Grammar {
 
     static void register() {
         Extras.syncPart("grammar", new Extras.SyncPart() {
-            @Override public void push(Map<String, Object> extra) {
+            @Override public void push(String lang, Map<String, Object> extra) {
                 SharedPreferences sp = App.get().prefs();
-                String lang = App.get().lang();
                 Map<String, Object> set = Json.obj(Json.parse(sp.getString("grammar_set_" + lang, "{}")));
                 List<Object> seen = Json.arr(Json.parse(sp.getString("grammar_seen_" + lang, "[]")));
                 inFlightSet = new LinkedHashMap<>(set);
@@ -47,9 +46,8 @@ final class Grammar {
                 if (!seen.isEmpty()) extra.put("grammar_seen", seen);
             }
 
-            @Override public void pulled(Map<String, Object> extra) {
+            @Override public void pulled(String lang, Map<String, Object> extra) {
                 App app = App.get();
-                String lang = app.lang();
                 SharedPreferences sp = app.prefs();
                 SharedPreferences.Editor ed = sp.edit();
                 // what was sent is the PC's now (changes made meanwhile stay to be sent)

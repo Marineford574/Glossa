@@ -18,7 +18,7 @@ final class Speak {
         switch (lang) {
             case "it": return Locale.ITALIAN;
             case "de": return Locale.GERMAN;
-            case "hr": return new Locale("hr", "HR");
+            case "bg": case "hr": case "hu": case "sk": case "sl": return Locale.forLanguageTag(com.batchmine.pocket.core.Lang.tag(lang));
             default: return new Locale(lang);
         }
     }

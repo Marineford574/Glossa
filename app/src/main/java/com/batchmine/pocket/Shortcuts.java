@@ -31,9 +31,24 @@ final class Shortcuts {
     private static ShortcutInfo one(Context c, String what, String name, String longer, int icon, int rank) {
         String id = Icons.current(c);
         return new ShortcutInfo.Builder(c, what).setShortLabel(name).setLongLabel(longer).setRank(rank)
-                .setIcon(Icon.createWithResource(c, icon).setTint(0xFF3C4043))
+                .setIcon(picture(c, icon))
                 .setActivity(new ComponentName(c, "com.batchmine.pocket.Launch" + (id.equals("illuminated") ? "" : "_" + id)))
                 .setIntent(new Intent(c, MainActivity.class).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("open", what)).build();
+    }
+
+    /** The sign in dark on a light disc (the app's own signs are white, and the launcher does not colour them). */
+    private static Icon picture(Context c, int res) {
+        int n = Ui.dp(c, 48), in = Ui.dp(c, 12);
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas k = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFF1F3F4);
+        k.drawCircle(n / 2f, n / 2f, n / 2f, p);
+        android.graphics.drawable.Drawable d = c.getDrawable(res).mutate();
+        d.setTint(0xFF3C4043);
+        d.setBounds(in, in, n - in, n - in);
+        d.draw(k);
+        return Icon.createWithBitmap(b);
     }
 
     /** Continue: the book or video touched last, whichever is later; "" when nothing is begun. As a widget's "open" value. */

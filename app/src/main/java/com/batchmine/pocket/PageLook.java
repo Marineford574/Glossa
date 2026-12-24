@@ -3,7 +3,6 @@ package com.batchmine.pocket;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.os.Build;
 import android.text.Layout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -47,9 +46,55 @@ final class PageLook {
         t.setTextColor(ink);
         int pad = Ui.dp(t.getContext(), side);
         t.setPadding(pad, Ui.dp(t.getContext(), 6), pad, Ui.dp(t.getContext(), 6));
-        if (Build.VERSION.SDK_INT >= 26) t.setJustificationMode(straight ? Layout.JUSTIFICATION_MODE_INTER_WORD : Layout.JUSTIFICATION_MODE_NONE);
+        t.setJustificationMode(straight ? Layout.JUSTIFICATION_MODE_INTER_WORD : Layout.JUSTIFICATION_MODE_NONE);
         t.setHyphenationFrequency(straight ? Layout.HYPHENATION_FREQUENCY_NORMAL : Layout.HYPHENATION_FREQUENCY_NONE);      // straight edges need words parted, or there are holes
         if (straight) t.setTextLocale(new Locale(lang));
+    }
+
+    /** The words of the text can be tapped. Android lines up the edges only of a text without a movement method (with one it cuts the lines off
+     *  at the right), so with straight edges the tap is looked up here. */
+    void words(TextView t) {
+        if (!straight) { t.setOnTouchListener(null); t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance()); return; }
+        t.setMovementMethod(null);
+        t.setClickable(true);
+        t.setLongClickable(true);
+        t.setOnTouchListener(new android.view.View.OnTouchListener() {
+            private float x0, y0;
+            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getX(); y0 = e.getY(); }
+                if (e.getActionMasked() != android.view.MotionEvent.ACTION_UP) return false;
+                int slop = android.view.ViewConfiguration.get(v.getContext()).getScaledTouchSlop();
+                if (Math.abs(e.getX() - x0) > slop || Math.abs(e.getY() - y0) > slop || e.getEventTime() - e.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) return false;
+                android.text.style.ClickableSpan c = at(t, e.getX(), e.getY());
+                if (c != null) c.onClick(t);
+                return false;
+            }
+        });
+    }
+
+    /** The controller marks a word in the text itself, which a text with straight edges does not let it: these paragraphs are plain ones until
+     *  they are drawn again. False: nothing to do. */
+    boolean loosen(java.util.List<TextView> ts) {
+        if (!straight) return false;
+        for (TextView t : ts) {
+            t.setJustificationMode(Layout.JUSTIFICATION_MODE_NONE);
+            t.setText(t.getText(), TextView.BufferType.SPANNABLE);
+        }
+        return true;
+    }
+
+    /** What can be tapped at this point of T; null beside a line. */
+    static android.text.style.ClickableSpan at(TextView t, float x, float y) {
+        Layout l = t.getLayout();
+        if (l == null || !(t.getText() instanceof android.text.Spanned)) return null;
+        x -= t.getTotalPaddingLeft(); y -= t.getTotalPaddingTop();
+        if (y < 0 || y > l.getHeight()) return null;
+        int line = l.getLineForVertical((int) y);
+        if (x < l.getLineLeft(line) || x > Math.max(l.getLineRight(line), l.getWidth())) return null;
+        int off = l.getOffsetForHorizontal(line, x);
+        if (off >= l.getLineEnd(line) - 1 && line == l.getLineCount() - 1 && x > l.getLineRight(line)) return null;       // after the last word of the paragraph
+        android.text.style.ClickableSpan[] c = ((android.text.Spanned) t.getText()).getSpans(off, off, android.text.style.ClickableSpan.class);
+        return c.length == 0 ? null : c[0];
     }
 
     /** The rows of the reader's options. CHANGED: the page is drawn again. */

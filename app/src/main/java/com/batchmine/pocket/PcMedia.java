@@ -28,7 +28,7 @@ final class PcMedia {
     static void register() {
         Extras.homeCard("pc_continue", 50, PcMedia::continueCard);
         Extras.syncPart("pc_media", new Extras.SyncPart() {
-            @Override public void push(Map<String, Object> extra) {
+            @Override public void push(String lang, Map<String, Object> extra) {
                 App app = App.get();
                 SharedPreferences sp = app.prefs();
                 Map<String, Object> pp = new LinkedHashMap<>();
@@ -47,9 +47,9 @@ final class PcMedia {
                 if (!pp.isEmpty()) extra.put("podcast_pos", pp);
             }
 
-            @Override public void pulled(Map<String, Object> extra) {
+            @Override public void pulled(String lang, Map<String, Object> extra) {
                 if (extra.containsKey("continue"))
-                    App.get().prefs().edit().putString("pc_continue_" + App.get().lang(), Json.write(Json.arr(extra.get("continue")))).apply();
+                    App.get().prefs().edit().putString("pc_continue_" + lang, Json.write(Json.arr(extra.get("continue")))).apply();
             }
         });
     }
@@ -64,8 +64,7 @@ final class PcMedia {
         for (Object o : items) {
             Map<String, Object> v = Json.obj(o);
             if ("podcast".equals(Json.str(v.get("kind"), ""))) continue;                 // podcasts have their own Continue (PcPods)
-            String name = Json.str(v.get("name"), "");
-            File have = Stream.local(name);
+            File have = Vids.local(v, null);
             long t = (long) Json.num(v.get("t"), 0);
             if (have != null && (sp.getLong("vpost_" + have.getName(), 0) >= t || t == 0) && sp.getFloat("vpos_" + have.getName(), 0) > 5) continue;   // the phone's own Continue has it
             show.add(v);

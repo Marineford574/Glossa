@@ -84,8 +84,14 @@ final class Turner {
         if (!list.canScrollList(forward ? 1 : -1)) { page.beyond(forward); return; }
         int by = forward ? firstCut(s[0], s[1]) : -(list.getHeight() - Ui.dp(a, 40));
         page.clear();
-        list.scrollListBy(by - (forward ? Ui.dp(a, 10) : 0));
+        scroll(list, by - (forward ? Ui.dp(a, 10) : 0));
         if (!forward) even();
+    }
+
+    /** Scrolls at once. A ListView moves at most by its height without the padding in one go, and the padding here is as high as the bars. */
+    static void scroll(ListView l, int by) {
+        int step = Math.max(20, (l.getHeight() - l.getPaddingTop() - l.getPaddingBottom()) / 2);
+        for (int left = Math.abs(by), d = by < 0 ? -1 : 1; left > 0 && l.canScrollList(d); left -= step) l.scrollListBy(d * Math.min(step, left));
     }
 
     /** The top of the first line that does not stand whole above BOTTOM; about a screen when no line says. */
@@ -110,7 +116,7 @@ final class Turner {
             int y = v.getTop() + ((TextView) v).getTotalPaddingTop();
             for (int k = 0; k < l.getLineCount(); k++) {
                 int t = y + l.getLineTop(k), b = y + l.getLineBottom(k);
-                if (t < 0 && b > 0) { list.scrollListBy(t - Ui.dp(a, 4)); return; }
+                if (t < 0 && b > 0) { scroll(list, t - Ui.dp(a, 4)); return; }
                 if (t >= 0) return;
             }
         }

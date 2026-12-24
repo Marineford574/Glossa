@@ -18,7 +18,7 @@ final class Levels {
             return lv.isEmpty() ? Collections.<Extras.Fact>emptyList() : Collections.singletonList(new Extras.Fact(lv, "level"));
         });
         Extras.syncPart("levels", new Extras.SyncPart() {
-            @Override public void pulled(Map<String, Object> extra) { TABLE.pull(); }
+            @Override public void pulled(String lang, Map<String, Object> extra) { TABLE.pull(lang); }
         });
     }
 }

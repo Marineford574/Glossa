@@ -10,10 +10,7 @@ public final class Sites {
     private Sites() { }
 
     private static String name(String lang) {
-        String[][] n = {{"it", "Italian"}, {"de", "German"}, {"en", "English"}, {"fr", "French"}, {"es", "Spanish"}, {"pt", "Portuguese"}, {"nl", "Dutch"},
-                {"ja", "Japanese"}, {"ru", "Russian"}, {"pl", "Polish"}, {"sv", "Swedish"}, {"hr", "Croatian"}, {"tr", "Turkish"}, {"zh", "Chinese"},
-                {"ko", "Korean"}, {"la", "Latin"}, {"grc", "Ancient Greek"}};
-        for (String[] x : n) if (x[0].equals(lang)) return x[1].toLowerCase();
+        if (Lang.name(lang).length() > 3) return Lang.name(lang).toLowerCase(java.util.Locale.ROOT).replace(' ', '-');
         return "english";
     }
 

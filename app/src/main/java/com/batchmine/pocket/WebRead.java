@@ -20,7 +20,6 @@ final class WebRead {
     private WebRead() { }
 
     private static final int MOST = 12 << 20;
-    private static final String[] LANGS = {"it", "de", "en", "fr", "es", "hr", "pt", "nl", "ru", "la", "ja", "zh", "hu", "bg", "sk", "sl", "pl", "el", "cs", "sv", "da", "no", "ro", "tr", "uk", "ar", "ko"};
 
     /** What to do with a shared link that is not of a video site. */
     static void ask(MainActivity a, String url) {
@@ -60,7 +59,7 @@ final class WebRead {
     /** The page says another language than the one you are in: asked, because pages are often wrong about it. */
     private static void inLanguage(MainActivity a, Book b) {
         String mine = App.get().lang();
-        if (b.lang.isEmpty() || b.lang.equals(mine) || !java.util.Arrays.asList(LANGS).contains(b.lang)) { save(a, b, mine); return; }
+        if (b.lang.isEmpty() || b.lang.equals(mine) || !com.batchmine.pocket.core.Lang.LEARN.contains(b.lang)) { save(a, b, mine); return; }
         String page = b.lang;
         Ui.choose(a, "Which language is it in?", new String[]{Kit.langName(mine), Kit.langName(page) + " (the page says so)"}, -1, i -> save(a, b, i == 0 ? mine : page));
     }

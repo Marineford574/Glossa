@@ -362,7 +362,7 @@ final class Review {
                 View more = Kit.textButton(a, "Word card", "Open the word card of " + it.word, false, v -> {
                     Cards.Request r = new Cards.Request();
                     r.lang = lang; r.kind = "text"; r.sentence = it.text; r.title = it.from;
-                    if (it.video != null && it.end > it.start) { r.kind = "video"; r.video = Player.videoUri(it.video).toString(); r.videoName = it.video.getName(); r.start = it.start; r.end = it.end; }
+                    if (it.video != null && it.end > it.start) { r.kind = "video"; r.video = Player.videoUri(it.video).toString(); r.videoName = Vids.forPc(it.video); r.start = it.start; r.end = it.end; }
                     WordSheet.show(a, lang, where == null ? it.word : it.text.substring(where[0], where[1]), r, null);
                 });
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

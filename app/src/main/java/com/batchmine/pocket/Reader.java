@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -372,7 +371,8 @@ public final class Reader extends Activity {
             case "pick": {
                 List<TextView> tvs = new ArrayList<>();
                 for (int c = 0; c < list.getChildCount(); c++) if (list.getChildAt(c) instanceof TextView) tvs.add((TextView) list.getChildAt(c));
-                if (!Pad.Picker.start(this, tvs, null)) Ui.toast(this, "No words on this page yet");
+                Runnable pick = () -> { if (!Pad.Picker.start(this, tvs, null)) Ui.toast(this, "No words on this page yet"); };
+                if (look.loosen(tvs)) list.post(() -> list.post(pick)); else pick.run();
                 return true;
             }
             case "back": onBackPressed(); return true;
@@ -394,12 +394,12 @@ public final class Reader extends Activity {
 
     private final Turner.Page turned = new Turner.Page() {
         @Override public int[] seen() { return new int[]{seeTop(), seeBottom()}; }
-        @Override public void clear() { bars(false); if (audio.open()) followed(false); }
+        @Override public void clear() { bars(false); if (audio.open()) followed(false); list.post(Reader.this::progress); }
         @Override public void beyond(boolean forward) {
             if (!forward && chapter == 0 && base == 0) { bars(true); return; }
             if (forward && chapter == book.chapters.size() - 1 && base + count >= book.chapters.get(chapter).paras.size()) { bars(true); Ui.toast(Reader.this, "The end of the book"); return; }
             step(forward);
-            if (!forward) { list.setSelection(count - 1); list.post(() -> list.scrollListBy(1 << 20)); }      // back: to the end of what comes before
+            if (!forward) { list.setSelection(count - 1); list.post(() -> Turner.scroll(list, 1 << 20)); }      // back: to the end of what comes before
         }
         @Override public boolean sounds() { return speaking || audio.open(); }
     };
@@ -413,7 +413,7 @@ public final class Reader extends Activity {
             list.setSelection(h.para - base);
             list.post(() -> {                                                   // a long paragraph: down to the line of the word
                 int[] y = lineOf(h.para, h.from);
-                if (y != null && y[1] > seeBottom() - Ui.dp(Reader.this, 24)) list.scrollListBy(y[0] - seeTop() - (seeBottom() - seeTop()) / 4);
+                if (y != null && y[1] > seeBottom() - Ui.dp(Reader.this, 24)) Turner.scroll(list, y[0] - seeTop() - (seeBottom() - seeTop()) / 4);
             });
         }
         @Override public void redraw() { refresh(); }
@@ -940,7 +940,7 @@ public final class Reader extends Activity {
                 t.setTextSize(size);
                 t.setTypeface(face);
                 look.dress(t, lang());
-                t.setMovementMethod(LinkMovementMethod.getInstance());
+                look.words(t);
                 t.setHighlightColor(0x553584E4);
                 final int k = base + i;
                 t.setBackgroundColor(k == speakAt ? Ui.mix(look.back, Ui.ACCENT, 0.12f) : 0x00000000);

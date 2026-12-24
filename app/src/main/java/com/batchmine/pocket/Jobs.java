@@ -12,7 +12,12 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 
+import com.batchmine.pocket.core.Json;
+
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,13 +25,15 @@ import java.util.Map;
 
 /**
  * Long work that goes on while you do something else, also with the screen off (21 Dec 2026): videos copied from the PC, and sound sent to be
- * transcribed. One after the other, with a notification that shows how far it is. (Copying used to hold the screen with a dialog.)
+ * transcribed, with a notification that shows how far it is. (Copying used to hold the screen with a dialog.)
+ * Each kind of work has its own lane, so a transcription, or a wait for the PC, never holds up the copies (24 Dec 2026).
  */
 public final class Jobs extends Service {
     interface Body { void run(Job j) throws IOException; }
 
     static final class Job {
         final String id, title;
+        final int lane;
         private final Body body;
         volatile String state = "waiting";            // waiting, running, done, failed
         volatile String note = "", error = "";
@@ -34,7 +41,29 @@ public final class Jobs extends Service {
         volatile boolean cancelled;
         volatile Thread thread;                       // the one that works on it (woken when it is cancelled)
 
-        Job(String id, String title, Body body) { this.id = id; this.title = title; this.body = body; }
+        Job(String id, String title, Body body) { this(id, title, COPY, body); }
+
+        Job(String id, String title, int lane, Body body) { this.id = id; this.title = title; this.lane = lane; this.body = body; }
+
+        private String kind = "";                     // set by keep(): how to make this job again after the app was closed
+        private Map<String, Object> args;
+        private int tries;
+
+        /** This job is written down, and goes on by itself when the app was closed before it finished (KIND: see maker()). */
+        Job keep(String kind, Map<String, Object> args) { this.kind = kind; this.args = args; return this; }
+
+        /** Runs W, in which only the PC works: meanwhile another job of the lane may start. */
+        <T> T aside(Work<T> w) throws IOException {
+            boolean out;
+            synchronized (Jobs.class) {
+                out = thread != null && ASIDE[lane] < 3;
+                if (out) { ASIDE[lane]++; BUSY[lane]--; }
+            }
+            if (!out) return w.run();
+            work(lane);
+            try { return w.run(); }
+            finally { synchronized (Jobs.class) { ASIDE[lane]--; BUSY[lane]++; } }
+        }
 
         boolean active() { return state.equals("waiting") || state.equals("running"); }
 
@@ -46,13 +75,24 @@ public final class Jobs extends Service {
         }
     }
 
+    interface Work<T> { T run() throws IOException; }
+
+    /** Makes the body of a kept job from what was written down; null: it cannot go on any more. */
+    interface Maker { Job make(Map<String, Object> args) throws IOException; }
+
     interface Listener { void jobs(boolean stateChanged); }
+
+    /** COPY: files to the phone, two at a time. MAKE: heavy work of the phone itself (sound, dictionaries), one at a time.
+     *  WAIT: the PC works on it and the phone only asks now and then, so several can wait side by side. */
+    static final int COPY = 0, MAKE = 1, WAIT = 2;
+    private static final int[] WIDE = {2, 1, 4};
+    private static final int[] BUSY = new int[WIDE.length], ASIDE = new int[WIDE.length];
+    private static final java.util.Set<String> AT = new java.util.HashSet<>();                    // the ids a thread is still in (also of a cancelled one that has not noticed yet)
 
     private static final Map<String, Job> ALL = new LinkedHashMap<>();
     private static final List<Listener> LISTEN = new ArrayList<>();
     private static final int ID = 72;
     private static final String CHANNEL = "jobs";
-    private static boolean working;
     private static Jobs service;
 
     static synchronized Job get(String id) { return ALL.get(id); }
@@ -67,12 +107,8 @@ public final class Jobs extends Service {
 
     /** Puts a job in the queue (the same id waiting or running already: nothing happens; one that failed starts again). */
     static void add(Activity a, Job j) {
-        synchronized (Jobs.class) {
-            Job was = ALL.get(j.id);
-            if (was != null && was.active()) return;
-            ALL.remove(j.id);
-            ALL.put(j.id, j);
-        }
+        if (!put(j)) return;
+        write();
         if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 && !App.get().prefs().getBoolean("asked_notes", false)) {
             App.get().prefs().edit().putBoolean("asked_notes", true).apply();
@@ -80,11 +116,81 @@ public final class Jobs extends Service {
         }
         try { a.startForegroundService(new Intent(a, Jobs.class)); } catch (RuntimeException ignored) { }     // refused: it works on as long as the app is open
         changed(true);
-        work();
+        work(j.lane);
+    }
+
+    private static synchronized boolean put(Job j) {
+        Job was = ALL.get(j.id);
+        if (was != null && was.active()) return false;
+        ALL.remove(j.id);
+        ALL.put(j.id, j);
+        return true;
     }
 
     /** One that failed, once more (a copy goes on where it stopped). */
-    static void again(Activity a, Job j) { add(a, new Job(j.id, j.title, j.body)); }
+    static void again(Activity a, Job j) { add(a, new Job(j.id, j.title, j.lane, j.body).keep(j.kind, j.args)); }
+
+    // ---------------------------------------------------------------- what goes on after the app was closed
+    private static final Map<String, Maker> MAKERS = new LinkedHashMap<>();
+
+    static synchronized void maker(String kind, Maker m) { MAKERS.put(kind, m); }
+
+    private static File file() { return new File(App.get().getFilesDir(), "jobs.json"); }
+
+    private static boolean restored;
+
+    /** The jobs with keep() that are not finished, written down. */
+    private static synchronized void write() {
+        if (!restored) return;                                    // (what is written there has not been read yet)
+        List<Object> out = new ArrayList<>();
+        for (Job j : ALL.values()) {
+            if (j.kind.isEmpty() || j.state.equals("done")) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", j.kind); m.put("title", j.title); m.put("args", j.args); m.put("tries", (double) j.tries); m.put("id", j.id);
+            if (j.state.equals("failed")) m.put("error", j.error);
+            out.add(m);
+        }
+        try {
+            if (out.isEmpty()) { Files.deleteIfExists(file().toPath()); return; }
+            File tmp = new File(file().getPath() + ".tmp");
+            Files.write(tmp.toPath(), Json.write(out).getBytes(StandardCharsets.UTF_8));
+            Files.move(tmp.toPath(), file().toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) { android.util.Log.w("Glossa", "the jobs were not written down", e); }
+    }
+
+    /** As after a new start of the app. */
+    static synchronized void forgetForTest() { ALL.clear(); restored = false; }
+
+    /** Once, when the app opens: what was not finished goes on (over mobile data, and after three times, only when asked to). */
+    static void restore(Activity a) {
+        List<Object> had;
+        synchronized (Jobs.class) {
+            if (restored) return;
+            restored = true;
+            try { had = Json.arr(Json.parse(new String(Files.readAllBytes(file().toPath()), StandardCharsets.UTF_8))); }
+            catch (IOException | RuntimeException e) { return; }
+        }
+        List<Job> go = new ArrayList<>();
+        boolean dear = PcPods.metered(a);
+        for (Object o : had) {
+            Map<String, Object> m = Json.obj(o);
+            Maker mk = MAKERS.get(Json.str(m.get("kind"), ""));
+            if (mk == null) continue;
+            try {
+                Job j = mk.make(Json.obj(m.get("args")));
+                if (j == null) continue;
+                j.tries = (int) Json.num(m.get("tries"), 0) + 1;
+                String err = Json.str(m.get("error"), "");
+                if (err.isEmpty() && j.tries > 3) err = "It was interrupted several times.";
+                if (err.isEmpty() && dear) err = "It stopped when the app was closed, and you are on mobile data now.";
+                if (err.isEmpty()) go.add(j);
+                else { j.error = err; j.state = "failed"; put(j); }
+            } catch (IOException | RuntimeException e) { android.util.Log.w("Glossa", "a job could not go on", e); }
+        }
+        for (Job j : go) add(a, j);
+        write();
+        changed(true);
+    }
 
     static void cancel(String id) {
         Job j;
@@ -94,45 +200,64 @@ public final class Jobs extends Service {
             j.cancelled = true;
             if (j.thread != null) j.thread.interrupt();
         }
+        write();
         changed(true);
     }
 
-    private static synchronized void work() {
-        if (working) return;
-        working = true;
+    /** One more worker for this lane, unless enough are at it. A worker takes one waiting job after the other and goes when there is none. */
+    private static synchronized void work(int lane) {
+        if (BUSY[lane] >= WIDE[lane]) return;
+        BUSY[lane]++;
         new Thread(() -> {
             App app = App.get();
             PowerManager.WakeLock wl = ((PowerManager) app.getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glossa:jobs");
             android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) app.getSystemService(WIFI_SERVICE);
             @SuppressWarnings("deprecation") android.net.wifi.WifiManager.WifiLock wifi = wm == null ? null : wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "glossa:jobs");
+            boolean gone = false;
             try {
                 try { wl.acquire(5L * 3600 * 1000); if (wifi != null) wifi.acquire(); } catch (RuntimeException ignored) { }     // (no permission for it: it goes on while the phone is awake)
                 while (true) {
                     Job j = null;
                     synchronized (Jobs.class) {
-                        for (Job x : ALL.values()) if (x.state.equals("waiting")) { j = x; break; }
-                        if (j == null) { working = false; break; }
+                        for (Job x : ALL.values()) if (x.lane == lane && x.state.equals("waiting") && !AT.contains(x.id)) { j = x; break; }
+                        if (j == null || BUSY[lane] > WIDE[lane]) { BUSY[lane]--; gone = true; break; }
                         j.state = "running";
                         j.thread = Thread.currentThread();
+                        AT.add(j.id);
                     }
                     changed(true);
                     String err = "";
                     try { j.body.run(j); }
                     catch (IOException e) { err = MainActivity.explain(e); }
+                    catch (OutOfMemoryError e) { err = "The phone ran out of memory"; }
                     catch (RuntimeException e) { err = String.valueOf(e); if (!j.cancelled) app.report("A job stopped: " + j.title, e); }
                     synchronized (Jobs.class) {
                         j.thread = null;
+                        AT.remove(j.id);
                         Thread.interrupted();                       // a cancel that came late must not stop the next job
                         j.error = err;
                         j.state = err.isEmpty() ? "done" : "failed";
                     }
+                    write();
+                    if (!err.isEmpty() && !j.cancelled) { String t = j.title + ": " + err; app.post(() -> Ui.toast(app, t.length() > 200 ? t.substring(0, 200) + "…" : t)); }     // (Watch shows it too, with "Try again")
                     changed(true);
                 }
             } finally {
+                if (!gone) synchronized (Jobs.class) { BUSY[lane]--; }
                 try { if (wl.isHeld()) wl.release(); if (wifi != null && wifi.isHeld()) wifi.release(); } catch (RuntimeException ignored) { }
                 changed(true);
             }
-        }, "glossa-jobs").start();
+        }, "glossa-jobs-" + lane).start();
+    }
+
+    /** The one to show: the copy or transcription that is furthest along (a wait for the PC only when nothing else goes on). */
+    static synchronized Job shown() {
+        Job best = null;
+        for (Job j : ALL.values()) {
+            if (!j.state.equals("running")) continue;
+            if (best == null || (best.lane == WAIT) != (j.lane == WAIT) ? best == null || best.lane == WAIT : j.percent > best.percent) best = j;
+        }
+        return best;
     }
 
     private static volatile long told;
@@ -165,8 +290,7 @@ public final class Jobs extends Service {
     }
 
     private Notification note() {
-        Job run = null;
-        for (Job j : all()) if (j.state.equals("running")) run = j;
+        Job run = shown();
         int more = active() - (run == null ? 0 : 1);
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_pl_play).setOngoing(true).setOnlyAlertOnce(true)
