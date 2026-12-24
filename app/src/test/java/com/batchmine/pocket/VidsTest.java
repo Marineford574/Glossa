@@ -32,6 +32,7 @@ public class VidsTest {
     @Before public void setUp() throws Exception {
         app = App.get();
         slow = false;
+        PcVideos.ASKED.clear();                                                // as in an app just started: the list another test got says nothing here
         pc = new FakePc((path, body) -> {
             if (path.equals("/api/pocket/file?id=" + DARK)) return FakePc.text("the picture of Dark");
             if (path.equals("/api/pocket/file?id=" + ROMA)) return FakePc.text("Roma");

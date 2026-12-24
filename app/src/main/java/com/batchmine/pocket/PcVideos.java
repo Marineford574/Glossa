@@ -77,7 +77,7 @@ final class PcVideos {
     }
 
     private static final Map<String, List<Object>> RAW = new HashMap<>();
-    private static final Map<String, Long> ASKED = new HashMap<>();
+    static final Map<String, Long> ASKED = new HashMap<>();
     private static boolean busy;
     /** The PC did not answer the last time it was asked. */
     static boolean offline;
