@@ -297,6 +297,7 @@ public class CoreTest {
       check("subsearch: episode name in a zip", SubSearch.matchesEpisode("show.s02e05.720p.srt", 2, 5) && !SubSearch.matchesEpisode("show.s02e06.srt", 2, 5) && SubSearch.matchesEpisode("show 2x05.srt", 2, 5), "");
       check("subsearch: another number in the name does not count", !SubSearch.matchesEpisode("2.broke.girls.s01e05.srt", 1, 2) && SubSearch.matchesEpisode("05 - la fuga.srt", 1, 5), "");
       subPick();
+      dictation();
     }
     {
       java.io.File bka = java.nio.file.Files.createTempDirectory("bk_a").toFile(), bkb = java.nio.file.Files.createTempDirectory("bk_b").toFile();
@@ -569,6 +570,30 @@ public class CoreTest {
     Map<String, Object> r = new java.util.LinkedHashMap<>();
     r.put("name", name); r.put("source", source); r.put("season", season); r.put("episode", episode); r.put("full_season", full);
     return r;
+  }
+
+  static String pieces(String line, String said) {
+    StringBuilder b = new StringBuilder();
+    for (com.batchmine.pocket.core.Dictation.Piece p : com.batchmine.pocket.core.Dictation.compare(line, said))
+      b.append(p.kind.name().charAt(0)).append(p.from < 0 ? "" : line.substring(p.from, p.to)).append(p.kind == com.batchmine.pocket.core.Dictation.Kind.RIGHT ? "" : "<" + p.said).append(' ');
+    return b.toString().trim();
+  }
+
+  /** What was written down against the line that was heard. */
+  static void dictation() {
+    check("dictation: all right", pieces("Il gatto dorme sul divano.", "il gatto dorme sul divano").equals("RIl Rgatto Rdorme Rsul Rdivano"), pieces("Il gatto dorme sul divano.", "il gatto dorme sul divano"));
+    String p = pieces("Ho perso perché il gatto dormiva qui.", "Ho perso perche gatti dormiva proprio qui");
+    check("dictation: accent, ending, missing, too much", p.equals("RHo Rperso Aperché<perche Mil< Ngatto<gatti Rdormiva E<proprio Rqui"), p);
+    p = pieces("Ich komme zurück und rufe an.", "ich komme zu rück und singe an");
+    check("dictation: written apart, another word", p.equals("RIch Rkomme Nzurück<zu rück Rund Wrufe<singe Ran"), p);
+    check("dictation: nothing said", pieces("Non lo so.", "").equals("MNon< Mlo< Mso<"), pieces("Non lo so.", ""));
+    check("dictation: Japanese sign by sign", pieces("猫が好き。", "猫は好き").equals("R猫 Wが<は R好 Rき"), pieces("猫が好き。", "猫は好き"));
+    int[] sc = com.batchmine.pocket.core.Dictation.score(com.batchmine.pocket.core.Dictation.compare("Ho perso perché ieri.", "ho perso perche"));
+    check("dictation: the count", sc[0] == 3 && sc[1] == 4, sc[0] + "/" + sc[1]);
+    String sp = com.batchmine.pocket.core.Dictation.spoken("- [Tür knallt] Wo warst du?\n- ♪ (leise) Zu Hause.");
+    check("dictation: only what is said", sp.equals("Wo warst du? Zu Hause."), sp);
+    check("dictation: a name in front", com.batchmine.pocket.core.Dictation.spoken("ANNA: Dove sei?").equals("Dove sei?"), "");
+    check("dictation: the first letters", com.batchmine.pocket.core.Dictation.hint("Il gatto, sì.").equals("I· g····, s·."), com.batchmine.pocket.core.Dictation.hint("Il gatto, sì."));
   }
 
   /** Which of the subtitles found belong to an episode, and the best first. */

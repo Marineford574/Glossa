@@ -19,16 +19,18 @@ final class FakePc implements Closeable {
 
     final List<String> asked = Collections.synchronizedList(new ArrayList<>());
     private final ServerSocket ss;
+    private final Thread door;
 
     FakePc(Answer answer) throws IOException {
         ss = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-        new Thread(() -> {
+        door = new Thread(() -> {
             while (!ss.isClosed()) {
                 Socket s;
                 try { s = ss.accept(); } catch (IOException e) { return; }
                 new Thread(() -> { try (Socket c = s) { serve(c, answer); } catch (Exception ignored) { } }).start();
             }
-        }).start();
+        });
+        door.start();
     }
 
     String link() { return "http://127.0.0.1:" + ss.getLocalPort() + "/?t=token"; }
@@ -55,7 +57,11 @@ final class FakePc implements Closeable {
         s.getOutputStream().flush();
     }
 
-    @Override public void close() throws IOException { ss.close(); }
+    /** Off, and nobody gets in any more once this returns: the thread at the door could still let one in after ss.close(). */
+    @Override public void close() throws IOException {
+        ss.close();
+        try { door.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
 
     static byte[] text(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 }

@@ -268,17 +268,28 @@ final class Review {
         Ui.srow(g, "By ear", "For a walk: hear the line, think, hear what it means. Answer with the headphone buttons", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); Ear.start(a, all); });
         List<Item> say = new ArrayList<>();
         for (Item it : all) if (it.sound() && !it.text.isEmpty() && say.size() < 10) say.add(it);
-        if (!say.isEmpty()) Ui.srow(g, "Say it back", "Hear a line once, say it from memory, then compare", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say); });
+        if (!say.isEmpty()) Ui.srow(g, "Say it back", "Hear a line once, say it from memory, then compare", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say, false); });
+        if (!say.isEmpty()) Ui.srow(g, "Dictation", "A line plays, you type it or say it", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say, true); });
         l.addView(g);
         d[0] = Ui.sheet(a, "Review", l, false);
     }
 
-    private static void sayBack(MainActivity a, List<Item> say) {
+    private static Cards.Request card(Item it, String text, String lang) {
+        Cards.Request r = new Cards.Request();
+        r.lang = lang; r.kind = "text"; r.sentence = text; r.title = it.from;
+        if (it.video != null && it.end > it.start) { r.kind = "video"; r.video = Player.videoUri(it.video).toString(); r.videoName = Vids.forPc(it.video); r.start = it.start; r.end = it.end; }
+        return r;
+    }
+
+    private static void sayBack(MainActivity a, List<Item> say, boolean write) {
         String lang = App.get().lang();
         App.get().bg(() -> {
             List<Subs.Cue> cs = new ArrayList<>();
             for (Item it : say) { ends(it, lang); cs.add(new Subs.Cue(it.start, it.end, it.text)); }
-            App.get().post(() -> Chorus.memory(a, i -> uri(say.get(i)), cs, 0, i -> late(say.get(i))));
+            App.get().post(() -> {
+                if (write) Dictate.show(a, lang, i -> uri(say.get(i)), cs, 0, i -> late(say.get(i)), (i, s) -> card(say.get(i), s, lang));
+                else Chorus.memory(a, i -> uri(say.get(i)), cs, 0, i -> late(say.get(i)));
+            });
         });
     }
 
@@ -453,10 +464,7 @@ final class Review {
             }
             if (!it.word.isEmpty()) {
                 View more = Kit.textButton(a, "Word card", "Open the word card of " + it.word, false, v -> {
-                    Cards.Request r = new Cards.Request();
-                    r.lang = lang; r.kind = "text"; r.sentence = it.text; r.title = it.from;
-                    if (it.video != null && it.end > it.start) { r.kind = "video"; r.video = Player.videoUri(it.video).toString(); r.videoName = Vids.forPc(it.video); r.start = it.start; r.end = it.end; }
-                    WordSheet.show(a, lang, where == null ? it.word : it.text.substring(where[0], where[1]), r, null);
+                    WordSheet.show(a, lang, where == null ? it.word : it.text.substring(where[0], where[1]), card(it, it.text, lang), null);
                 });
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 p.topMargin = Ui.dp(a, 4);
