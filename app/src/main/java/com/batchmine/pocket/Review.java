@@ -45,7 +45,6 @@ final class Review {
     private Review() { }
 
     static final int[] DAYS = {1, 3, 7, 16, 35, 80};
-    static final int ROUND = 20;
     private static final long DAY = 86400000L;
 
     static final class Item {
@@ -211,7 +210,123 @@ final class Review {
     static void open(MainActivity a) {
         List<Item> all = due(App.get().lang());
         if (all.isEmpty()) { Ui.alert(a, "Nothing to review now", "Mark a line in the player with the star, or save a word: it comes back here."); return; }
-        new Round(a, new ArrayList<>(all.subList(0, Math.min(ROUND, all.size()))), all.size()).show();
+        if (all.size() <= FEW) start(a, all, all.size(), null); else choose(a, all);
+    }
+
+    /** As many lines as fit into MINUTES; THEN when the round is closed. */
+    static void open(MainActivity a, int minutes, Runnable then) {
+        List<Item> all = due(App.get().lang());
+        if (all.isEmpty()) then.run(); else start(a, all, lines(minutes), then);
+    }
+
+    private static void start(MainActivity a, List<Item> all, int n, Runnable then) {
+        new Round(a, new ArrayList<>(all.subList(0, Math.min(n, all.size()))), all.size(), then).show();
+    }
+
+    // ---------------------------------------------------------------- how long (24 Dec 2026)
+    private static final int FEW = 6;                                               // so few are asked at once, without the question how long
+    private static final int[] MINUTES = {2, 5, 10};
+
+    /** Seconds a line takes you: from your own answers, 15 until there are some. */
+    static float pace() { return App.get().prefs().getFloat("review_pace", 15f); }
+
+    private static void took(long ms) {
+        if (ms < 1000 || ms > 90000) return;                                        // tapped through, or the phone was put down
+        App.get().prefs().edit().putFloat("review_pace", Math.max(5f, Math.min(40f, pace() * 0.95f + ms / 1000f * 0.05f))).apply();
+    }
+
+    static int lines(int minutes) { return Math.max(3, Math.round(minutes * 60 / pace())); }
+    static int minutes(int lines) { return Math.max(1, Math.round(lines * pace() / 60)); }
+    /** The round you take, in minutes (the length chosen last), when LINES are due. */
+    static int usual(int lines) { return Math.min(minutes(lines), App.get().prefs().getInt("review_min", 5)); }
+
+    /** Before a round: how long, or another way to go through the same lines. */
+    private static void choose(MainActivity a, List<Item> all) {
+        Dialog[] d = new Dialog[1];
+        LinearLayout l = Ui.col(a);
+        l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 18));
+        Ui.add(l, Ui.text(a, all.size() + " lines wait. How long do you have?", 15, Ui.DIM), 14);
+        int was = App.get().prefs().getInt("review_min", 5);
+        List<View> ts = new ArrayList<>();
+        for (int m : MINUTES) {
+            int n = Math.min(all.size(), lines(m));
+            LinearLayout t = Ui.col(a);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(Ui.dp(a, 4), Ui.dp(a, 16), Ui.dp(a, 4), Ui.dp(a, 14));
+            t.setBackground(Ui.press(m == was ? Ui.tonal() : Ui.CARD, 0, Ui.dp(a, 16)));
+            TextView big = Ui.text(a, String.valueOf(m), 30, m == was ? Ui.onTonal() : Ui.TEXT);
+            big.setTypeface(Ui.bold());
+            big.setGravity(Gravity.CENTER);
+            t.addView(big);
+            for (String x : new String[]{"minutes", n + " lines"}) { TextView v = Ui.text(a, x, 13, m == was ? Ui.onTonal() : Ui.DIM); v.setGravity(Gravity.CENTER); t.addView(v); }
+            t.setContentDescription(m + " minutes, " + n + " lines");
+            t.setOnClickListener(v -> { App.get().prefs().edit().putInt("review_min", m).apply(); Ui.dismiss(d[0]); start(a, all, n, null); });
+            ts.add(t);
+        }
+        Ui.add(l, Kit.tools(a, 3, ts), 18);
+        LinearLayout g = Ui.group(a);
+        Ui.srow(g, "By ear", "For a walk: hear the line, think, hear what it means. Answer with the headphone buttons", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); Ear.start(a, all); });
+        List<Item> say = new ArrayList<>();
+        for (Item it : all) if (it.sound() && !it.text.isEmpty() && say.size() < 10) say.add(it);
+        if (!say.isEmpty()) Ui.srow(g, "Say it back", "Hear a line once, say it from memory, then compare", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say); });
+        l.addView(g);
+        d[0] = Ui.sheet(a, "Review", l, false);
+    }
+
+    private static void sayBack(MainActivity a, List<Item> say) {
+        String lang = App.get().lang();
+        App.get().bg(() -> {
+            List<Subs.Cue> cs = new ArrayList<>();
+            for (Item it : say) { ends(it, lang); cs.add(new Subs.Cue(it.start, it.end, it.text)); }
+            App.get().post(() -> Chorus.memory(a, i -> uri(say.get(i)), cs, 0, i -> late(say.get(i))));
+        });
+    }
+
+    // ---------------------------------------------------------------- a line made ready: its word, its meaning, its sound (not on the screen's thread)
+    static final class Ready { int[] at; String mean = ""; }
+
+    /** The word to guess (when the line came without one), where it stands and what it means. */
+    static Ready ready(Item it, String lang, Colourer col) {
+        if (it.word == null) {
+            Subs.Cue c = new Subs.Cue(it.start, it.start + 1, it.text);
+            List<Study.Word> ws = Study.newWords(lang, col, Collections.singletonList(c), 1);
+            it.word = ws.isEmpty() ? "" : ws.get(0).surface;
+        }
+        Ready r = new Ready();
+        int[] whole = find(it.text, it.word, lang);
+        r.at = whole != null ? whole : find(it.text, it.as, lang);
+        if (!it.word.isEmpty()) r.mean = meaning(r.at == null ? it.word : it.text.substring(r.at[0], r.at[1]), it.word, lang);
+        return r;
+    }
+
+    private static String meaning(String surface, String word, String lang) {
+        for (String w : new String[]{word, surface}) {
+            Study.Word x = new Study.Word();
+            x.surface = w;
+            x.res = App.get().dicts.lookup(w, lang);
+            String m = Study.meanings(x);
+            if (!m.isEmpty()) return m;
+        }
+        return "";
+    }
+
+    static Uri uri(Item it) throws IOException { return it.video != null ? Player.videoUri(it.video) : Uri.parse(Stream.resolve(Stream.SCHEME + it.id)); }
+
+    /** How far the subtitles were moved in the player. */
+    static double late(Item it) { return it.video == null ? 0 : App.get().prefs().getFloat("delay_" + it.video.getName(), 0f); }
+
+    /** A mark knows where its line starts; where it stops is in the subtitles. */
+    private static void ends(Item it, String lang) {
+        if (it.end > it.start) return;
+        List<Subs.Cue> cs = it.video == null ? null : Player.cuesOf(it.video, lang);
+        if (cs != null) for (Subs.Cue c : cs) if (Math.abs(c.start - it.start) < 0.15) it.end = Math.min(c.end, c.start + 15);
+        if (it.end <= it.start) it.end = it.start + 4;
+    }
+
+    static File sound(android.content.Context c, Item it, String lang, String base) throws IOException {
+        ends(it, lang);
+        double late = late(it);
+        return Chorus.cutter.cut(c, uri(it), Math.max(0, it.start + late - 0.15), it.end + late + 0.2, c.getCacheDir(), base);
     }
 
     // ---------------------------------------------------------------- the word in its line
@@ -241,7 +356,10 @@ final class Review {
         private MediaPlayer mp;
         private int turn;
 
-        Round(MainActivity a, List<Item> todo, int all) { this.a = a; this.todo = todo; this.all = all; first = todo.size(); }
+        private long since;
+        private final Runnable then;
+
+        Round(MainActivity a, List<Item> todo, int all, Runnable then) { this.a = a; this.todo = todo; this.all = all; this.then = then; first = todo.size(); }
 
         void show() {
             LinearLayout l = Ui.col(a);
@@ -258,7 +376,7 @@ final class Review {
             foot = Ui.col(a);
             l.addView(foot);
             d = Ui.sheet(a, "Review", l, true);
-            d.setOnDismissListener(x -> { turn++; quiet(); send(lang); a.changed(); });
+            d.setOnDismissListener(x -> { turn++; quiet(); send(lang); if (then != null) then.run(); a.changed(); });
             draw();
         }
 
@@ -274,31 +392,14 @@ final class Review {
             count.setText((at + 1) + " of " + todo.size());
             stage.addView(Ui.hint(a, "looking…"));
             App.get().bg(() -> {                                                   // the word to guess and its meaning: the dictionaries are read off the screen's thread
-                if (it.word == null) {
-                    Subs.Cue c = new Subs.Cue(it.start, it.start + 1, it.text);
-                    List<Study.Word> ws = Study.newWords(lang, col, Collections.singletonList(c), 1);
-                    it.word = ws.isEmpty() ? "" : ws.get(0).surface;
-                }
-                int[] whole = find(it.text, it.word, lang), at = whole != null ? whole : find(it.text, it.as, lang);
-                String shownAs = at == null ? it.word : it.text.substring(at[0], at[1]);
-                String mean = it.word.isEmpty() ? "" : meaning(shownAs, it.word);
-                App.get().post(() -> { if (my == turn) front(it, at, mean); });
+                Ready r = ready(it, lang, col);
+                App.get().post(() -> { if (my == turn) front(it, r.at, r.mean); });
             });
             if (it.sound()) hear(it, my);
         }
 
-        private String meaning(String surface, String word) {
-            for (String w : new String[]{word, surface}) {
-                Study.Word x = new Study.Word();
-                x.surface = w;
-                x.res = App.get().dicts.lookup(w, lang);
-                String m = Study.meanings(x);
-                if (!m.isEmpty()) return m;
-            }
-            return "";
-        }
-
         private void front(Item it, int[] where, String mean) {
+            since = android.os.SystemClock.elapsedRealtime();
             stage.removeAllViews();
             TextView tag = Ui.text(a, it.again ? "Once more" : it.leech ? "This one keeps slipping away" : new String[]{"From a video", "You saved this word", "You may be about to forget this"}[it.kind], 13, Ui.DIM);
             tag.setGravity(Gravity.CENTER);
@@ -378,6 +479,7 @@ final class Review {
         }
 
         private void answer(Item it, boolean yes, boolean easy) {
+            took(android.os.SystemClock.elapsedRealtime() - since);
             if (it.again) { if (!yes) todo.add(it); }                             // the second time in one round only says whether it sticks now
             else {
                 Review.answer(lang, it, yes, easy, System.currentTimeMillis());
@@ -399,7 +501,7 @@ final class Review {
             TextView h = Ui.text(a, "remembered at once." + (missed > 0 ? " The " + (missed == 1 ? "one" : missed) + " you missed " + (missed == 1 ? "comes" : "come") + " back tomorrow." : ""), 16, Ui.TEXT);
             h.setGravity(Gravity.CENTER);
             stage.addView(h);
-            if (left > 0) Ui.add(foot, Ui.primary(a, "Next round (" + left + " left)", v -> { d.dismiss(); open(a); }), 8);
+            if (left > 0 && then == null) Ui.add(foot, Ui.primary(a, "Next round (" + left + " left)", v -> { d.dismiss(); Review.start(a, due(lang), lines(App.get().prefs().getInt("review_min", 5)), null); }), 8);
             foot.addView(Ui.button(a, "Done", v -> d.dismiss()));
         }
 
@@ -415,13 +517,7 @@ final class Review {
             if (cutItem == it && cutOf != null && cutOf.isFile()) { start(cutOf); return; }
             App.get().bg(() -> {
                 try {
-                    double end = it.end;
-                    if (end <= it.start && it.video != null) end = lineEnd(it);
-                    if (end <= it.start) end = it.start + 4;
-                    it.end = end;
-                    double late = it.video == null ? 0 : App.get().prefs().getFloat("delay_" + it.video.getName(), 0f);       // the subtitles moved in the player
-                    Uri u = it.video != null ? Player.videoUri(it.video) : Uri.parse(Stream.resolve(Stream.SCHEME + it.id));
-                    File f = Chorus.cutter.cut(a, u, Math.max(0, it.start + late - 0.15), end + late + 0.2, a.getCacheDir(), "review_" + my);
+                    File f = sound(a, it, lang, "review_" + my);
                     App.get().post(() -> {
                         if (my != turn) { //noinspection ResultOfMethodCallIgnored
                             f.delete(); return; }
@@ -433,13 +529,6 @@ final class Review {
                     });
                 } catch (IOException | RuntimeException e) { android.util.Log.w("Glossa", "review sound", e); }     // the PC is off or the video is gone: the text is enough
             });
-        }
-
-        /** A mark knows where its line starts; where it stops is in the subtitles. */
-        private double lineEnd(Item it) {
-            List<Subs.Cue> cs = Player.cuesOf(it.video, lang);
-            if (cs != null) for (Subs.Cue c : cs) if (Math.abs(c.start - it.start) < 0.15) return Math.min(c.end, c.start + 15);
-            return 0;
         }
 
         private void start(File f) {
