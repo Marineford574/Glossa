@@ -250,6 +250,30 @@ public class AwayTest {
         until("it goes on", () -> copies().size() == 2 && Jobs.active() == 0);
     }
 
+    /** Photos of pages become a book without the PC; Cyrillic needs it. */
+    @Test public void pagesReadOnThePhone() throws Exception {
+        assertTrue(Ocr.can("sk") && Ocr.can("ja") && !Ocr.can("bg") && !Ocr.can("grc"));
+        Ocr.Reader was = Ocr.reader;
+        int[] n = {0};
+        Ocr.reader = (b, l) -> "Seite " + ++n[0] + " auf " + l + ".";
+        try {
+            MainActivity m = Robolectric.buildActivity(MainActivity.class).setup().get();
+            android.net.Uri u = android.net.Uri.parse("content://x/1");
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            android.graphics.Bitmap.createBitmap(20, 20, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o);
+            Shadows.shadowOf(app.getContentResolver()).registerInputStreamSupplier(u, () -> new java.io.ByteArrayInputStream(o.toByteArray()));
+            android.content.Intent i = new android.content.Intent();
+            i.setClipData(new android.content.ClipData("", new String[]{"image/*"}, new android.content.ClipData.Item(u)));
+            i.getClipData().addItem(new android.content.ClipData.Item(u));
+            m.onActivityResult(MainActivity.REQ_PHOTO, android.app.Activity.RESULT_OK, i);
+            until("the book is there", () -> app.dir("books").list().length == 1 && Jobs.active() == 0);
+            Book b = Book.read(app.dir("books").listFiles()[0]);
+            assertEquals("de", b.lang);
+            assertEquals("[Seite 1 auf de., Seite 2 auf de.]", b.chapters.get(0).paras.toString());
+            m.finish();
+        } finally { Ocr.reader = was; }
+    }
+
     /** What a trip takes along, and what then works. */
     @Test public void aTrip() throws Exception {
         PcPods.keep(Feed.id(at("/feed.xml")), 0);

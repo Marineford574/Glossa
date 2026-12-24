@@ -85,6 +85,7 @@ public final class Night extends JobService {
             if (pc != null) onScreen(then -> { if (!PcVideos.refresh(l, true, () -> { Convert.upkeep(c, l); then.run(); })) then.run(); });
             onScreen(then -> { if (!PcPods.refresh(l, true, () -> { PcPods.upkeep(c, l); then.run(); })) then.run(); });
             try { News.fetch(l, true); } catch (RuntimeException e) { app.report("the articles were not fetched", e); }
+            Ocr.prepare(c, l);
             if (Thread.interrupted()) throw new InterruptedException();
         }
         int ready = 0;

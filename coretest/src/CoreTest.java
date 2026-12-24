@@ -328,6 +328,10 @@ public class CoreTest {
           {"ja", "Shift_JIS", "こんにちは世界"}, {"it", "windows-1252", "può così"}, {"", "windows-1252", "può così"}};
       for (String[] o : old) check("old subtitle file: " + o[1], Subs.decode(o[2].getBytes(o[1]), o[0]).equals(o[2]) && Subs.decode(o[2].getBytes("UTF-8"), o[0]).equals(o[2]), Subs.decode(o[2].getBytes(o[1]), o[0]));
     }
+    {   // 24 Dec 2026: the lines of a photo as text
+      String pt = PageText.join(Arrays.asList(Arrays.asList("Der Mann ging nach", "Hau-", "se und schlief"), Arrays.asList("bis zum Morgen."), Arrays.asList("Süd-", "Tirol ist schön."), Arrays.asList(" ")), false);
+      check("photo: lines, cut words, a paragraph that goes on", pt.equals("Der Mann ging nach Hause und schlief bis zum Morgen.\n\nSüd-Tirol ist schön.") && PageText.join(Arrays.asList(Arrays.asList("今日は", "寒い")), true).equals("今日は寒い"), pt);
+    }
     {   // 24 Dec 2026: feeds read by the phone
       Feed pf = Feed.parse(("<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- a > b --><rss xmlns:itunes='x'><channel><title><![CDATA[Slow & easy]]></title><itunes:author>Anna</itunes:author><language>de-DE</language>"
           + "<itunes:image href=\"https://a.b/i.jpg?x=1&amp;y=2\"/><item><title>Folge 2 &amp;amp; mehr</title><guid isPermaLink=\"false\"> g-2 </guid><pubDate>Tue, 22 Dec 2026 08:30:00 +0100</pubDate>"

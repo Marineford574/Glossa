@@ -226,7 +226,7 @@ public final class MainActivity extends Activity {
             Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
             i.setAction(Intent.ACTION_MAIN);
             if (u == null) return;
-            if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
+            if (noReader()) return;
             body.post(() -> scanRead(u));
             return;
         }
@@ -845,7 +845,7 @@ public final class MainActivity extends Activity {
         {   // quick actions as one row of Material 3 assist chips (they were three big cards)
             Flow quick = new Flow(this, 8);
             quick.addView(Kit.assist(this, "Look up a sentence", "Type or paste a sentence and tap a word", false, v -> Lookup.open(this, null)));
-            if (app.pc() != null) quick.addView(Kit.assist(this, "Read a picture", "A sign, menu, page or screenshot: the PC reads the text, you tap the words", false, v -> scanPicture()));
+            if (app.pc() != null || Ocr.can(app.lang())) quick.addView(Kit.assist(this, "Read a picture", "A sign, menu, page or screenshot: the text is read, you tap the words", false, v -> scanPicture()));
             if (app.pc() != null) quick.addView(Kit.assist(this, "Quiz me", "A short quiz on words you mined lately, written by the AI on the PC", false, v -> Ai.quiz(this, app.lang(), null)));
             if (app.pc() != null) quick.addView(Kit.assist(this, "History", "What you watched, heard and read, here and on the PC", false, v -> { openMore = "history"; show(); }));
             Kit.add(l, quick);
@@ -1183,7 +1183,7 @@ public final class MainActivity extends Activity {
         acts.addView(Kit.assist(this, "+ Add a book", "Add a book", true, v -> pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false)));
         acts.addView(Kit.assist(this, "From the PC", "From the PC", false, v -> pcBooks()));
         acts.addView(Kit.assist(this, "Folder", "Add a folder of books", false, v -> foldersMenu("book")));
-        acts.addView(Kit.assist(this, "Photo of a page", "Photo of a page, the PC reads it", false, v -> {
+        acts.addView(Kit.assist(this, "Photo of a page", "Photo of a page, to read as a book", false, v -> {
             if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings)"); return; }
             Intent i = new Intent(Intent.ACTION_GET_CONTENT);
             i.setType("image/*");
@@ -2674,7 +2674,7 @@ public final class MainActivity extends Activity {
         if (app.pc() != null) acts.add(Kit.assist(this, "Next to mine", "Videos and books with many sentences of one new word", false, v -> NextUp.mine(this)));
         acts.add(Kit.assist(this, "Statistics", "This week and Missing words (from the PC) and your words by state", false, v -> PcLists.stats(this)));
         acts.add(Kit.assist(this, "Word states", "Your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", false, v -> wordStates()));
-        acts.add(Kit.assist(this, "Read a picture", "Read the text in a picture (the PC reads it)", false, v -> scanPicture()));
+        acts.add(Kit.assist(this, "Read a picture", "Read the text in a picture", false, v -> scanPicture()));
         if (app.pc() != null) acts.add(Kit.assist(this, "Search lines", "Search the lines of every video and book on the PC", false, v -> PcMedia.search(this, null)));
         Kit.add(l, strip(acts), 12);
         // the tabs: a tab with nothing in it is left out (Saved and Known always stay)
@@ -3407,10 +3407,11 @@ public final class MainActivity extends Activity {
         else if (req == REQ_SCAN) scanRead(uris.get(0));
     }
 
-    /** "Read a picture": a photo or screenshot (a sign, a menu, a page, a game) is read by the PC (tesseract / manga-ocr); the text opens in "Look up a sentence". */
-    /** A photo of a page, sign or menu, taken now: the PC reads it. */
+    /** "Read a picture": a photo or screenshot (a sign, a menu, a page, a game) is read by the phone, or by the PC (tesseract / manga-ocr); the text opens in "Look up a sentence". */
+    /** A photo of a page, sign or menu, taken now. */
     private void snapText() {
-        if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
+        if (noReader()) return;
+        Ocr.prepare(this, app.lang());
         Scan.photo(this, REQ_SNAP);
     }
 
@@ -3459,31 +3460,48 @@ public final class MainActivity extends Activity {
     }
 
     void scanPicture() {
-        if (app.pc() == null) { Ui.toast(this, "Link the PC first (Settings): it reads the picture"); return; }
+        if (noReader()) return;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType("image/*");
         startActivityForResult(Intent.createChooser(i, "A picture with text"), REQ_SCAN);
     }
 
     private void scanRead(Uri u) {
-        PcLink pc = app.pc();
-        if (pc == null) return;
         String lang = app.lang();
-        Ui.toast(this, "The PC is reading the picture…");
+        PcLink pc = app.pc();
+        boolean here = Ocr.here(lang) || pc == null;
+        Ui.toast(this, here ? "Reading the picture…" : "The PC is reading the picture…");
         app.bg(() -> {
-            try {
-                Map<String, Object> body = new java.util.LinkedHashMap<>();
-                body.put("lang", lang); body.put("image", jpegDataUrl(u));
-                Map<String, Object> r = pc.post("/api/ocr/image", body, 120000);
-                String text = Json.str(r.get("text"), "").trim();
-                app.post(() -> {
-                    if (text.isEmpty()) Ui.alert(this, "Nothing to read", "The PC found no text in that picture. Try a closer, straighter picture.");
-                    else Lookup.open(this, text);
-                });
-            } catch (IOException | RuntimeException e) {
-                app.post(() -> Ui.alert(this, "Could not read the picture", e instanceof IOException ? explain((IOException) e) : String.valueOf(e)));
+            IOException mine = null;
+            String t = "";
+            if (here) try { t = Ocr.read(this, u, lang); } catch (IOException e) { mine = e; } catch (OutOfMemoryError e) { mine = new IOException("The phone ran out of memory"); }
+            if (t.isEmpty() && pc != null && !(here && PcBar.reach == PcBar.GONE)) {          // (the phone found nothing or could not: the PC tries)
+                try {
+                    Map<String, Object> body = new java.util.LinkedHashMap<>();
+                    body.put("lang", lang); body.put("image", jpegDataUrl(u));
+                    t = Json.str(pc.post("/api/ocr/image", body, 120000).get("text"), "").trim();
+                    mine = null;
+                } catch (IOException | RuntimeException e) {
+                    if (!here && Ocr.can(lang)) try { t = Ocr.read(this, u, lang); } catch (IOException x) { mine = x; }
+                    else if (mine == null && !here) mine = e instanceof IOException ? new IOException(explain((IOException) e)) : new IOException(String.valueOf(e));
+                }
             }
+            String text = t;
+            IOException bad = mine;
+            app.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!text.isEmpty()) Lookup.open(this, text);
+                else if (bad != null) Ui.alert(this, "Could not read the picture", String.valueOf(bad.getMessage()));
+                else Ui.alert(this, "Nothing to read", "There is no text in that picture that could be read. Try a closer, straighter picture.");
+            });
         });
+    }
+
+    /** Nothing here can read a picture in this language: says so. */
+    private boolean noReader() {
+        if (app.pc() != null || Ocr.can(app.lang())) return false;
+        Ui.toast(this, "Link the PC first (Settings): it reads pictures in " + Lang.name(app.lang()));
+        return true;
     }
 
     /** Where the weekly backup goes. */
@@ -3549,7 +3567,8 @@ public final class MainActivity extends Activity {
     /** Pictures of book pages: sent to the PC (tesseract reads the text), the new book is then copied here. */
     private void photoBook(List<Uri> uris) {
         PcLink pc = app.pc();
-        if (pc == null) return;
+        if (noReader()) return;
+        if (Ocr.can(app.lang()) && (pc == null || PcBar.reach != PcBar.HERE)) { photoBookHere(uris); return; }
         String lang = app.lang();
         Ui.toast(this, "Sending " + uris.size() + " picture(s) to the PC to be read…");
         Jobs.add(this, new Jobs.Job("photo:" + System.currentTimeMillis(), "Text from " + uris.size() + " picture(s)", Jobs.WAIT, j -> {
@@ -3566,25 +3585,33 @@ public final class MainActivity extends Activity {
         }));
     }
 
+    /** The same without the PC: the phone reads the pages. */
+    private void photoBookHere(List<Uri> uris) {
+        String lang = app.lang();
+        List<Uri> us = uris.subList(0, Math.min(30, uris.size()));
+        Ui.toast(this, "Reading " + us.size() + (us.size() == 1 ? " picture…" : " pictures…"));
+        Jobs.add(this, new Jobs.Job("photo:" + System.currentTimeMillis(), "Text from " + us.size() + (us.size() == 1 ? " picture" : " pictures"), Jobs.MAKE, j -> {
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; k < us.size(); k++) {
+                if (j.cancelled) throw new IOException("stopped");
+                j.at("Page " + (k + 1) + " of " + us.size(), k / (double) us.size());
+                String t = Ocr.read(app, us.get(k), lang);
+                if (!t.isEmpty()) sb.append(sb.length() > 0 ? "\n\n" : "").append(t);
+            }
+            if (sb.length() == 0) throw new IOException("There is no text in it that could be read. Try closer, straighter pictures.");
+            String first = sb.toString().split("\n", 2)[0];
+            Book bk = Book.fromText(sb.toString(), first.length() > 60 ? first.substring(0, 58) + "…" : first);
+            bk.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + "p";
+            bk.lang = lang;
+            bk.write(new File(app.dir("books"), bk.id + ".json"));
+            app.post(() -> { Ui.toast(app, "“" + bk.title + "” is in your books"); if (!isFinishing() && !isDestroyed()) show(); });
+        }));
+    }
+
     /** A picture as a JPEG data URL, at most 2600 px on the long side (the text stays readable, the upload stays small). */
     private String jpegDataUrl(Uri u) throws IOException {
-        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        try (InputStream in = getContentResolver().openInputStream(u)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
-        int big = Math.max(o.outWidth, o.outHeight), k = 1;
-        while (big / (k * 2) >= 2600) k *= 2;
-        o = new android.graphics.BitmapFactory.Options();
-        o.inSampleSize = k;
-        android.graphics.Bitmap b;
-        try (InputStream in = getContentResolver().openInputStream(u)) { b = android.graphics.BitmapFactory.decodeStream(in, null, o); }
-        if (b == null) throw new IOException("That is not a picture");
+        android.graphics.Bitmap b = Ocr.picture(this, u);
         try {
-            int rot = 0;
-            try (InputStream in = getContentResolver().openInputStream(u)) {
-                int ori = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
-                rot = ori == 6 ? 90 : ori == 3 ? 180 : ori == 8 ? 270 : 0;
-            } catch (IOException | RuntimeException ignored) { }
-            if (rot != 0) { android.graphics.Matrix m = new android.graphics.Matrix(); m.postRotate(rot); b = android.graphics.Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
             b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bo);
             return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);

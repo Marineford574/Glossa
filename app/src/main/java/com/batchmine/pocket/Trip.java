@@ -248,6 +248,7 @@ final class Trip {
         if (on.isEmpty()) { Ui.toast(a, "Nothing is ticked"); return; }
         Runnable go = () -> {
             for (Part p : on) p.get.run();
+            Ocr.prepare(a, lang);                                        // to read signs and menus there
             if (app.pc() != null) a.syncQuietly();
             Ui.toast(a, "It comes to the phone now. You can go on using the app.");
             draw();
