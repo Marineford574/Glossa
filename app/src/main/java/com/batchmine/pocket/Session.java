@@ -213,7 +213,7 @@ final class Session {
             case "review": Review.open(a, s.min, done); return;
             case "queue": SwipeQueue.open(a, () -> { Today.askAgain(); done.run(); }); return;
             case "grammar": Drill.mixed(a, App.get().lang(), "reviews", done); return;
-            case "anki": s.done = true; save(steps); Today.askAgain(); AnkiDroid.openAnkiDroid(a); return;       // (coming back, the next step is there)
+            case "anki": s.done = true; save(steps); Today.askAgain(); AnkiReview.open(a); return;       // (coming back, the next step is there)
             case "read": case "watch": break;
             default: done.run(); return;
         }

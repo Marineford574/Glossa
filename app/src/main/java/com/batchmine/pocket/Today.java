@@ -71,7 +71,7 @@ final class Today {
             out.add(new Part(lines + (lines == 1 ? " line" : " lines") + " to review", "Hear it, guess the word, see the answer" + (min < Review.minutes(lines) ? "; about " + Review.lines(min) + " at a time" : ""), min, () -> Review.open(a)));
         }
         int[] due = anki, q = queue;
-        if (due != null && due[0] + due[1] > 0) out.add(new Part(ankiName(due), "", ankiMinutes(due), () -> { askAgain(); AnkiDroid.openAnkiDroid(a); }));
+        if (due != null && due[0] + due[1] > 0) out.add(new Part(ankiName(due), "", ankiMinutes(due), () -> { askAgain(); AnkiReview.open(a); }));
         if (q != null && q[0] > 0) out.add(new Part(q[0] + (q[0] == 1 ? " sentence" : " sentences") + " in the Mining queue",
                 "Swipe right to keep, left to drop" + (q[1] > 0 ? "; " + q[1] + " kept, waiting for cards" : ""), Math.max(1, q[0] / 12), () -> swipe(a)));
         else if (q != null && q[1] > 0) out.add(new Part(q[1] + (q[1] == 1 ? " kept sentence waits" : " kept sentences wait") + " for cards", "Make them on the PC with their sound and picture", 0, () -> swipe(a)));
