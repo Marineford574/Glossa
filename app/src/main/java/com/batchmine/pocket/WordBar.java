@@ -121,6 +121,6 @@ final class WordBar {
         r.word = word.toLowerCase();
         WordSheet.fill(r, res, null, lang);
         hide();
-        Cards.make(a, r, () -> { if (onChange != null) onChange.changed(); });
+        Cards.ask(a, r, () -> { if (onChange != null) onChange.changed(); });
     }
 }

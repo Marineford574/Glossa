@@ -106,6 +106,18 @@ final class Tray {
                     .setPositiveButton("Drop", (x, w) -> { save(new ArrayList<>()); Ui.dismiss(d[0]); show(a, changed); if (changed != null) changed.run(); })
                     .setNegativeButton("Cancel", null).show()));
         }
+        List<Made.Card> made = Made.all();
+        if (!made.isEmpty()) {                               // what was made last can be taken back or changed
+            box.addView(Ui.section(a, "Made last"));
+            LinearLayout g = Ui.group(a);
+            for (Made.Card c : made.subList(0, Math.min(10, made.size()))) {
+                String where = c.where.equals(Made.ANKI) ? "in AnkiDroid" : Made.waits(c) ? "waits for the PC" : "on the PC";
+                Ui.srow(g, c.r.word, where + (c.r.sentence.isEmpty() ? "" : " · " + c.r.sentence.replaceAll("\\s+", " ")),
+                        Ui.small(a, "Undo", v -> Ui.dialog(a).setTitle("Take back the card for “" + c.r.word + "”?").setPositiveButton("Take it back", (x, w) -> { Ui.dismiss(d[0]); Made.take(a, c, () -> { if (!Ui.gone(a)) show(a, changed); if (changed != null) changed.run(); }); }).setNegativeButton("Keep it", null).show()),
+                        v -> { Ui.dismiss(d[0]); Made.change(a, c, changed); });
+            }
+            box.addView(g);
+        }
         d[0] = Ui.sheet(a, "Card tray", Ui.scroll(a, box), true);
     }
 

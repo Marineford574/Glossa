@@ -113,6 +113,13 @@ public final class AnkiDroid {
         try { return Long.parseLong(note.getLastPathSegment()); } catch (RuntimeException e) { return -1; }
     }
 
+    /** Takes a note and its cards out of AnkiDroid; false when it was not there (any more). */
+    static boolean deleteNote(Context c, long note) throws IOException {
+        if (note < 0) return false;
+        try { return c.getContentResolver().delete(Uri.withAppendedPath(NOTES, String.valueOf(note)), null, null) > 0; }
+        catch (RuntimeException e) { throw new IOException("AnkiDroid did not take the card back: " + e.getMessage()); }
+    }
+
     /** Cards waiting in AnkiDroid today: {learning + reviews, new}, added up over the top decks (a parent's count holds its children).
      *  Null when AnkiDroid is not there or not allowed. (13 Dec 2026, for Today) */
     public static int[] dueToday(Context c) {
