@@ -56,7 +56,7 @@ class FakeFilm extends SimpleBasePlayer {
         MediaItem m = l.get(0);
         opened = m.localConfiguration == null ? null : m.localConfiguration.uri;
         list = Collections.singletonList(new MediaItemData.Builder("one").setMediaItem(m).setTracks(tracks).setDurationUs(length * 1000).setIsSeekable(true).build());
-        at = Math.max(0, ms); since = now();
+        at = Math.max(0, ms); since = now(); if (state != STATE_IDLE) state = STATE_BUFFERING;
         return done();
     }
 

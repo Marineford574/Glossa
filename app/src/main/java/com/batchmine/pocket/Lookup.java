@@ -21,6 +21,7 @@ final class Lookup {
     private Lookup() { }
 
     static final class Hit {
+        final List<String> hl = new ArrayList<>();           // the words in it that match, in small letters
         String text, where; File video; Subs.Cue cue; int unknown;
     }
 
@@ -74,6 +75,9 @@ final class Lookup {
             app.post(() -> {
                 found.removeView(wait);
                 if (hits.isEmpty()) { found.addView(Ui.hint(a, "None of the books or subtitle files on the phone has it. (Add more videos or books, or search on the PC.)")); return; }
+                List<Clips.Clip> heard = new ArrayList<>();
+                for (Hit h : hits) if (h.video != null) heard.add(Clips.of(h));
+                if (heard.size() > 1) found.addView(Ui.small(a, "▶ Hear these lines", v -> Clips.play(a, lang, w, heard)));
                 LinearLayout g = Ui.group(a);
                 for (Hit h : hits) Ui.srow(g, h.text, (h.unknown == 0 ? "no other new word" : h.unknown + " other new") + " · " + h.where, null, v -> {
                     Cards.Request q = new Cards.Request();
@@ -90,14 +94,17 @@ final class Lookup {
     }
 
     /** Sentences of the books and subtitle files here that hold one of the forms in CANDS (shortest sensible first). */
-    static List<Hit> find(Activity a, String lang, Set<String> cands, int max) {
+    static List<Hit> find(Activity a, String lang, Set<String> cands, int max) { return find(a, lang, cands, max, false); }
+
+    /** VIDEOS: only lines that can be heard, from every video here. */
+    static List<Hit> find(Activity a, String lang, Set<String> cands, int max, boolean videos) {
         App app = App.get();
         Map<String, Boolean> memo = new HashMap<>();
         List<Hit> out = new ArrayList<>();
         File[] books = app.dir("books").listFiles((d, n) -> n.endsWith(".json"));
         List<String> stems = new ArrayList<>();
         for (String c : cands) stems.add(com.batchmine.pocket.core.Plain.of(stem(c)));
-        if (books != null) for (File f : books) {
+        if (books != null && !videos) for (File f : books) {
             if (out.size() >= max * 3) break;
             try {
                 if (!BookIndex.any(f, stems)) continue;
@@ -114,7 +121,7 @@ final class Lookup {
         }
         File[] all = app.videoDir().listFiles();
         if (all != null) for (File v : all) {
-            if (!Player.isVideo(v.getName()) || out.size() >= max * 3) continue;
+            if (!Player.isVideo(v.getName()) || out.size() >= max * (videos ? 10 : 3)) continue;
             String vl = app.prefs().getString("vlang_" + v.getName(), "");
             if (!vl.isEmpty() && !vl.equals(lang)) continue;
             String stem = v.getName().replaceAll("\\.[^.]+$", "");
@@ -138,7 +145,7 @@ final class Lookup {
             int n = 0;
             for (int[] r : Subs.words(h.text)) {
                 String t = h.text.substring(r[0], r[1]).toLowerCase(Locale.ROOT);
-                if (cands.contains(t)) continue;
+                if (cands.contains(t) || Boolean.TRUE.equals(memo.get(t))) { h.hl.add(t); continue; }
                 Boolean u = unk.get(t);
                 if (u == null) {
                     u = !ws.isKnown(t);
