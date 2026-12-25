@@ -1329,13 +1329,14 @@ public final class Reader extends Activity {
         if (cs == null) return "";
         List<String> hs = highlightsIn(chapter, k);
         boolean say = (speaking || audio != null && audio.open()) && k == speakAt && sayFrom >= 0 && sayTo <= cs.length() && sayFrom < sayTo;
-        CharSequence en = englishTail(k), heart = heartTail(k);
+        CharSequence en = englishTail(k), heart = heartTail(k), note = noteTail(k);
         com.batchmine.pocket.core.BookFind.Hit hit = finder == null ? null : finder.hit();
         boolean found = hit != null && hit.chapter == chapter && hit.para == k && hit.to <= cs.length();
         if (hs.isEmpty() && !say && !found && en == null && heart == null) return cs;
         android.text.SpannableStringBuilder sp2 = new android.text.SpannableStringBuilder(cs);
         if (heart != null) sp2.append(heart);
         if (en != null) sp2.append(en);
+        if (note != null) sp2.append(note);
         String plain = cs.toString();
         if (k == litPara) {                                      // the sentence whose English was tapped
             List<English.Bit> bits = englishOf(k);
@@ -1364,6 +1365,7 @@ public final class Reader extends Activity {
 
     private String hlRaw;                                          // the highlights as they are kept, and by paragraph: read once, not for every paragraph drawn
     private final Map<Long, List<String>> hlBy = new java.util.HashMap<>();
+    private final Map<Long, Map<String, String>> hlNote = new java.util.HashMap<>();           // and the notes on them: highlight -> note
 
     private org.json.JSONArray highlights() {
         try { return new org.json.JSONArray(sp.getString("hl_" + book.id, "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); }
@@ -1374,14 +1376,53 @@ public final class Reader extends Activity {
         if (!raw.equals(hlRaw)) {
             hlRaw = raw;
             hlBy.clear();
+            hlNote.clear();
             org.json.JSONArray a = highlights();
             for (int i = 0; i < a.length(); i++) {
                 org.json.JSONObject o = a.optJSONObject(i);
-                if (o != null) hlBy.computeIfAbsent(((long) o.optInt("c") << 32) | o.optInt("p"), k -> new ArrayList<>()).add(o.optString("text"));
+                if (o == null) continue;
+                long at = ((long) o.optInt("c") << 32) | o.optInt("p");
+                hlBy.computeIfAbsent(at, k -> new ArrayList<>()).add(o.optString("text"));
+                if (!o.optString("note").isEmpty()) hlNote.computeIfAbsent(at, k -> new LinkedHashMap<>()).put(o.optString("text"), o.optString("note"));
             }
         }
         List<String> l = hlBy.get(((long) c << 32) | p);
         return l == null ? java.util.Collections.emptyList() : l;
+    }
+
+    private Map<String, String> notesIn(int c, int p) {
+        highlightsIn(c, p);
+        Map<String, String> m = hlNote.get(((long) c << 32) | p);
+        return m == null ? java.util.Collections.emptyMap() : m;
+    }
+
+    /** Your notes on the highlights of paragraph K, on lines of their own (a tap changes one). Null: none. */
+    private CharSequence noteTail(int k) {
+        Map<String, String> ns = notesIn(chapter, k);
+        if (ns.isEmpty()) return null;
+        android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
+        for (Map.Entry<String, String> n : ns.entrySet()) {
+            int from = s.length() + 1;
+            s.append(span("\n✎ " + n.getValue() + "\u00A0", 0.84f, Ui.mix(look.ink, look.light ? 0xFF8A6A00 : 0xFFE0B83C, 0.7f), () -> noteAsk(k, n.getKey())));
+            s.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.ITALIC), from, s.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return s;
+    }
+
+    private void noteAsk(int k, String h) {
+        int c = chapter;
+        String now = notesIn(c, k).get(h);
+        Note.ask(this, lang(), h, now == null ? "" : now, n -> {
+            org.json.JSONArray a = highlights();
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                if (o == null || o.optInt("c") != c || o.optInt("p") != k || !o.optString("text").equals(h)) continue;
+                try { if (n.isEmpty()) o.remove("note"); else o.put("note", n); } catch (org.json.JSONException ignored) { }
+            }
+            sp.edit().putString("hl_" + book.id, a.toString()).apply();
+            if (c == chapter) redrawPara(k);
+            toPc(h, n);
+        });
     }
 
     /** After a stanza: a small "by heart" to tap (with a tick once you know it). Null: this is prose. */
@@ -1406,6 +1447,7 @@ public final class Reader extends Activity {
         String text = book.chapters.get(chapter).paras.get(k);
         List<String> have = highlightsIn(chapter, k);
         List<String> items = new ArrayList<>(), vals = new ArrayList<>();
+        for (String h : have) { items.add((notesIn(chapter, k).containsKey(h) ? "Change the note: " : "Add a note: ") + cut(h)); vals.add("n" + h); }
         for (String h : have) { items.add("✕ Take off: " + cut(h)); vals.add("-" + h); }
         String[] sents = text.split("(?<=[.!?…])\\s+");
         if (sents.length > 1) for (String x : sents) if (!x.trim().isEmpty() && !have.contains(x.trim())) { items.add("Highlight: " + cut(x.trim())); vals.add("+" + x.trim()); }
@@ -1419,6 +1461,7 @@ public final class Reader extends Activity {
             if (v.equals("english")) { englishTap(k); return; }
             if (v.equals("heart")) { byHeart(k); return; }
             if (v.equals("voice")) { audio.from(k, chapter, 0); return; }
+            if (v.startsWith("n")) { noteAsk(k, v.substring(1)); return; }
             if (v.equals("copy")) {
                 ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Glossa", text));
                 Ui.toast(this, "Copied");
@@ -1433,32 +1476,38 @@ public final class Reader extends Activity {
             if (v.startsWith("+")) {
                 try { out.put(new org.json.JSONObject().put("c", chapter).put("p", k).put("text", h).put("t", System.currentTimeMillis()).put("title", book.title)); }
                 catch (org.json.JSONException ignored) { }
-                toPc(h);
+                toPc(h, "");
             }
             sp.edit().putString("hl_" + book.id, out.toString()).apply();
             redrawPara(k);
+            if (v.startsWith("+")) Snack.show(this, "Highlighted", "Add a note", () -> noteAsk(k, h), null, null);
         });
     }
 
     private static String cut(String s) { return s.length() > 90 ? s.substring(0, 88) + "…" : s; }
 
-    /** A highlight of a book from the PC goes into that book's quotes on the PC too. */
-    private void toPc(String text) {
+    /** A highlight of a book from the PC goes into that book's quotes on the PC too, with your note. */
+    private void toPc(String text, String note) {
         com.batchmine.pocket.core.PcLink pc = app.pc();
         if (pc == null || !book.id.startsWith("pc")) return;
         String key = book.id.substring(2);
         app.bg(() -> {
-            try {
+            try { synchronized (Reader.class) {                 // one after the other: each reads the list, adds to it and puts it back
                 Map<String, Object> notes = pc.get("/api/reader/notes?key=" + key, 15000);
                 List<Object> qs = new ArrayList<>(com.batchmine.pocket.core.Json.arr(notes.get("quotes")));
-                Map<String, Object> q = new LinkedHashMap<>();
-                q.put("id", "ph" + Long.toString(System.currentTimeMillis(), 36)); q.put("text", text); q.put("note", "from the phone"); q.put("t", (double) System.currentTimeMillis());
-                qs.add(q);
+                Map<String, Object> q = null;
+                for (Object o : qs) { Map<String, Object> m = com.batchmine.pocket.core.Json.obj(o); if (text.equals(m.get("text"))) q = m; }
+                if (q == null) {
+                    q = new LinkedHashMap<>();
+                    q.put("id", "ph" + Long.toString(System.currentTimeMillis(), 36)); q.put("text", text); q.put("t", (double) System.currentTimeMillis());
+                    qs.add(q);
+                }
+                q.put("note", note.isEmpty() ? "from the phone" : note);
                 notes.put("quotes", qs);
                 Map<String, Object> b = new LinkedHashMap<>();
                 b.put("key", key); b.put("notes", notes);
                 pc.post("/api/reader/notes", b, 15000);
-            } catch (java.io.IOException ignored) { }          // the PC is off: the highlight stays on the phone
+            } } catch (java.io.IOException ignored) { }          // the PC is off: the highlight stays on the phone
         });
     }
 
@@ -1467,7 +1516,7 @@ public final class Reader extends Activity {
         org.json.JSONArray a = highlights();
         if (a.length() == 0) { Ui.alert(this, "Highlights", "None yet. Press and hold a paragraph to highlight a sentence of it."); return; }
         String[] items = new String[a.length()];
-        for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); items[i] = "Ch. " + (o.optInt("c") + 1) + " · " + cut(o.optString("text")); }
+        for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); items[i] = "Ch. " + (o.optInt("c") + 1) + " · " + cut(o.optString("text")) + (o.optString("note").isEmpty() ? "" : "\n✎ " + o.optString("note")); }
         Ui.choose(this, "Highlights", items, -1, w -> {
             org.json.JSONObject o = a.optJSONObject(w);
             if (o.optInt("c") < book.chapters.size()) { chapter = o.optInt("c"); firstPara = o.optInt("p"); draw(false); }

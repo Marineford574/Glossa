@@ -325,6 +325,8 @@ public class CoreTest {
       subPick();
       leveler();
       oneNew();
+      cousins();
+      oldSpellings();
       youtube();
       dictation();
     }
@@ -727,5 +729,44 @@ public class CoreTest {
     all.addAll(com.batchmine.pocket.core.OneNew.of(l.subList(6, 7), f.subList(6, 7)));
     List<Integer> o = com.batchmine.pocket.core.OneNew.order(all, Arrays.asList("a", "a", "b"), new java.util.HashSet<>(Arrays.asList("gatto")));
     check("clip digest: each word once, the ones shown lately at the end", o.size() == 2 && all.get(o.get(1)).word.equals("gatto"), o);
+  }
+
+  /** Words of other languages that look alike. */
+  static void cousins() {
+    com.batchmine.pocket.core.Cousins c = new com.batchmine.pocket.core.Cousins(Arrays.asList("mlijeko", "vetar", "voda", "minuta", "студент", "kuća", "noć", "brat"));
+    String[][] all = {{"mleko", "mlijeko"}, {"minuto", "minuta"}, {"studente", "студент"}, {"брат", "brat"}, {"gatto", ""}, {"Nacht", ""}, {"re", ""}};
+    for (String[] x : all) { List<com.batchmine.pocket.core.Cousins.Cousin> o = c.of(x[0], 4); check("alike: " + x[0], (o.isEmpty() ? "" : o.get(0).word).equals(x[1]), o.isEmpty() ? "none" : o.get(0).word); }
+    check("alike: the same meaning", com.batchmine.pocket.core.Cousins.same("night (time)", "the night, evening") && !com.batchmine.pocket.core.Cousins.same("to die", "sea"), "");
+  }
+
+  /** Old ways to write a word, with a small dictionary. */
+  static void oldSpellings() throws Exception {
+    Set<String> de = new HashSet<>(Arrays.asList("Tür", "Teil", "tun", "sein", "Ware", "Konzert", "Ärzte", "marschieren", "Hilfe", "Zigarre", "Kenntnis", "Straße")),
+        fr = new HashSet<>(Arrays.asList("était", "avait", "enfants", "connaître", "roi", "fenêtre", "château", "école")), it = new HashSet<>(Arrays.asList("scuola", "principi", "aveva", "ufficio", "strada")),
+        es = new HashSet<>(Arrays.asList("dijo", "cuando", "hacer", "haber", "así"));
+    String[][] x = {{"de", "Thür", "Tür"}, {"de", "Theil", "Teil"}, {"de", "thun", "tun"}, {"de", "seyn", "sein"}, {"de", "Waare", "Ware"}, {"de", "Concert", "Konzert"}, {"de", "Aerzte", "Ärzte"}, {"de", "marschiren", "marschieren"}, {"de", "Kenntniß", "Kenntnis"},
+        {"de", "Cigarre", "Zigarre"}, {"de", "Xanthippe", ""}, {"fr", "étoit", "était"}, {"fr", "avoit", "avait"}, {"fr", "enfans", "enfants"}, {"fr", "connoître", "connaître"}, {"fr", "roy", "roi"}, {"fr", "fenestre", "fenêtre"}, {"fr", "chasteau", "château"},
+        {"it", "iscuola", "scuola"}, {"it", "principj", "principi"}, {"it", "avea", "aveva"}, {"it", "uffizio", "ufficio"}, {"es", "dixo", "dijo"}, {"es", "quando", "cuando"}, {"es", "hazer", "hacer"}, {"es", "haver", "haber"}, {"en", "shew", "show"}, {"ja", "てふ", ""}};
+    for (String[] r : x) {
+      Set<String> d = r[0].equals("de") ? de : r[0].equals("fr") ? fr : r[0].equals("it") ? it : es;
+      String t = com.batchmine.pocket.core.OldSpell.today(r[1], r[0], d::contains);
+      check("old spelling: " + r[1], t.equals(r[2]), t);
+    }
+    check("old spelling: said by the dictionary", com.batchmine.pocket.core.OldSpell.marked("Obsolete spelling of dass which was deprecated in 1996") && !com.batchmine.pocket.core.OldSpell.marked("old man"), "");
+    File root = java.nio.file.Files.createTempDirectory("oldspell").toFile();
+    ByteArrayOutputStream b = new ByteArrayOutputStream();
+    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(b)) {
+      String[][] files = {{"index.json", "{\"title\":\"wty-de-en\",\"format\":3,\"revision\":\"t\",\"sourceLanguage\":\"de\",\"targetLanguage\":\"en\"}"},
+          {"term_bank_1.json", "[[\"Tür\",\"\",\"n\",\"\",0,[\"door\"],1,\"\"],[\"dass\",\"\",\"conj\",\"\",0,[\"that\"],2,\"\"],[\"daß\",\"\",\"conj\",\"\",0,[\"Obsolete spelling of dass which was deprecated in 1996\"],3,\"\"],[\"Theater\",\"\",\"n\",\"\",0,[\"theatre\"],4,\"\"]]"}};
+      for (String[] f : files) { z.putNextEntry(new java.util.zip.ZipEntry(f[0])); z.write(f[1].getBytes("UTF-8")); z.closeEntry(); }
+    }
+    Dict.importZip(new ByteArrayInputStream(b.toByteArray()), root, null);
+    Dictionaries dd = new Dictionaries(root);
+    Dictionaries.Result t = dd.lookup("Thür", "de"), th = dd.lookup("Theater", "de"), da = dd.lookup("daß", "de");
+    check("old spelling: the entry of today's word", t.found() && t.lemma().equals("Tür") && t.today.equals("Tür"), t.lemma() + " " + t.today);
+    check("old spelling: Theater is none", th.today.isEmpty() && th.lemma().equals("Theater"), th.today);
+    check("old spelling: one the dictionary has as such", da.today.equals("dass") && da.lemma().equals("dass"), da.today + " " + da.lemma());
+    check("old spelling: coloured like today's word", dd.candidates("Thür", "de").contains("tür") && !dd.candidates("Theater", "de").contains("tür"), dd.candidates("Thür", "de"));
+    Dict.deleteTree(root);
   }
 }

@@ -144,4 +144,51 @@ public class FilmTest {
         assertEquals("DTS", Exo.kindName("audio/vnd.dts.hd"));
         assertEquals("HEVC", Exo.kindName("video/hevc"));
     }
+
+    // ---------------------------------------------------------------- the small window (25 Dec 2026)
+    private static java.util.List<String> buttons(Player p) throws Exception {
+        java.lang.reflect.Method m = Player.class.getDeclaredMethod("pip");
+        m.setAccessible(true);
+        java.lang.reflect.Method g = android.app.PictureInPictureParams.class.getDeclaredMethod("getActions");
+        g.setAccessible(true);
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (Object a : (java.util.List<?>) g.invoke(m.invoke(p))) out.add(String.valueOf(((android.app.RemoteAction) a).getTitle()));
+        return out;
+    }
+
+    private void press(String does) {
+        RuntimeEnvironment.getApplication().sendBroadcast(new Intent(Player.PIP).setPackage(RuntimeEnvironment.getApplication().getPackageName()).putExtra("does", does));
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+    }
+
+    @Test public void theSmallWindowHasButtons() throws Exception {
+        Files.write(new File(App.get().videoDir(), "Prova S01E01.it.srt").toPath(), "1\n00:00:01,000 --> 00:00:04,000\nUna riga.\n\n2\n00:00:05,000 --> 00:00:08,000\nUn'altra riga.\n".getBytes("UTF-8"));
+        FakeFilm f = open(v);
+        SwipeTest.until(() -> { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); try { return buttons(c.get()).size() == 3; } catch (Exception e) { throw new RuntimeException(e); } });
+        f.play();                                                 // (a film with lines you do not know can wait for you first)
+        assertEquals("[Say this line again, Pause, Mark this line]", buttons(c.get()).toString());
+        press("play");
+        assertTrue("only while the window is small", f.isPlaying());
+        c.get().onPictureInPictureModeChanged(true, c.get().getResources().getConfiguration());
+        press("play");
+        assertFalse(f.isPlaying());
+        assertEquals("[Say this line again, Play, Mark this line]", buttons(c.get()).toString());
+        f.seekTo(6000);
+        press("mark");
+        assertTrue(Marks.isMarked(v.getName(), 5.0));
+        assertEquals("Take the mark off", buttons(c.get()).get(2));
+        press("repeat");
+        assertTrue(f.isPlaying());
+        assertEquals(4850, f.getCurrentPosition(), 700);
+        press("lock");
+        c.get().onPictureInPictureModeChanged(false, c.get().getResources().getConfiguration());
+        press("play");
+        assertTrue(f.isPlaying());
+        Marks.clear(v.getName());
+    }
+
+    @Test public void withoutSubtitlesOnlyPlay() throws Exception {
+        open(v);
+        assertEquals("[Pause]", buttons(c.get()).toString());
+    }
 }

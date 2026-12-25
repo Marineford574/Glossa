@@ -586,6 +586,7 @@ public final class WordSheet {
                         to.setOnClickListener(v -> PcDicts.choose(a, lang, wd, line, r, () -> { if (d.isShowing()) lookup[0].run(); }));
                         meta.addView(to);
                     }
+                    if (!r.today.isEmpty()) meta.addView(jump(a, "Today: " + r.today, "An old spelling. Today it is written " + r.today, () -> { wIn.setText(r.today); lookup[0].run(); }));
                     for (String ph : r.phrases) meta.addView(jump(a, "“" + ph + "”", "The expression " + ph, () -> { wIn.setText(ph); lookup[0].run(); }));
                     for (String nw : r.near) meta.addView(jump(a, nw + "?", "Did you mean " + nw, () -> { wIn.setText(nw); lookup[0].run(); }));
                     if (r.found()) {                                                 // Japanese: the readings of the hits (はし・きょう)
@@ -602,6 +603,7 @@ public final class WordSheet {
                         flp.rightMargin = Ui.dp(a, 6);
                         meta.addView(fc, flp);
                     }
+                    Related.chips(a, meta, lang, r.found() ? r.lemma() : wd, r, () -> wd.equals(word[0]) && d.isShowing());
                     PopInfo.chips(a, meta, lang, r.found() ? r.lemma() : wd, wd, hasSentence ? sentence.get() : "", base, () -> wd.equals(word[0]) && d.isShowing());
                     pcEntry[0] = () -> {
                         Ui.toast(a, "Asking the PC…");

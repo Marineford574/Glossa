@@ -242,7 +242,7 @@ final class PcLists {
                 for (int k = 0; k < arr.length(); k++) {
                     org.json.JSONObject o = arr.getJSONObject(k);
                     n++;
-                    Ui.add(res, Ui.item(a, o.optString("text"), o.optString("title") + " · ch. " + (o.optInt("c") + 1), v -> {
+                    Ui.add(res, Ui.item(a, o.optString("text"), o.optString("title") + " · ch. " + (o.optInt("c") + 1) + (o.optString("note").isEmpty() ? "" : "\n✎ " + o.optString("note")), v -> {
                         android.content.Intent i = new android.content.Intent(a, Reader.class);
                         i.putExtra("id", id);
                         a.startActivity(i);

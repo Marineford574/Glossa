@@ -2735,6 +2735,11 @@ public final class MainActivity extends Activity {
             rr.addView(rv);
             Ui.add(l, g, 0);
         }
+        if (app.usedLangs().size() > 1) {
+            g = Ui.group(this);
+            Ui.switchRow(g, "Words you know from your other languages", "On the word card: “You know this from Croatian: mlijeko”", Related.on(), (b, on) -> app.prefs().edit().putBoolean("related_on", on).apply());
+            Ui.add(l, g, 8);
+        }
 
         // ---- cards
         l.addView(Ui.section(this, "Cards"));

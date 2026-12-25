@@ -2040,6 +2040,7 @@ public final class Player extends Activity {
             tl2.set(pos, video.getDuration());
             if (!tl2.dragging() && !tl.dragging()) timesText(pos);
             sleepCheck();
+            pipStep();
             statusUpdate();
             {                                                        // the controls go when the video plays and nobody touches the screen (the PC hides them too), in every layout
                 int hideMs = hideAfterMs();
@@ -2592,14 +2593,65 @@ public final class Player extends Activity {
     @android.annotation.SuppressLint("NewApi")
     private void smallWindow() {
         try {
-            android.app.PictureInPictureParams p = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9)).build();
-            enterPictureInPictureMode(p);
+            pipShows = "";
+            enterPictureInPictureMode(pip());
         } catch (RuntimeException e) { Ui.toast(this, "This phone cannot show the video in a small window"); }
+    }
+
+    // The buttons in the small window (25 Dec 2026): play, the line again, mark the line. They come back to the player as broadcasts of the app's own.
+    static final String PIP = "com.batchmine.pocket.PIP";
+    private static final String[] PIP_DOES = {"repeat", "play", "mark"};
+    private String pipShows = "";
+    private android.content.BroadcastReceiver pipKeys;
+
+    private android.app.PictureInPictureParams pip() {
+        boolean on = video.isPlaying(), sub = !main.isEmpty(), marked = sub && lineMarked();
+        List<android.app.RemoteAction> as = new ArrayList<>();
+        for (int k = 0; k < PIP_DOES.length; k++) {
+            String does = PIP_DOES[k];
+            if (!sub && !does.equals("play")) continue;                  // without subtitles there are no lines
+            String says = does.equals("play") ? (on ? "Pause" : "Play") : does.equals("mark") ? (marked ? "Take the mark off" : "Mark this line") : "Say this line again";
+            int icon = does.equals("play") ? (on ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play) : does.equals("mark") ? (marked ? R.drawable.ic_pl_star : R.drawable.ic_pl_star_o) : R.drawable.ic_pl_replay;
+            android.app.PendingIntent go = android.app.PendingIntent.getBroadcast(this, 7100 + k, new android.content.Intent(PIP).setPackage(getPackageName()).putExtra("does", does),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            as.add(new android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), says, says, go));
+        }
+        return new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9)).setActions(as).build();
+    }
+
+    private boolean lineMarked() {
+        int i = Subs.around(main, video.getCurrentPosition() / 1000.0 - delay);
+        return i >= 0 && Marks.isMarked(file.getName(), main.get(i).start);
+    }
+
+    /** Keeps the buttons right while the window is small. */
+    private void pipStep() {
+        if (!inPip) return;
+        String now = video.isPlaying() + " " + (!main.isEmpty() && lineMarked());
+        if (now.equals(pipShows)) return;
+        pipShows = now;
+        try { setPictureInPictureParams(pip()); } catch (RuntimeException ignored) { }
+    }
+
+    private void pipListen(boolean on) {
+        if (on == (pipKeys != null)) return;
+        if (!on) { try { unregisterReceiver(pipKeys); } catch (RuntimeException ignored) { } pipKeys = null; return; }
+        pipKeys = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                String does = i.getStringExtra("does");
+                if (!inPip || !java.util.Arrays.asList(PIP_DOES).contains(does)) return;
+                action(does);
+                pipStep();
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(PIP);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(pipKeys, f, RECEIVER_NOT_EXPORTED); else registerReceiver(pipKeys, f);
     }
 
     @Override public void onPictureInPictureModeChanged(boolean in, android.content.res.Configuration cfg) {
         super.onPictureInPictureModeChanged(in, cfg);
         inPip = in;
+        pipListen(in);
         if (in) { topBar.setVisibility(View.GONE); ctl.setVisibility(View.GONE); pck.setVisibility(View.GONE); statusText.setVisibility(View.GONE); if (listView != null) listView.setVisibility(View.GONE); }
         else { topBar.setVisibility(View.VISIBLE); ctl.setVisibility(View.VISIBLE); uiOn = true; arrange(); }
     }
@@ -2956,5 +3008,6 @@ public final class Player extends Activity {
         scrubEx.shutdown();
         if (session != null) { session.setActive(false); session.release(); session = null; }
         try { unregisterReceiver(noisy); } catch (RuntimeException ignored) { }
+        pipListen(false);
     }
 }
