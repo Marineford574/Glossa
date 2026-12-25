@@ -196,7 +196,7 @@ public final class Car extends MediaBrowserService {
             String key = id.substring(BOOK.length());
             if (!Audiobook.here(key)) return false;
             File f = new File(PcPods.audioDir(), "book_" + key + ".ogg");
-            Listen.start(c, f.getPath(), Uri.fromFile(f).toString(), before(sp.getFloat("vpos_" + f.getName(), 0)), sp.getFloat("ab_speed", 1f), title(key), new double[0], new double[0], null, "pc" + key);
+            Listen.start(c, f.getPath(), Uri.fromFile(f).toString(), before(sp.getFloat("vpos_" + f.getName(), 0)), Speeds.book("pc" + key), title(key), new double[0], new double[0], null, "pc" + key);
             return true;
         }
         if (!id.startsWith(EP)) return false;
@@ -213,7 +213,7 @@ public final class Car extends MediaBrowserService {
                 Listen.lines = text;
                 Listen.shift = late;
             } catch (IOException | RuntimeException ignored) { }
-            Listen.start(c, e.here.getPath(), Convert.playUri(e.here, l).toString(), e.done ? 0 : before(e.pos), sp.getFloat("speed_" + l, 1f), s.title + " · " + e.title, st, en, PcPods.after(e).toArray(new String[0]));
+            Listen.start(c, e.here.getPath(), Convert.playUri(e.here, l).toString(), e.done ? 0 : before(e.pos), Speeds.get(e.here, l), s.title + " · " + e.title, st, en, PcPods.after(e).toArray(new String[0]));
             return true;
         }
         return false;

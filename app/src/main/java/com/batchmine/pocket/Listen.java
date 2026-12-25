@@ -98,6 +98,7 @@ public final class Listen extends Service {
         text = new String[0]; late = 0;
         String own = App.get().prefs().getString("vtitle_" + next.getName(), "");
         title = own.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(Player.videoName(next)) : own;
+        speed = Speeds.get(next, App.get().lang());                                   // (the next one may be of another series)
         float at = App.get().prefs().getBoolean("vdone_" + next.getName(), false) ? 0 : App.get().prefs().getFloat("vpos_" + next.getName(), 0);
         play(Convert.playUri(next, App.get().lang()).toString(), at > 5 ? (int) (at * 1000) - 2000 : 0);
         foreground(true);

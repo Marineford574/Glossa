@@ -35,6 +35,7 @@ final class CardSheet {
     private int cut;                                         // which sound was asked for last
     private TextView times, play, frameAt;
     private ImageView pic;
+    private LinearLayout own;                                // your own picture, or the way to one
 
     private CardSheet(Activity a, Cards.Request of, String title, String make, Consumer<Cards.Request> then) {
         this.a = a;
@@ -42,7 +43,11 @@ final class CardSheet {
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 16));
         boolean video = r.kind.equals("video") && !r.video.isEmpty();
-        if (video) { picture(l); sound(l); }
+        if (video) picture(l);
+        own = Ui.col(a);
+        l.addView(own);
+        ownPicture();
+        if (video) sound(l);
         EditText w = field(l, "Word", r.word, 1), s = field(l, "Sentence", r.sentence, 2), t = field(l, "Translation", r.translation, 1);
         List<Runnable> read = new ArrayList<>();
         meanings(l, read);
@@ -151,6 +156,22 @@ final class CardSheet {
         frame();
     }
 
+    /** A picture of your own goes on the card instead of the one from the video. */
+    private void ownPicture() {
+        own.removeAllViews();
+        boolean has = FramePick.has(r);
+        if (pic != null) { boolean film = !has && pic.getDrawable() != null; pic.setVisibility(film ? View.VISIBLE : View.GONE); ((View) pic.getTag()).setVisibility(film ? View.VISIBLE : View.GONE); }
+        if (has) {
+            ImageView v = new ImageView(a);
+            v.setImageBitmap(BitmapFactory.decodeFile(r.photo));
+            v.setAdjustViewBounds(true);
+            v.setMaxHeight(Ui.dp(a, 190));
+            v.setContentDescription("Your picture on the card");
+            own.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            own.addView(Ui.flat(a, "Take it off the card", x -> { r.photo = ""; ownPicture(); }));
+        } else own.addView(FramePick.own(a, r, null, p -> { if (closed) return; r.photo = p; ownPicture(); }));
+    }
+
     private void moveFrame(double by) { r.frameAt = Math.max(0, at() + by); frame(); }
 
     private double at() { return r.frameAt >= 0 ? r.frameAt : (r.start + r.end) / 2; }
@@ -164,7 +185,7 @@ final class CardSheet {
                 if (!MediaCut.hasPicture(a, Uri.parse(r.video))) return;
                 MediaCut.frame(a, Uri.parse(r.video), t, f);
                 Bitmap b = BitmapFactory.decodeFile(f.getPath());
-                App.get().post(() -> { if (closed || b == null || at() != t) return; pic.setImageBitmap(b); pic.setVisibility(View.VISIBLE); ((View) pic.getTag()).setVisibility(View.VISIBLE); });
+                App.get().post(() -> { if (closed || b == null || at() != t) return; pic.setImageBitmap(b); if (FramePick.has(r)) return; pic.setVisibility(View.VISIBLE); ((View) pic.getTag()).setVisibility(View.VISIBLE); });
             } catch (IOException | RuntimeException ignored) { /* no picture to show: the card is made all the same */ }
             finally { f.delete(); }
         });

@@ -33,14 +33,14 @@ final class Scan {
     static Uri uri(Context c) { return new Uri.Builder().scheme("content").authority(FilesProvider.authority(c)).appendPath("scan").appendPath("photo.jpg").build(); }
 
     /** Opens the camera; the photo is in file() when it comes back with RESULT_OK. */
-    static void photo(Activity a, int req) {
+    static boolean photo(Activity a, int req) {
         File f = file(a);
         f.getParentFile().mkdirs();
         f.delete();
         Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri(a));
         i.setClipData(ClipData.newRawUri("", uri(a)));
         i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try { a.startActivityForResult(i, req); } catch (RuntimeException e) { Ui.toast(a, "No camera app on this phone"); }
+        try { a.startActivityForResult(i, req); return true; } catch (RuntimeException e) { Ui.toast(a, "No camera app on this phone"); return false; }
     }
 
     /** The text of the QR code in a picture; null when there is none that can be read. */

@@ -31,6 +31,10 @@ final class Timeline extends View {
     Timeline over() { over = true; return this; }
     private boolean over;
 
+    /** The stretch that plays round and round (ms), drawn on the track; -1: none. */
+    void stretch(int from, int to) { if (from == loopA && to == loopB) return; loopA = from; loopB = to; invalidate(); }
+    private int loopA = -1, loopB = -1;
+
     void onSeek(Seek s, Runnable start) { seek = s; onDragStart = start; }
     void onScrub(Seek s) { scrub = s; }
     boolean dragging() { return dragX >= 0; }
@@ -71,6 +75,11 @@ final class Timeline extends View {
             p.setShadowLayer(0, 0, 0, 0);
             p.setColor(over ? 0x59FFFFFF : Ui.mix(Ui.BG, Ui.TEXT, 0.16f));
             c.drawRoundRect(pad, cy - th / 2, w - pad, cy + th / 2, th / 2, th / 2, p);
+            if (loopB > loopA && loopA >= 0) {
+                p.setColor(0xFFF5C211);
+                float a = pad + (w - 2 * pad) * loopA / max, b = pad + (w - 2 * pad) * loopB / max;
+                c.drawRoundRect(a - 2 * d, cy - 7 * d, Math.max(b, a + 2 * d) + 2 * d, cy + 7 * d, 3 * d, 3 * d, p);
+            }
             p.setColor(Ui.ACCENT);
             float xe = Math.max(pad, Math.min(w - pad, x));
             c.drawRoundRect(pad, cy - th / 2, xe, cy + th / 2, th / 2, th / 2, p);

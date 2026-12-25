@@ -27,7 +27,7 @@ public final class PhotoPick extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (b != null) return;
-        if (getIntent().getBooleanExtra("camera", false)) { Scan.photo(this, 1); return; }
+        if (getIntent().getBooleanExtra("camera", false)) { if (!Scan.photo(this, 1)) finish(); return; }
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         try { startActivityForResult(Intent.createChooser(i, "Choose a picture"), 2); } catch (RuntimeException e) { Ui.toast(this, "No app for pictures on this phone"); finish(); }
     }

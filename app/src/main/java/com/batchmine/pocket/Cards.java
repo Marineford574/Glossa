@@ -40,6 +40,7 @@ public final class Cards {
         public Map<String, String> richBy = new LinkedHashMap<>();   // the meanings of the ticked entries by definition language (IT / DE / EN …)
         public String defHtml = "", freq = "", wordAudio = "";   // all dictionaries' meanings (HTML), frequency rank, "yes": add the word spoken
         public boolean showEnglish;                        // the word card shows the translation under the sentence (the Reader; a video has it on screen)
+        public String photo = "";                          // a picture of your own for the card (a file of the app, see FramePick.keep)
         public String video = "", videoName = "";          // the video (a content:// or file:// link) and its file name
         public double start, end, frameAt = -1;
         /** Lines around the sentence that the popup can add to it (nearest first); for a video each has its time. */
@@ -49,7 +50,7 @@ public final class Cards {
             Request r = new Request();
             r.lang = lang; r.kind = kind; r.word = word; r.surface = surface; r.sentence = sentence; r.translation = translation;
             r.ipa = ipa; r.title = title; r.glosses = new ArrayList<>(glosses); r.picked = new LinkedHashMap<>(picked); r.video = video; r.videoName = videoName; r.defHtml = defHtml; r.richBy = new LinkedHashMap<>(richBy); r.freq = freq; r.wordAudio = wordAudio;
-            r.start = start; r.end = end; r.frameAt = frameAt; r.before = before; r.after = after; r.showEnglish = showEnglish;
+            r.start = start; r.end = end; r.frameAt = frameAt; r.before = before; r.after = after; r.showEnglish = showEnglish; r.photo = photo;
             return r;
         }
     }
@@ -110,6 +111,12 @@ public final class Cards {
     static void ask(Activity a, Request r, Runnable done) {
         if (!App.get().prefs().getBoolean(CardSheet.LOOK, false) || Tray.on()) { make(a, r, done); return; }
         CardSheet.show(a, r, "The card", "Make the card", x -> make(a, x, done));
+    }
+
+    /** Whether a card of LANG has a place for a picture (true as well when that is not known: the PC makes it, or nothing is set up yet). */
+    static boolean pictures(String lang) {
+        if (!useAnki() || App.get().prefs().getLong("anki_model_" + lang, -1) < 0) return true;
+        return fieldMap(lang).containsKey("picture");
     }
 
     /** Whether W stands in SENTENCE. */
@@ -198,10 +205,15 @@ public final class Cards {
                         if (au == null) au = MediaCut.audio(a, u, Math.max(0, r.start - padB), r.end + padA, dir, stem);
                         v.put("audio", AnkiDroid.addMedia(a, au, true));
                     }
-                    if (map.containsKey("picture") && MediaCut.hasPicture(a, u)) {          // (a podcast has none)
+                    if (map.containsKey("picture") && !FramePick.has(r) && MediaCut.hasPicture(a, u)) {          // (a podcast has none)
                         File im = MediaCut.frame(a, u, r.frameAt >= 0 ? r.frameAt : (r.start + r.end) / 2, new File(dir, stem + ".jpg"));
                         v.put("picture", AnkiDroid.addMedia(a, im, false));
                     }
+                }
+                if (map.containsKey("picture") && FramePick.has(r)) {
+                    File im = new File(dir, stem + ".jpg");
+                    java.nio.file.Files.copy(new File(r.photo).toPath(), im.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    v.put("picture", AnkiDroid.addMedia(a, im, false));
                 }
                 for (Map.Entry<String, Integer> e : map.entrySet()) {
                     int i = e.getValue();
@@ -314,6 +326,7 @@ public final class Cards {
         c.put("translation", r.translation);
         c.put("title", r.title);
         if (!r.picked.isEmpty()) c.put("defs", new LinkedHashMap<String, Object>(r.picked));   // the PC puts them in its short definition fields
+        if (FramePick.has(r)) c.put("photo", r.photo);                                          // its file; the picture itself goes along at the sync (PcLink)
         if (r.kind.equals("video")) {
             c.put("video", r.videoName);
             c.put("start", r.start);
