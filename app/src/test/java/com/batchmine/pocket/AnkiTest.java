@@ -52,7 +52,9 @@ public class AnkiTest {
             else if (p.equals("/schedule")) {
                 assertEquals("limit=?, deckID=?", sel);
                 for (int i = 0; i < Math.min(Integer.parseInt(args[0]), cards.size()); i++) c.addRow(new Object[]{cards.get(i)[0], cards.get(i)[1], "[\"<\u206810\u2069m\",\"1d\",\"3d\",\"8d\"]", "[\"wort.mp3\"]"});
-            } else if (p.matches("/notes/\\d+/cards/\\d+")) c.addRow(new Object[]{"[anki:play:q:0]Frage " + u.getPathSegments().get(1), "Antwort " + u.getPathSegments().get(1)});
+            } else if (p.matches("/notes/\\d+")) { assertEquals("mid", cols[0]); c.addRow(new Object[]{5L}); }
+            else if (p.equals("/models/5")) { assertEquals("css", cols[0]); c.addRow(new Object[]{".card{color:red}@font-face{src:url(_Schrift.ttf)}"}); }      // (AnkiDroid leaves it out of the sides)
+            else if (p.matches("/notes/\\d+/cards/\\d+")) c.addRow(new Object[]{"[sound:wort.mp3]Frage " + u.getPathSegments().get(1), "Antwort " + u.getPathSegments().get(1)});
             return c;
         }
 
@@ -90,7 +92,7 @@ public class AnkiTest {
         p.packageName = AnkiDroid.PKG;
         Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).installPackage(p);
         Shadows.shadowOf(app).grantPermissions(AnkiDroid.PERM);
-        pc = new FakePc((path, body) -> path.equals("/api/anki/media?name=wort.mp3") ? new byte[500] : null);
+        pc = new FakePc((path, body) -> path.matches("/api/anki/media.name=(wort.mp3|_Schrift.ttf)") ? new byte[500] : null);
         app.prefs().edit().clear().putString("lang", "de").putBoolean("auto_update", false).putBoolean("auto_sync", false).putString("pc_link", pc.link()).commit();
         for (java.io.File f : app.dir("ankimedia").listFiles()) Files.delete(f.toPath());
         PcBar.reach = PcBar.HERE;
@@ -147,12 +149,35 @@ public class AnkiTest {
         assertNotNull(find(root(), "Sync AnkiDroid"));
     }
 
+    @Test public void theCardHasItsOwnDesign() throws Exception {
+        show();
+        assertTrue(page(), page().contains(".card{color:red}"));
+        assertTrue("its font is there ahead", AnkiMedia.has("_Schrift.ttf"));
+        tap(root(), "Show the answer");
+        assertTrue(page().contains(".card{color:red}"));
+    }
+
+    @Test public void onlyFailAndPass() throws Exception {
+        app.prefs().edit().putBoolean(AnkiReview.TWO, true).commit();
+        show();
+        tap(root(), "Show the answer");
+        for (String s : new String[]{"Again", "Hard", "Good", "Easy"}) assertNull(s, find(root(), s));
+        assertNotNull("the time after Again", find(root(), "<10m"));
+        assertNotNull("the time after Good", find(root(), "3d"));
+        assertNull(find(root(), "8d"));
+        tap(root(), "Pass");
+        assertEquals("/schedule 11 ease=3 buried=null", FakeAnki.told.get(0));
+        tap(root(), "Show the answer");
+        tap(root(), "Fail");
+        assertEquals("/schedule 12 ease=1 buried=null", FakeAnki.told.get(1));
+    }
+
     @Test public void theSoundComesFromThePcOnce() throws Exception {
         show();
         assertTrue(AnkiMedia.has("wort.mp3"));
         tap(root(), "Show the answer");
         tap(root(), "Good");
-        assertEquals(pc.asked.toString(), 1, pc.asked.stream().filter(s -> s.startsWith("/api/anki/media")).count());
+        assertEquals(pc.asked.toString(), 1, pc.asked.stream().filter(s -> s.startsWith("/api/anki/media?name=wort.mp3")).count());
     }
 
     @Test public void anotherDeckCanBeChosen() throws Exception {

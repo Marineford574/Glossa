@@ -58,6 +58,17 @@ jobs:
           gradle --no-daemon assembleRelease
       - name: Name the file
         run: cp app/build/outputs/apk/release/app-release.apk GlossaPocket.apk
+      # The app carries Python for one kind of processor, the phone's. The emulator of the check has a PC's (25 Dec 2026).
+      - name: The same app for the emulator, and the check of the YouTube downloader
+        run: |
+          POCKET_ABI=x86_64 gradle --no-daemon assembleRelease assembleReleaseAndroidTest
+          mkdir emulator
+          cp app/build/outputs/apk/release/app-release.apk emulator/GlossaPocket.apk
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk emulator/DownloadCheck.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator
+          path: emulator/
       - uses: actions/upload-artifact@v4
         with:
           name: GlossaPocket
@@ -67,6 +78,8 @@ jobs:
   # It opens, gets a shared text and a shared link, and every screen it shows is photographed (artifact "screens").
   # A short video plays too (.github/check/clip.mkv), and its place must have moved: that is the only test of the real video engine.
   # A PDF and a Kindle book are opened as from the Files app (.github/check/books.sh).
+  # The YouTube downloader runs too (app/src/androidTest): its Python, a download from inside the emulator, picture and sound put together.
+  # What YouTube itself answers a GitHub computer is only written down (screens/download.txt): it often refuses those.
   # A crash fails the run, and then no release is made, so a broken build never reaches the phone.
   check:
     needs: build
@@ -76,7 +89,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: GlossaPocket
+          name: emulator
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -112,10 +125,14 @@ jobs:
             adb shell input keyevent KEYCODE_HOME; sleep 3
             adb shell "cat /data/data/com.batchmine.pocket/shared_prefs/*.xml" | grep -o '"vpos_Prova S01E01.mkv" value="[0-9.]*"' | tee screens/video-place.txt
             adb shell dumpsys media_session > screens/media.txt
+            adb install -r DownloadCheck.apk
+            adb shell am instrument -w -r com.batchmine.pocket.test/com.batchmine.pocket.DownloadCheck | tee screens/download.txt
             adb logcat -d > screens/logcat.txt
             if grep -q "FATAL EXCEPTION" screens/logcat.txt; then grep -A30 "FATAL EXCEPTION" screens/logcat.txt; echo "::error::Glossa Pocket crashed on the emulator (screens/logcat.txt)"; exit 1; fi
             grep -q "Tri sina" screens/books.json && grep -q "Prüfbuch" screens/books.json || { cut -c1-300 screens/books.json; grep -i "glossa\|pdfbox" screens/logcat.txt | tail -40; echo "::error::A PDF or a Kindle book did not open on the emulator"; exit 1; }
             grep -Eq 'value="([2-9]|[12][0-9])\.' screens/video-place.txt || { echo "::error::The video did not play on the emulator (screens/6-video.png)"; exit 1; }
+            grep -q "downloader=works" screens/download.txt || { echo "::error::The YouTube downloader does not work on the emulator (screens/download.txt)"; exit 1; }
+            adb shell am start -W -n com.batchmine.pocket/.MainActivity; sleep 4
             adb shell pidof com.batchmine.pocket || { echo "::error::Glossa Pocket is not running after the check"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()

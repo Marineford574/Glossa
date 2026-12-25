@@ -111,16 +111,21 @@ public class CoreTest {
   /** 24 Dec 2026: a side of an Anki card as a page, and which sounds belong to it. */
   private static void ankiCard() {
     List<String> files = Arrays.asList("bild.webp", "satz.ogg", "wort.mp3");
-    String q = "<style>.card{color:red}</style>[anki:play:q:0]<b>Hund</b>", a = "<style>.card{color:red}</style>[anki:play:q:0]<b>Hund</b><hr id=answer>[anki:play:a:0]<img src=\"bild.webp\">[[type:Word]]";
+    String css = ".card{color:red}\n@font-face{src:url(\"_Inter.ttf\")} .b{background:url(data:image/svg+xml;x)} .c{background:url( '_papier.png' )} .d{background:url(https://a.b/c.png)}";
+    String q = "[anki:play:q:0]<b>Hund</b>", a = "[anki:play:q:0]<b>Hund</b><hr id=answer>[anki:play:a:0]<img src=\"bild.webp\">[[type:Word]]";
     check("anki: the question's sound", AnkiCard.sounds(q, a, false, files).toString().equals("[satz.ogg]"), AnkiCard.sounds(q, a, false, files));
     check("anki: the answer plays only its own", AnkiCard.sounds(q, a, true, files).toString().equals("[wort.mp3]"), AnkiCard.sounds(q, a, true, files));
     check("anki: the same sound on both sides", AnkiCard.sounds("[anki:play:q:0]", "x<hr id=\"answer\">[anki:play:a:0]", true, Arrays.asList("satz.ogg")).toString().equals("[satz.ogg]"), "");
     check("anki: an older AnkiDroid names them", AnkiCard.sounds("[sound:a &amp; b.mp3]", "", false, Arrays.asList("a & b.mp3")).toString().equals("[a & b.mp3]"), "");
     check("anki: no sound at all", AnkiCard.sounds("Hund", "dog", true, Arrays.asList("bild.webp")).isEmpty(), "");
-    String p = AnkiCard.page(q, a, true, files, 1, true, "#000000", "#ffffff");
-    check("anki: the page has the card's own look and its night style", p.contains("class=\"card card2 nightMode night_mode\"") && p.contains(".card{color:red}"), "");
+    String p = AnkiCard.page(q, a, css, true, files, 1, true, "#000000", "#ffffff");
+    check("anki: the page has the card's own look and its night style", p.contains("class=\"card card2 nightMode night_mode mathjax-rendered\"") && p.contains("<style>.card{color:red}"), p);
+    check("anki: the design comes after the plain look, so it wins", p.indexOf(".card{color:red}") > p.indexOf("body.glossa-night{"), "");
+    check("anki: the sounds are the buttons that designs know", p.contains("class=\"replay-button soundLink\"") && p.contains("<svg class=\"playImage\""), "");
+    check("anki: a white design is dimmed at night, one with its own night look is not", p.contains("glossa-night'})()") && !AnkiCard.page(q, a, css + ".nightMode .x{}", true, files, 1, true, "#000", "#fff").contains("glossa-night'})()"), "");
+    check("anki: the files of a style", AnkiCard.files(css).toString().equals("[_Inter.ttf, _papier.png]"), AnkiCard.files(css));
     check("anki: the sounds are signs to tap, the typing box is gone", p.contains("glossa://play/satz.ogg") && p.contains("glossa://play/wort.mp3") && !p.contains("[anki:") && !p.contains("[[type:"), p);
-    check("anki: no night style on a light page", !AnkiCard.page(q, a, false, files, 0, false, "#fff", "#000").contains("night"), "");
+    check("anki: no night style on a light page", !AnkiCard.page(q, a, null, false, files, 0, false, "#fff", "#000").contains("night_mode"), "");
     check("anki: the times are plain text", AnkiCard.when("<\u206810\u2069m").equals("<10m"), "");
   }
 
@@ -297,6 +302,7 @@ public class CoreTest {
       check("subsearch: episode name in a zip", SubSearch.matchesEpisode("show.s02e05.720p.srt", 2, 5) && !SubSearch.matchesEpisode("show.s02e06.srt", 2, 5) && SubSearch.matchesEpisode("show 2x05.srt", 2, 5), "");
       check("subsearch: another number in the name does not count", !SubSearch.matchesEpisode("2.broke.girls.s01e05.srt", 1, 2) && SubSearch.matchesEpisode("05 - la fuga.srt", 1, 5), "");
       subPick();
+      youtube();
       dictation();
     }
     {
@@ -595,6 +601,45 @@ public class CoreTest {
     check("dictation: only what is said", sp.equals("Wo warst du? Zu Hause."), sp);
     check("dictation: a name in front", com.batchmine.pocket.core.Dictation.spoken("ANNA: Dove sei?").equals("Dove sei?"), "");
     check("dictation: the first letters", com.batchmine.pocket.core.Dictation.hint("Il gatto, sì.").equals("I· g····, s·."), com.batchmine.pocket.core.Dictation.hint("Il gatto, sì."));
+  }
+
+  private static YtPick yt(String formats, String rest) {
+    return YtPick.of(Json.obj(Json.parse("{\"id\":\"dQw4w9WgXcQ\",\"title\":\"Uno/due: [tre]? \\\"sì\\\"\"," + rest + "\"formats\":[" + formats + "]}")), "it");
+  }
+
+  /** What the phone takes of a YouTube video, and Python unpacked with its links. */
+  static void youtube() throws Exception {
+    String[][] ids = {{"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3", "1"}, {"https://m.youtube.com/watch?app=x&v=dQw4w9WgXcQ", "1"}, {"https://youtu.be/dQw4w9WgXcQ?si=ab", "1"}, {"https://youtube.com/shorts/dQw4w9WgXcQ", "1"},
+        {"https://www.youtube.com/playlist?list=PLdQw4w9WgXcQ", ""}, {"https://www.youtube.com/@canale", ""}, {"https://notyoutube.com.example/watch?v=dQw4w9WgXcQ", ""}, {"https://vimeo.com/123", ""}, {null, ""}};
+    for (String[] x : ids) check("YouTube: the id in " + x[0], YtPick.idOf(x[0]).equals(x[1].isEmpty() ? "" : "dQw4w9WgXcQ"), YtPick.idOf(x[0]));
+    String v = "{\"format_id\":\"%s\",\"protocol\":\"https\",\"vcodec\":\"%s\",\"acodec\":\"%s\",\"height\":%s,\"width\":%s,\"tbr\":%s,\"filesize\":100,\"language_preference\":%s}";
+    String v18 = String.format(v, "18", "avc1.42001E", "mp4a.40.2", "360", "640", "500", "-1"), v136 = String.format(v, "136", "avc1.4d401f", "none", "720", "1280", "900", "-1"),
+        v137 = String.format(v, "137", "avc1.640028", "none", "1080", "1920", "3000", "-1"), v247 = String.format(v, "247", "vp9", "none", "720", "1280", "800", "-1"),
+        a140 = String.format(v, "140-1", "none", "mp4a.40.2", "null", "null", "129", "10"), aEn = String.format(v, "140-0", "none", "mp4a.40.2", "null", "null", "130", "-1"), a251 = String.format(v, "251", "none", "opus", "null", "null", "140", "10");
+    YtPick p = yt(String.join(",", v18, v247, v137, v136, aEn, a251, a140), "\"subtitles\":{\"en\":[{\"ext\":\"vtt\"}],\"it-IT\":[{\"ext\":\"json3\"},{\"ext\":\"vtt\"}]},\"automatic_captions\":{\"it-orig\":[{\"ext\":\"srt\"}]},");
+    check("YouTube: picture and sound", p.video.equals("136") && p.audio.equals("140-1") && p.bytes == 200, p.video + " " + p.audio + " " + p.bytes);
+    check("YouTube: subtitles somebody wrote first", p.sub.equals("it-IT") && p.subExt.equals("vtt") && !p.auto, p.sub);
+    check("YouTube: the file's name", p.fileName().equals("Uno due tre sì [dQw4w9WgXcQ].mp4"), p.fileName());
+    p = yt(v18 + "," + v247, "\"automatic_captions\":{\"it\":[{\"ext\":\"srt\"}],\"it-orig\":[{\"ext\":\"srt\"}]},");
+    check("YouTube: both in one, automatic subtitles", p.video.equals("18") && p.audio.isEmpty() && p.sub.equals("it-orig") && p.auto, p.video + " " + p.sub);
+    p = yt(v18, "\"language\":\"en\",\"automatic_captions\":{\"it\":[{\"ext\":\"srt\"}],\"en-orig\":[{\"ext\":\"srt\"}]},");
+    check("YouTube: no machine translation as subtitles", p.sub.isEmpty(), p.sub);
+    check("YouTube: nothing to keep", yt(v247 + "," + a251, "") == null, "");
+    check("YouTube: why not", YtPick.why("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you’re not a bot. Use --cookies").contains("wants a sign-in")
+        && YtPick.why("ERROR: [youtube] dQw4w9WgXcQ: Private video. Sign in").equals("This video is private.")
+        && YtPick.why("ERROR: [youtube] dQw4w9WgXcQ: Strange thing; please report this issue on https://x").equals("YouTube did not give the video: Strange thing")
+        && YtPick.why("CANNOT LINK EXECUTABLE \"libpython.so\"\n").startsWith("The downloader did not work: CANNOT LINK")
+        && YtPick.why("").equals("YouTube did not give the video."), YtPick.why("ERROR: [youtube] dQw4w9WgXcQ: Strange thing; please report this issue on https://x"));
+
+    java.io.File d = java.nio.file.Files.createTempDirectory("unpack").toFile(), out = new java.io.File(d, "out");
+    Unpack.to(new java.io.File("coretest/links.zip"), out);
+    java.nio.file.Path ln = new java.io.File(out, "usr/lib/libz.so").toPath();
+    check("unpacking: a link stays a link", java.nio.file.Files.isSymbolicLink(ln) && new String(java.nio.file.Files.readAllBytes(ln)).equals("the library"), ln);
+    for (String bad : new String[]{"badname.zip", "badlink.zip"}) {
+      String said = "";
+      try { Unpack.to(new java.io.File("coretest/" + bad), new java.io.File(d, "in")); } catch (java.io.IOException e) { said = e.getMessage(); }
+      check("unpacking: nothing outside the folder (" + bad + ")", !said.isEmpty() && !new java.io.File(d, "evil").exists(), said);
+    }
   }
 
   /** Which of the subtitles found belong to an episode, and the best first. */

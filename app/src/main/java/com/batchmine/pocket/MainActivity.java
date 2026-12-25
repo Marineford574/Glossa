@@ -372,6 +372,19 @@ public final class MainActivity extends Activity {
 
     /** A web address shared to the app: the PC downloads the video with yt-dlp, then the phone fetches it (and its subtitles, when there are some). */
     void askDownload(String url) {
+        if (YtGet.can(url)) {                                       // (25 Dec 2026) the phone can do it by itself
+            List<String> names = new ArrayList<>();
+            List<Runnable> acts = new ArrayList<>();
+            File have = YtGet.have(url);
+            if (have != null) { names.add("▶  Play it: it is on the phone"); acts.add(() -> openVideo(have)); }
+            else { names.add("↓  Download on the phone, with subtitles"); acts.add(() -> YtGet.get(this, url, app.lang(), "")); }
+            if (app.pc() != null) {
+                if (have == null) { names.add("↓  Download through the PC"); acts.add(() -> downloadFromLink(url, app.lang())); }
+                names.add("Add to To watch"); acts.add(() -> addToWatch(url));
+            }
+            Ui.choose(this, "Video from YouTube", names.toArray(new String[0]), -1, k -> acts.get(k).run());
+            return;
+        }
         if (app.pc() == null) { Ui.toast(this, "Paste the PC link in Settings first: the PC downloads videos for the phone"); return; }
         Ui.dialog(this).setTitle("Get this video?")
                 .setMessage(url + "\n\nThe PC downloads it (yt-dlp, up to 720p) and the phone copies it into the app, with subtitles in " + app.lang().toUpperCase(Locale.ROOT) + " when the site has them.")
@@ -1362,6 +1375,7 @@ public final class MainActivity extends Activity {
             if (!pcs.isEmpty()) Ui.add(l, Kit.sectionHead(this, "On this phone", null, null), 8);
             List<View> acts = new ArrayList<>();
             acts.add(Kit.assist(this, "+ Add a video", "Add a video", pcs.isEmpty(), v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
+            if (YtDlp.here()) acts.add(Kit.assist(this, "YouTube link", "Download a video from YouTube", false, v -> YtGet.byLink(this)));
             acts.add(Kit.assist(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
             acts.add(Kit.assist(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
             Kit.add(l, strip(acts), 12);
@@ -2726,6 +2740,8 @@ public final class MainActivity extends Activity {
                 (b, on) -> app.prefs().edit().putBoolean("copy_videos", on).apply());
         Ui.switchRow(g, "Hold new cards in the tray", "Off: a card is made at once. On: read, correct and drop cards first, then send them together.", Tray.on(),
                 (b, on) -> { app.prefs().edit().putBoolean("card_tray", on).apply(); show(); });
+        Ui.switchRow(g, "Anki reviews: only Fail and Pass", "Off: Again, Hard, Good and Easy. For Anki, Fail is Again and Pass is Good.", app.prefs().getBoolean(AnkiReview.TWO, false),
+                (b, on) -> app.prefs().edit().putBoolean(AnkiReview.TWO, on).apply());
         Ui.switchRow(g, "See a card before it is made", "Its picture, sound and texts, to correct first. Off: it is made at once, and Undo and Change show for a moment.", app.prefs().getBoolean(CardSheet.LOOK, false),
                 (b, on) -> app.prefs().edit().putBoolean(CardSheet.LOOK, on).apply());
         Ui.pickRow(g, "SubDL key (subtitle search on the phone)", app.prefs().getString("subdl_key", "").isEmpty() ? "not set" : "set", v -> {

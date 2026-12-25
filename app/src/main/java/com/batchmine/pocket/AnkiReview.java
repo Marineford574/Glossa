@@ -40,6 +40,7 @@ import java.util.concurrent.Executors;
  */
 public final class AnkiReview extends Activity {
     private static final String[] NAMES = {"Again", "Hard", "Good", "Easy"};
+    static final String TWO = "anki_two";                    // on: only Fail and Pass
 
     private App app;
     private final ExecutorService anki = Executors.newSingleThreadExecutor();       // one question to AnkiDroid at a time
@@ -108,6 +109,7 @@ public final class AnkiReview extends Activity {
         w.setBackgroundColor(Ui.BG);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);                                                // card templates may have some of their own
+        s.setDomStorageEnabled(true);                                                // (some designs remember there what you opened)
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -125,6 +127,7 @@ public final class AnkiReview extends Activity {
                 String name = r.getUrl().getLastPathSegment();
                 File f = name == null ? null : AnkiMedia.get(name);
                 try { if (f != null) return new WebResourceResponse(type(name), null, new FileInputStream(f)); } catch (IOException ignored) { }
+                if (name != null && name.matches("(?i)_?inter\\b.*\\.(ttf|otf|woff2?)")) return new WebResourceResponse("font/ttf", null, getResources().openRawResource(R.font.inter));      // the app has this one itself
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not here", null, new ByteArrayInputStream(new byte[0]));
             }
         });
@@ -194,6 +197,7 @@ public final class AnkiReview extends Activity {
         turn++;
         deck = w.id; deckName = w.name; n = w.n;
         now = after = null;
+        AnkiDroid.styles();
         title.setText(deckName.replace("::", " › "));
         load();
         app.bg(() -> { try { AnkiMedia.ahead(this, w.id, Math.min(60, w.all())); } catch (IOException | RuntimeException e) { android.util.Log.w("Glossa", "files of the cards", e); } });
@@ -240,32 +244,37 @@ public final class AnkiReview extends Activity {
         counts.setText(numbers(n));
         counts.setContentDescription(n[2] + " new, " + n[0] + " learning, " + n[1] + " reviews left");
         web.setVisibility(View.VISIBLE);
-        web.loadDataWithBaseURL(AnkiCard.BASE, AnkiCard.page(now.question, now.answer, back, now.media, now.ord, !Ui.LIGHT, css(Ui.BG), css(Ui.TEXT)), "text/html", "utf-8", null);
+        web.loadDataWithBaseURL(AnkiCard.BASE, AnkiCard.page(now.question, now.answer, now.css, back, now.media, now.ord, !Ui.LIGHT, css(Ui.BG), css(Ui.TEXT)), "text/html", "utf-8", null);
         foot.removeAllViews();
         if (!back) foot.addView(Ui.primary(this, "Show the answer", v -> { if (!busy && now != null && !back) { back = true; draw(); } }));
-        else {
-            LinearLayout r = Ui.row(this);
-            int[] colour = {0xFFE5534B, 0xFFE5A03B, 0xFF3FB950, 0xFF3584E4};
-            for (int i = 0; i < 4; i++) {
-                int how = i + 1;
-                LinearLayout b = Ui.col(this);
-                b.setGravity(Gravity.CENTER);
-                b.setMinimumHeight(Ui.dp(this, 58));
-                b.setBackground(Ui.press(Ui.mix(Ui.CARD, colour[i], 0.22f), 0, Ui.dp(this, 14)));
-                TextView t = Ui.text(this, NAMES[i], 15, Ui.TEXT), w = Ui.text(this, i < now.when.length ? now.when[i] : "", 12, Ui.DIM);
-                t.setTypeface(Ui.medium());
-                b.addView(t);
-                b.addView(w);
-                for (TextView x : new TextView[]{t, w}) { x.setGravity(Gravity.CENTER); x.setSingleLine(true); }
-                b.setContentDescription(NAMES[i] + ", " + w.getText());
-                b.setOnClickListener(v -> answer(how));
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) p.leftMargin = Ui.dp(this, 8);
-                r.addView(b, p);
-            }
-            foot.addView(r);
-        }
+        else foot.addView(marks());
         if (app.prefs().getBoolean("anki_autoplay", true)) sound();
+    }
+
+    /** Again, Hard, Good, Easy; or only Fail and Pass, which are Again and Good for Anki. */
+    private LinearLayout marks() {
+        LinearLayout r = Ui.row(this);
+        boolean two = app.prefs().getBoolean(TWO, false);
+        int[] colour = {0xFFE5534B, 0xFFE5A03B, 0xFF3FB950, 0xFF3584E4};
+        for (int i = 0; i < 4; i += two ? 2 : 1) {
+            int how = i + 1;
+            String name = two ? i == 0 ? "Fail" : "Pass" : NAMES[i];
+            LinearLayout b = Ui.col(this);
+            b.setGravity(Gravity.CENTER);
+            b.setMinimumHeight(Ui.dp(this, 58));
+            b.setBackground(Ui.press(Ui.mix(Ui.CARD, colour[i], 0.22f), 0, Ui.dp(this, 14)));
+            TextView t = Ui.text(this, name, 15, Ui.TEXT), w = Ui.text(this, i < now.when.length ? now.when[i] : "", 12, Ui.DIM);
+            t.setTypeface(Ui.medium());
+            b.addView(t);
+            b.addView(w);
+            for (TextView x : new TextView[]{t, w}) { x.setGravity(Gravity.CENTER); x.setSingleLine(true); }
+            b.setContentDescription(name + ", " + w.getText());
+            b.setOnClickListener(v -> answer(how));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) p.leftMargin = Ui.dp(this, 8);
+            r.addView(b, p);
+        }
+        return r;
     }
 
     private static String css(int c) { return String.format(Locale.ROOT, "#%06x", c & 0xFFFFFF); }
@@ -368,6 +377,7 @@ public final class AnkiReview extends Activity {
         }
         m.head("Reviews");
         m.toggle(R.drawable.ic_rd_listen, "Play the sound by itself", null, app.prefs().getBoolean("anki_autoplay", true), on -> app.prefs().edit().putBoolean("anki_autoplay", on).apply());
+        m.toggle(R.drawable.ic_mn_check, "Only Fail and Pass", "Without Hard and Easy; for Anki they are Again and Good", app.prefs().getBoolean(TWO, false), on -> { app.prefs().edit().putBoolean(TWO, on).apply(); if (now != null && back && !busy) { foot.removeAllViews(); foot.addView(marks()); } });
         m.item(R.drawable.ic_mn_cards, "Another deck", null, null, () -> decks(true));
         m.item(R.drawable.ic_pl_replay, "Sync AnkiDroid", null, null, () -> AnkiDroid.sync(this));
         m.item(R.drawable.ic_q_screen, "Open AnkiDroid", null, null, () -> AnkiDroid.openAnkiDroid(this));
