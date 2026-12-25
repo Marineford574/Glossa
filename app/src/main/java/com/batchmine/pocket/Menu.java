@@ -64,13 +64,28 @@ final class Menu {
         return this;
     }
 
+    /** The icon of a row on its own small tile. */
     private void lead(LinearLayout r, int icon, int colour) {
         if (icon == 0) return;
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(c, 36), Ui.dp(c, 36));
         p.rightMargin = Ui.dp(c, 14);
         p.gravity = Gravity.CENTER_VERTICAL;
-        r.addView(Ui.icon(c, icon, 22, colour), 0, p);
+        r.addView(badge(c, icon, false), 0, p);
     }
+
+    /** An icon on a small tinted tile (red: the row takes something away; 0: a plain dot, so that the names stay in line). */
+    static View badge(Context c, int icon, boolean bad) {
+        ImageView v = Ui.icon(c, icon == 0 ? R.drawable.ic_mn_dot : icon, 20, bad ? red() : Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0.15f : 0.35f));
+        int p = Ui.dp(c, 8);
+        v.setPadding(p, p, p, p);
+        v.setBackground(Ui.round(Ui.mix(Ui.CARD, bad ? 0xFFE5484D : Ui.ACCENT, 0.13f), Ui.dp(c, 11)));
+        v.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 36), Ui.dp(c, 36)));
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return v;
+    }
+
+    /** The red of what takes something away, readable on the theme. */
+    static int red() { return Ui.mix(0xFFE5484D, Ui.TEXT, Ui.LIGHT ? 0.2f : 0.25f); }
 
     /** One big square button of the grid at the top: an icon, a name, its value now; lit when ON. It closes the menu when it has something to open. */
     static final class Tile {
@@ -198,17 +213,34 @@ final class Menu {
 
     /** The icon that goes with an action's name in a list of actions (0: none fits). */
     static int iconFor(String s) {
-        String l = s.toLowerCase(java.util.Locale.ROOT);
-        if (danger(s)) return R.drawable.ic_mn_trash;
-        if (l.startsWith("stop")) return R.drawable.ic_pl_close;
-        if (l.startsWith("play") || l.startsWith("watch") || l.startsWith("open") || l.startsWith("stream") || l.startsWith("go on")) return R.drawable.ic_pl_play;
+        String l = s.toLowerCase(java.util.Locale.ROOT).replaceFirst("^[^\\p{L}\\p{N}]+", "");
+        if (danger(l)) return R.drawable.ic_mn_trash;
+        if (l.startsWith("stop") || l.startsWith("switch off") || l.startsWith("cancel")) return R.drawable.ic_pl_close;
+        if (l.startsWith("not watched") || l.startsWith("not heard") || l.startsWith("not read") || l.startsWith("back to") || l.contains("from the start") || l.contains("from the beginning")) return R.drawable.ic_pl_replay;
         if (l.startsWith("listen")) return R.drawable.ic_rd_listen;
+        if (l.contains("subtitle") || l.startsWith("transcribe") || l.contains("transcript")) return R.drawable.ic_pl_cc;
+        if (l.contains(" to the tv") || l.contains("on the tv")) return R.drawable.ic_pl_tv;
+        if (l.startsWith("play") || l.startsWith("watch") && !l.startsWith("watched") || l.startsWith("stream") || l.startsWith("go on") || l.startsWith("resume") || l.startsWith("continue")) return R.drawable.ic_pl_play;
+        if (l.startsWith("contents") || l.contains("chapter")) return R.drawable.ic_q_list;
+        if (l.startsWith("cover") || l.contains("picture") || l.contains("poster") || l.contains("photo")) return R.drawable.ic_mn_picture;
+        if (l.startsWith("take a photo") || l.contains("camera")) return R.drawable.ic_mn_camera;
+        if (l.startsWith("details") || l.startsWith("about") || l.startsWith("info")) return R.drawable.ic_mn_info;
+        if (l.startsWith("share") || l.startsWith("send")) return R.drawable.ic_mn_share;
+        if (l.startsWith("language") || l.contains("web page") || l.contains("in the browser")) return R.drawable.ic_mn_globe;
+        if (l.contains("playlist") || l.contains("queue")) return R.drawable.ic_mn_listadd;
+        if (l.contains("card") || l.contains("anki")) return R.drawable.ic_mn_cards;
         if (l.startsWith("read")) return R.drawable.ic_nav_book;
+        if (l.startsWith("open") || l.startsWith("show")) return R.drawable.ic_pl_chev_r;
+        if (l.startsWith("copy the text") || l.startsWith("copy it") || l.startsWith("copy text")) return R.drawable.ic_mn_copy;
         if (l.startsWith("copy") || l.startsWith("keep") || l.startsWith("download") || l.startsWith("get ")) return R.drawable.ic_mn_down;
-        if (l.contains("subtitle") || l.startsWith("transcribe")) return R.drawable.ic_pl_cc;
-        if (l.startsWith("mark") || l.startsWith("watched") || l.startsWith("not watched") || l.startsWith("heard") || l.startsWith("not heard")) return R.drawable.ic_mn_check;
-        if (l.startsWith("add") || l.contains("playlist") || l.contains("card")) return R.drawable.ic_mn_cards;
-        if (l.startsWith("rename") || l.startsWith("edit") || l.startsWith("change") || l.startsWith("language")) return R.drawable.ic_mn_edit;
+        if (l.startsWith("mark") || l.startsWith("watched") || l.startsWith("heard") || l.startsWith("finished") || l.contains("i know it") || l.startsWith("switch on")) return R.drawable.ic_mn_check;
+        if (l.contains("shelf") || l.startsWith("put away") || l.startsWith("move to") || l.contains("folder")) return R.drawable.ic_q_shelf;
+        if (l.startsWith("move up") || l.startsWith("to the top") || l.equals("up") || l.startsWith("first")) return R.drawable.ic_mn_up;
+        if (l.startsWith("move down") || l.equals("down") || l.startsWith("last")) return R.drawable.ic_mn_downarrow;
+        if (l.startsWith("rename") || l.startsWith("edit") || l.startsWith("change") || l.startsWith("write")) return R.drawable.ic_mn_edit;
+        if (l.contains("star") || l.startsWith("rate") || l.contains("rating") || l.startsWith("your rating")) return R.drawable.ic_pl_star;
+        if (l.startsWith("search") || l.startsWith("find") || l.startsWith("look")) return R.drawable.ic_mn_search;
+        if (l.startsWith("add")) return R.drawable.ic_q_add;
         return 0;
     }
 

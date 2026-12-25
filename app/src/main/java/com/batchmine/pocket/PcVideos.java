@@ -72,8 +72,8 @@ final class PcVideos {
             return out;
         }
 
-        /** The picture: the series' own cover, else a frame of the episode to go on with. */
-        String[] pictures() { Item n = next(); return n.sid.isEmpty() ? new String[]{"poster:" + n.id} : new String[]{"cover:" + n.sid, "poster:" + n.id}; }
+        /** The picture: the one you chose, the series' own cover, else a frame of the episode to go on with. */
+        String[] pictures() { Item n = next(); String own = "own:" + OwnCover.series(name); return n.sid.isEmpty() ? new String[]{own, "poster:" + n.id} : new String[]{own, "cover:" + n.sid, "poster:" + n.id}; }
     }
 
     private static final Map<String, List<Object>> RAW = new HashMap<>();

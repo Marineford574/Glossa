@@ -335,6 +335,8 @@ public class CoreTest {
       cousins();
       oldSpellings();
       shaking();
+    found();
+    whichLang();
       youtube();
       dictation();
     }
@@ -791,5 +793,25 @@ public class CoreTest {
     int n = 0;
     for (int t = 7000; t < 7800; t += 20) if (s.feed(Math.sin(t / 60.0) * 25, 9.8, 0, t)) n++;
     check("shake: to and fro is one", n >= 1, n);
+  }
+
+  /** What the internet's book and series lists answer (made-up answers in their form). */
+  static void found() throws Exception {
+    List<com.batchmine.pocket.core.Found.Hit> b = com.batchmine.pocket.core.Found.openLibrary(Json.obj(Json.parse("{\"docs\":[{\"title\":\"Il barone rampante\",\"author_name\":[\"Italo Calvino\"],\"first_publish_year\":1957,\"cover_i\":12},{\"title\":\"\"},{\"title\":\"Senza\"}]}")));
+    check("found: a book of Open Library", b.size() == 2 && b.get(0).who.equals("Italo Calvino") && b.get(0).year.equals("1957") && b.get(0).big.endsWith("/12-L.jpg") && b.get(1).big.isEmpty() && b.get(1).year.isEmpty(), b.size());
+    List<com.batchmine.pocket.core.Found.Hit> p = com.batchmine.pocket.core.Found.apple(Json.obj(Json.parse("{\"results\":[{\"trackName\":\"T\",\"artistName\":\"A\",\"description\":\"<b>Uno</b><br>due &amp; tre\",\"genres\":[\"Libri\",\"Gialli\"],\"artworkUrl100\":\"https://x/100x100bb.jpg\"}]}")));
+    check("found: a book of the shop", p.get(0).desc.equals("Uno\ndue & tre") && p.get(0).big.equals("https://x/600x600bb.jpg") && p.get(0).tags.toString().toLowerCase().contains("gialli"), p.get(0).desc + p.get(0).tags);
+    List<com.batchmine.pocket.core.Found.Hit> t = com.batchmine.pocket.core.Found.tvmaze(Json.parse("[{\"score\":1,\"show\":{\"name\":\"Dark\",\"premiered\":\"2017-12-01\",\"ended\":\"2020-06-27\",\"network\":null,\"webChannel\":{\"name\":\"Netflix\",\"country\":null},\"image\":null,\"summary\":\"<p>Vier Familien.</p>\",\"genres\":[\"Drama\"]}}]"));
+    check("found: a series", t.get(0).year.equals("2017–2020") && t.get(0).who.equals("Netflix") && t.get(0).desc.equals("Vier Familien.") && t.get(0).big.isEmpty(), t.get(0).year);
+    check("found: the address is safe", com.batchmine.pocket.core.Found.openLibraryUrl("a&b c", "it").contains("q=a%26b+c&lang=it") && !com.batchmine.pocket.core.Found.openLibraryUrl("x", "grc").contains("lang="), "");
+  }
+
+  /** The language of a selected text, among the ones you learn. */
+  static void whichLang() {
+    List<String> mine = Arrays.asList("it", "de", "la", "grc", "hr", "bg", "ro");
+    String[][] x = {{"Il gatto dorme sul divano", "it"}, {"Ich habe das nicht gewusst", "de"}, {"Marcus in horto est et rosas non videt", "la"}, {"μῆνιν ἄειδε θεά", "grc"}, {"Котката е на масата", "bg"},
+        {"Ne znam što je to bilo", "hr"}, {"Nu știu ce este în cameră", "ro"}, {"Straße", "de"}, {"gatto", ""}, {"12 345", ""}, {"猫がいる", ""}};
+    for (String[] r : x) { String g = com.batchmine.pocket.core.WhichLang.of(r[0], mine, "it"); check("language of: " + r[0], g.equals(r[1]), g); }
+    check("language of: a tie is yours now", com.batchmine.pocket.core.WhichLang.of("non", mine, "la").equals("la"), "");
   }
 }

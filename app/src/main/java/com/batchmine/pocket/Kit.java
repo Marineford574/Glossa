@@ -299,16 +299,17 @@ final class Kit {
     static LinearLayout pictureRow(Context c, View picture, String title, String sub, View end, View.OnClickListener l, View.OnLongClickListener hold) {
         LinearLayout r = Ui.row(c);
         r.setBackground(Ui.press(Ui.CARD, 0, dp(c, 14)));
-        r.setPadding(dp(c, 10), dp(c, 10), dp(c, 12), dp(c, 10));
+        r.setMinimumHeight(dp(c, 60));
+        r.setPadding(dp(c, 10), dp(c, 9), dp(c, 12), dp(c, 9));
         if (picture != null) r.addView(picture);
         LinearLayout txt = Ui.col(c);
-        txt.setPadding(dp(c, picture == null ? 4 : 12), 0, 0, 0);
+        txt.setPadding(dp(c, picture == null ? 6 : 14), 0, dp(c, end == null ? 0 : 10), 0);
         TextView t = Ui.text(c, title, 15, Ui.TEXT);
         t.setTypeface(Ui.medium());
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(t);
-        if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, Ui.DIM); s.setPadding(0, dp(c, 2), 0, 0); s.setMaxLines(2); txt.addView(s); }
+        if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, Ui.DIM); s.setPadding(0, dp(c, 3), 0, 0); s.setMaxLines(2); s.setEllipsize(android.text.TextUtils.TruncateAt.END); txt.addView(s); }
         r.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (end != null) r.addView(end);
         if (l != null) r.setOnClickListener(l);

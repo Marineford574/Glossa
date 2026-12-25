@@ -94,7 +94,10 @@ public final class App extends Application {
 
     public String lang() { return prefs().getString("lang", "it"); }
 
-    public void setLang(String l) { prefs().edit().putString("lang", l).apply(); }
+    public void setLang(String l) {
+        String was = lang();
+        prefs().edit().putString("lang", l).putString("lang_before", was.equals(l) ? prefs().getString("lang_before", "") : was).apply();
+    }
 
     public synchronized WordStore store(String lang) {
         WordStore s = stores.get(lang);
