@@ -15,6 +15,10 @@ android {
         versionCode 100 + run
         versionName "2.1." + run
         resValue 'string', 'update_repo', System.getenv('GITHUB_REPOSITORY') ?: ''
+        // Python and QuickJS for yt-dlp (YtDlp.java) are 15 MB for each kind of processor: only the phones' one, 64-bit ARM.
+        // GitHub's check runs on an emulator with a PC's processor and gets a build of its own (POCKET_ABI, see build.yml).
+        testInstrumentationRunner 'com.batchmine.pocket.DownloadCheck'         // app/src/androidTest, run on that emulator
+        ndk { abiFilters System.getenv('POCKET_ABI') ?: 'arm64-v8a' }
     }
 
     // One fixed key for every build, so a new version installs over the old one (your words, books and dictionaries stay).
@@ -44,6 +48,13 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // yt-dlp's Python is a program: Android can only start it when it lies unpacked beside the app
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    testBuildType 'release'           // what is tried on the emulator is the app as the phone gets it
 
     lint {
         abortOnError false
@@ -76,6 +87,8 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.9.5'
     // sends a video to the TV (CastScreen.java): Google Cast
     implementation 'com.google.android.gms:play-services-cast-framework:22.3.1'
+    // downloads YouTube videos without the PC (YtDlp.java, YtGet.java): only its Python, QuickJS and yt-dlp are used (GPL-3.0), not its code
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1@aar'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

@@ -5,11 +5,13 @@ The phone version of Glossa, for Android. It works on its own when the PC is off
 **On the phone alone**
 - Books (EPUB or text) with the words coloured by what you know, and a chapter list.
 - Videos with subtitle files (.srt / .vtt): words coloured on the subtitle, repeat the line, step to the previous / next line, a second line for the translation.
+- YouTube videos downloaded by the phone itself, with their subtitles: share one from the YouTube app to Glossa Pocket, or Watch → Library → YouTube link. The app carries yt-dlp for this and keeps it up to date.
 - Tap any word for its dictionary entry (your wty zip files, read directly, offline, with inflected forms and IPA).
 - Known / Save / Make card. Cards go straight into AnkiDroid, with the picture and the sound of the line cut from the video on the phone, or wait for the PC.
 
 **With the PC** (Glossa → Settings → Phone access switched on)
 - Sync both ways: your known words, card states and looked-up words come from the PC; words you mark known, looked-up words and waiting cards go to the PC.
+- The suggestions, Subscriptions, Watch later and playlists of your YouTube channel for the language (Watch → Discover).
 - Copy a video with its subtitles, or a book from the Reader, over Wi-Fi.
 
 ## Getting the app (GitHub builds it for you)

@@ -302,6 +302,7 @@ public class CoreTest {
       check("subsearch: episode name in a zip", SubSearch.matchesEpisode("show.s02e05.720p.srt", 2, 5) && !SubSearch.matchesEpisode("show.s02e06.srt", 2, 5) && SubSearch.matchesEpisode("show 2x05.srt", 2, 5), "");
       check("subsearch: another number in the name does not count", !SubSearch.matchesEpisode("2.broke.girls.s01e05.srt", 1, 2) && SubSearch.matchesEpisode("05 - la fuga.srt", 1, 5), "");
       subPick();
+      youtube();
       dictation();
     }
     {
@@ -599,6 +600,45 @@ public class CoreTest {
     check("dictation: only what is said", sp.equals("Wo warst du? Zu Hause."), sp);
     check("dictation: a name in front", com.batchmine.pocket.core.Dictation.spoken("ANNA: Dove sei?").equals("Dove sei?"), "");
     check("dictation: the first letters", com.batchmine.pocket.core.Dictation.hint("Il gatto, sì.").equals("I· g····, s·."), com.batchmine.pocket.core.Dictation.hint("Il gatto, sì."));
+  }
+
+  private static YtPick yt(String formats, String rest) {
+    return YtPick.of(Json.obj(Json.parse("{\"id\":\"dQw4w9WgXcQ\",\"title\":\"Uno/due: [tre]? \\\"sì\\\"\"," + rest + "\"formats\":[" + formats + "]}")), "it");
+  }
+
+  /** What the phone takes of a YouTube video, and Python unpacked with its links. */
+  static void youtube() throws Exception {
+    String[][] ids = {{"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3", "1"}, {"https://m.youtube.com/watch?app=x&v=dQw4w9WgXcQ", "1"}, {"https://youtu.be/dQw4w9WgXcQ?si=ab", "1"}, {"https://youtube.com/shorts/dQw4w9WgXcQ", "1"},
+        {"https://www.youtube.com/playlist?list=PLdQw4w9WgXcQ", ""}, {"https://www.youtube.com/@canale", ""}, {"https://notyoutube.com.example/watch?v=dQw4w9WgXcQ", ""}, {"https://vimeo.com/123", ""}, {null, ""}};
+    for (String[] x : ids) check("YouTube: the id in " + x[0], YtPick.idOf(x[0]).equals(x[1].isEmpty() ? "" : "dQw4w9WgXcQ"), YtPick.idOf(x[0]));
+    String v = "{\"format_id\":\"%s\",\"protocol\":\"https\",\"vcodec\":\"%s\",\"acodec\":\"%s\",\"height\":%s,\"width\":%s,\"tbr\":%s,\"filesize\":100,\"language_preference\":%s}";
+    String v18 = String.format(v, "18", "avc1.42001E", "mp4a.40.2", "360", "640", "500", "-1"), v136 = String.format(v, "136", "avc1.4d401f", "none", "720", "1280", "900", "-1"),
+        v137 = String.format(v, "137", "avc1.640028", "none", "1080", "1920", "3000", "-1"), v247 = String.format(v, "247", "vp9", "none", "720", "1280", "800", "-1"),
+        a140 = String.format(v, "140-1", "none", "mp4a.40.2", "null", "null", "129", "10"), aEn = String.format(v, "140-0", "none", "mp4a.40.2", "null", "null", "130", "-1"), a251 = String.format(v, "251", "none", "opus", "null", "null", "140", "10");
+    YtPick p = yt(String.join(",", v18, v247, v137, v136, aEn, a251, a140), "\"subtitles\":{\"en\":[{\"ext\":\"vtt\"}],\"it-IT\":[{\"ext\":\"json3\"},{\"ext\":\"vtt\"}]},\"automatic_captions\":{\"it-orig\":[{\"ext\":\"srt\"}]},");
+    check("YouTube: picture and sound", p.video.equals("136") && p.audio.equals("140-1") && p.bytes == 200, p.video + " " + p.audio + " " + p.bytes);
+    check("YouTube: subtitles somebody wrote first", p.sub.equals("it-IT") && p.subExt.equals("vtt") && !p.auto, p.sub);
+    check("YouTube: the file's name", p.fileName().equals("Uno due tre sì [dQw4w9WgXcQ].mp4"), p.fileName());
+    p = yt(v18 + "," + v247, "\"automatic_captions\":{\"it\":[{\"ext\":\"srt\"}],\"it-orig\":[{\"ext\":\"srt\"}]},");
+    check("YouTube: both in one, automatic subtitles", p.video.equals("18") && p.audio.isEmpty() && p.sub.equals("it-orig") && p.auto, p.video + " " + p.sub);
+    p = yt(v18, "\"language\":\"en\",\"automatic_captions\":{\"it\":[{\"ext\":\"srt\"}],\"en-orig\":[{\"ext\":\"srt\"}]},");
+    check("YouTube: no machine translation as subtitles", p.sub.isEmpty(), p.sub);
+    check("YouTube: nothing to keep", yt(v247 + "," + a251, "") == null, "");
+    check("YouTube: why not", YtPick.why("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you’re not a bot. Use --cookies").contains("wants a sign-in")
+        && YtPick.why("ERROR: [youtube] dQw4w9WgXcQ: Private video. Sign in").equals("This video is private.")
+        && YtPick.why("ERROR: [youtube] dQw4w9WgXcQ: Strange thing; please report this issue on https://x").equals("YouTube did not give the video: Strange thing")
+        && YtPick.why("CANNOT LINK EXECUTABLE \"libpython.so\"\n").startsWith("The downloader did not work: CANNOT LINK")
+        && YtPick.why("").equals("YouTube did not give the video."), YtPick.why("ERROR: [youtube] dQw4w9WgXcQ: Strange thing; please report this issue on https://x"));
+
+    java.io.File d = java.nio.file.Files.createTempDirectory("unpack").toFile(), out = new java.io.File(d, "out");
+    Unpack.to(new java.io.File("coretest/links.zip"), out);
+    java.nio.file.Path ln = new java.io.File(out, "usr/lib/libz.so").toPath();
+    check("unpacking: a link stays a link", java.nio.file.Files.isSymbolicLink(ln) && new String(java.nio.file.Files.readAllBytes(ln)).equals("the library"), ln);
+    for (String bad : new String[]{"badname.zip", "badlink.zip"}) {
+      String said = "";
+      try { Unpack.to(new java.io.File("coretest/" + bad), new java.io.File(d, "in")); } catch (java.io.IOException e) { said = e.getMessage(); }
+      check("unpacking: nothing outside the folder (" + bad + ")", !said.isEmpty() && !new java.io.File(d, "evil").exists(), said);
+    }
   }
 
   /** Which of the subtitles found belong to an episode, and the best first. */

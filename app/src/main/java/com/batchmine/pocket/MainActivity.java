@@ -371,6 +371,19 @@ public final class MainActivity extends Activity {
 
     /** A web address shared to the app: the PC downloads the video with yt-dlp, then the phone fetches it (and its subtitles, when there are some). */
     void askDownload(String url) {
+        if (YtGet.can(url)) {                                       // (25 Dec 2026) the phone can do it by itself
+            List<String> names = new ArrayList<>();
+            List<Runnable> acts = new ArrayList<>();
+            File have = YtGet.have(url);
+            if (have != null) { names.add("▶  Play it: it is on the phone"); acts.add(() -> openVideo(have)); }
+            else { names.add("↓  Download on the phone, with subtitles"); acts.add(() -> YtGet.get(this, url, app.lang(), "")); }
+            if (app.pc() != null) {
+                if (have == null) { names.add("↓  Download through the PC"); acts.add(() -> downloadFromLink(url, app.lang())); }
+                names.add("Add to To watch"); acts.add(() -> addToWatch(url));
+            }
+            Ui.choose(this, "Video from YouTube", names.toArray(new String[0]), -1, k -> acts.get(k).run());
+            return;
+        }
         if (app.pc() == null) { Ui.toast(this, "Paste the PC link in Settings first: the PC downloads videos for the phone"); return; }
         Ui.dialog(this).setTitle("Get this video?")
                 .setMessage(url + "\n\nThe PC downloads it (yt-dlp, up to 720p) and the phone copies it into the app, with subtitles in " + app.lang().toUpperCase(Locale.ROOT) + " when the site has them.")
@@ -1361,6 +1374,7 @@ public final class MainActivity extends Activity {
             if (!pcs.isEmpty()) Ui.add(l, Kit.sectionHead(this, "On this phone", null, null), 8);
             List<View> acts = new ArrayList<>();
             acts.add(Kit.assist(this, "+ Add a video", "Add a video", pcs.isEmpty(), v -> pick(REQ_VIDEO, new String[]{"video/*", "application/x-subrip", "text/vtt", "text/x-ssa", "application/octet-stream", "text/*"}, true)));
+            if (YtDlp.here()) acts.add(Kit.assist(this, "YouTube link", "Download a video from YouTube", false, v -> YtGet.byLink(this)));
             acts.add(Kit.assist(this, "Folder", "Add a folder", false, v -> foldersMenu("video")));
             acts.add(Kit.assist(this, "Playlist", "New playlist", false, v -> newPlaylist(null, null)));
             Kit.add(l, strip(acts), 12);
