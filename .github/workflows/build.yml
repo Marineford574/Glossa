@@ -118,6 +118,7 @@ jobs:
             adb shell input swipe 900 1200 150 1200 200; sleep 3; adb exec-out screencap -p > screens/4-library.png
             adb shell input swipe 900 1200 150 1200 200; sleep 3; adb exec-out screencap -p > screens/5-next.png
             sh .github/check/books.sh
+            sh .github/check/tile.sh
             adb root; sleep 3
             adb shell "cat /data/data/com.batchmine.pocket/files/books/*.json" > screens/books.json
             adb push .github/check/clip.mkv "/sdcard/Android/data/com.batchmine.pocket/files/videos/Prova S01E01.mkv"
@@ -134,6 +135,8 @@ jobs:
             grep -Eq 'value="([2-9]|[12][0-9])\.' screens/video-place.txt || { echo "::error::The video did not play on the emulator (screens/6-video.png)"; exit 1; }
             grep -q "downloader=works" screens/download.txt || { echo "::error::The YouTube downloader does not work on the emulator (screens/download.txt)"; exit 1; }
             grep -q "scene=works" screens/download.txt || { echo "::error::The scene of a card could not be cut on the emulator (screens/download.txt)"; exit 1; }
+            grep -q "car=works" screens/download.txt || { echo "::error::Android Auto would find no list (screens/download.txt)"; exit 1; }
+            grep -q "Quick" screens/tile.txt || { echo "::error::The tile in the quick settings did not open the look-up (screens/8-tile.png)"; exit 1; }
             adb shell am start -W -n com.batchmine.pocket/.MainActivity; sleep 4
             adb shell pidof com.batchmine.pocket || { echo "::error::Glossa Pocket is not running after the check"; exit 1; }
       - uses: actions/upload-artifact@v4

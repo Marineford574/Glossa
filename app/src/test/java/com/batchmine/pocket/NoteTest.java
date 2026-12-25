@@ -91,7 +91,7 @@ public class NoteTest {
         assertNull(call(r, "noteTail", 0));
         call(r, "noteAsk", 0, "Il gatto dorme.");
         input(top()).setText("like my\ncat");
-        SwipeTest.find(top(), "Keep the note").performClick();
+        SwipeTest.find(top(), "Keep").performClick();
         assertEquals("like my\ncat", new JSONArray(app.prefs().getString("hl_pcnotetest", "")).getJSONObject(0).getString("note"));
         assertTrue(String.valueOf(call(r, "noteTail", 0)).contains("✎ like my\ncat"));
         SwipeTest.until(() -> !posts.isEmpty());
@@ -119,7 +119,7 @@ public class NoteTest {
         SwipeTest.find(top(), "Say it").performClick();
         assertEquals("en", in[0]);
         assertEquals("First. a good line", input(top()).getText().toString());
-        SwipeTest.find(top(), "Keep the note").performClick();
+        SwipeTest.find(top(), "Keep").performClick();
         assertEquals("First. a good line", kept[0]);
         assertTrue(!d.isShowing());
     }

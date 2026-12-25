@@ -47,7 +47,7 @@ final class Worth {
         String why() {
             List<String> out = new ArrayList<>();
             if (n > 0) out.add((n == 1 ? "1 sentence" : n + " sentences") + (sources > 1 ? " in " + sources + " of your videos and books" : " in your videos and books"));
-            if (rank > 0) out.add(rank <= 1500 ? "one of the 1,500 most common words (#" + rank + ")" : "number " + String.format(Locale.ENGLISH, "%,d", rank) + " in the language");
+            if (rank > 0) out.add(rank <= 1500 ? "one of the 1,500 most common words (#" + String.format(Locale.ENGLISH, "%,d", rank) + ")" : "number " + String.format(Locale.ENGLISH, "%,d", rank) + " in the language");
             return TextUtils.join(" · ", out);
         }
     }

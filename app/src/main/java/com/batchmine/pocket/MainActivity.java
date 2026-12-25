@@ -2730,22 +2730,18 @@ public final class MainActivity extends Activity {
         if (g.getChildCount() > 0) { View line = new View(this); line.setBackgroundColor(Ui.LINE); g.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
         g.addView(imp);
         Ui.add(l, g, app.pc() != null ? 12 : 0);
+        g = Ui.group(this);
         if (Rough.can(app.lang())) {
-            g = Ui.group(this);
             LinearLayout rr = Ui.srow(g, "Translation without internet", "Google's small translator for " + com.batchmine.pocket.core.Lang.name(app.lang()) + ", on the phone: for when the PC does not answer. A rough help, marked with ≈.", null, null);
             rr.setOnClickListener(v -> Rough.ask(this, app.lang(), this::show));
             TextView rv = Ui.text(this, Rough.says(app.lang()) + "  ›", 14, Ui.DIM);
+            rv.setPadding(Ui.dp(this, 12), 0, 0, 0);
             rr.addView(rv);
-            Ui.add(l, g, 0);
         }
-        g = Ui.group(this);
         Ui.pickRow(g, "Look up from any app", "Add the tile", v -> Quick.add(this));
-        Ui.add(l, g, 8);
-        if (app.usedLangs().size() > 1) {
-            g = Ui.group(this);
+        if (app.usedLangs().size() > 1)
             Ui.switchRow(g, "Words you know from your other languages", "On the word card: “You know this from Croatian: mlijeko”", Related.on(), (b, on) -> app.prefs().edit().putBoolean("related_on", on).apply());
-            Ui.add(l, g, 8);
-        }
+        Ui.add(l, g, 0);
 
         // ---- cards
         l.addView(Ui.section(this, "Cards"));

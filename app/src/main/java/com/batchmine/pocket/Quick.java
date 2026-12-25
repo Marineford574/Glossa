@@ -61,7 +61,7 @@ public final class Quick extends Activity {
         if (ls.size() > 1) {
             String[] names = new String[ls.size()];
             for (int k = 0; k < names.length; k++) names[k] = Lang.name(ls.get(k));
-            Ui.add(l, Kit.chips(this, names, 0, k -> lang = ls.get(k)), 0);                        // (only for this look-up: the app stays in its language)
+            Ui.add(l, Kit.chips(this, names, 0, k -> lang = ls.get(k)), 10);                        // (only for this look-up: the app stays in its language)
         }
         in = Ui.input(this, "", "A word or a sentence");
         in.setContentDescription("A word or a sentence");

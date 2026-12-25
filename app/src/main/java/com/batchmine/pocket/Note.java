@@ -25,7 +25,7 @@ final class Note {
         TextView q = Ui.text(a, quote, 15, Ui.DIM);
         q.setMaxLines(4);
         q.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        l.addView(q);
+        Ui.add(l, q, 10);
         EditText in = Ui.input(a, now, "A line of your own");
         in.setContentDescription("Your note");
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -45,7 +45,7 @@ final class Note {
         if (ear != null && !first.equals(lang)) {
             LinearLayout g = Ui.group(a);
             Menu.segRow(g, "I speak", new String[]{Lang.name(first), Lang.name(lang)}, speak[0].equals(lang) ? 1 : 0, k -> { speak[0] = k == 1 ? lang : first; app.prefs().edit().putString("note_lang", speak[0]).apply(); });
-            Ui.add(l, g, 4);
+            Ui.add(l, g, 12);
         }
         Dialog[] d = {null};
         LinearLayout row = Ui.row(a);
@@ -66,7 +66,7 @@ final class Note {
             }, why -> { if (!closed[0]) { on[0] = false; say.setText("Say it"); status.setText(why); } });
         });
         if (ear != null) row.addView(say, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView ok = Kit.textButton(a, "Keep the note", "Keep the note", true, v -> { Ui.dismiss(d[0]); keep.accept(in.getText().toString().trim().replaceAll("\\s*\\n\\s*", "\n")); });
+        TextView ok = Kit.textButton(a, "Keep", "Keep the note", true, v -> { Ui.dismiss(d[0]); keep.accept(in.getText().toString().trim().replaceAll("\\s*\\n\\s*", "\n")); });
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, ear == null ? 1f : 1.4f);
         if (ear != null) p.leftMargin = Ui.dp(a, 8);
         row.addView(ok, p);

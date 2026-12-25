@@ -35,6 +35,22 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## Thirteen new things (25 Dec 2026)
+
+- **Volume boost and even volume** (player settings → Sound, and an audiobook's menu): 1.5×, 2× or 3×; quiet talk is lifted and loud scenes are held back. Kept apart for videos, podcasts and audiobooks.
+- **Clip digest** (Watch and Words): short scenes of your videos with one new word each, upright and full screen. Swipe up for the next, tap to keep the word.
+- **Reading aloud** (Reader options): speed, the phone's voices to choose from, a pause after each sentence.
+- **Translation without internet** (Settings → Dictionaries): Google's small translator on the phone, for when the PC does not answer. Marked with ≈: a rough help. Not for Latin and Ancient Greek.
+- **You know this from …**: on the word card, words you know in your other languages that look like it. "You know this" when the dictionaries give both the same meaning, else "Looks like".
+- **Old spellings**: Thür, étoit, dixo open the entry of today's word, and are coloured like it (`core/OldSpell.java`).
+- **Notes on a highlight** (hold a paragraph in the Reader): a line of your own under it, typed or spoken. With a book from the PC it goes to the PC too.
+- **Small window**: say the line again, play or pause, mark the line.
+- **In the car**: podcasts and audiobooks that are on the phone show in Android Auto (`Car.java`). Android Auto hides apps from outside Google's shop until "Unknown sources" is on in its developer settings; Settings → Watching and reading → In the car says how.
+- **Memory hint**: for a card missed three times, a short aid by the PC's AI or by yourself. It then stands under the answer.
+- **Worth mining** (Words): the common words you still lack, best first, each with the reason. The last list stays on the phone.
+- **Look up from any app**: a tile for the quick settings (Settings → Dictionaries → Look up from any app).
+- **Sleep timer**: the sound fades in the last minute; a shake of the phone gives ten more.
+
 ## Book files (25 Dec 2026)
 
 - "Open a file", "Add a folder", "Open with" and Share take EPUB, MOBI, AZW, AZW3, PRC, PDF, FB2 (also .fb2.zip), DOCX, ODT, RTF, HTML, Markdown and text. All are read on the phone, without the PC.

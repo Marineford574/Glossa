@@ -37,9 +37,39 @@ public class DownloadCheck extends Instrumentation {
             says.putString("own", own());
             says.putString("downloader", "works");
         } catch (Exception | LinkageError e) { says.putString("downloader", "broken: " + android.util.Log.getStackTraceString(e)); }
+        car();
+        try {                                                      // Google's translator: only written down, it needs Google's servers
+            Rough.engine.fetch("it");
+            says.putString("rough", String.valueOf(Rough.engine.translate("it", java.util.Collections.singletonList("Il gatto dorme."))));
+        } catch (Exception | LinkageError e) { says.putString("rough", String.valueOf(e)); }
         try { says.putString("youtube", fetch(REAL, 240) + ", yt-dlp " + App.get().prefs().getString("ytdlp_version", "as in the app")); }
         catch (Exception | LinkageError e) { says.putString("youtube", String.valueOf(e)); }
         finish(Activity.RESULT_OK, says);
+    }
+
+    /** Asks the app for its lists as Android Auto does, plays a sound from them, and looks whether the car's session says so. */
+    private void car() {
+        android.media.browse.MediaBrowser[] b = {null};
+        java.util.concurrent.BlockingQueue<String> q = new java.util.concurrent.LinkedBlockingQueue<>();
+        try {
+            runOnMainSync(() -> {
+                b[0] = new android.media.browse.MediaBrowser(getTargetContext(), new android.content.ComponentName(getTargetContext(), Car.class), new android.media.browse.MediaBrowser.ConnectionCallback() {
+                    @Override public void onConnected() { q.add("connected"); }
+                    @Override public void onConnectionFailed() { q.add("refused"); }
+                }, null);
+                b[0].connect();
+            });
+            String s = q.poll(15, java.util.concurrent.TimeUnit.SECONDS);
+            if (!"connected".equals(s)) throw new IOException("the car: " + s);
+            runOnMainSync(() -> b[0].subscribe(b[0].getRoot(), new android.media.browse.MediaBrowser.SubscriptionCallback() {
+                @Override public void onChildrenLoaded(String id, java.util.List<android.media.browse.MediaBrowser.MediaItem> l) { StringBuilder n = new StringBuilder(); for (android.media.browse.MediaBrowser.MediaItem m : l) n.append(m.getDescription().getTitle()).append(' '); q.add(n.toString().trim()); }
+                @Override public void onError(String id) { q.add("error " + id); }
+            }));
+            s = q.poll(15, java.util.concurrent.TimeUnit.SECONDS);
+            if (!"Go on Podcasts Audiobooks".equals(s)) throw new IOException("the lists: " + s);
+            says.putString("car", "works: " + s);
+        } catch (Exception | LinkageError e) { says.putString("car", "broken: " + android.util.Log.getStackTraceString(e)); }
+        finally { runOnMainSync(() -> { if (b[0] != null) b[0].disconnect(); }); }
     }
 
     /** -> how it ended: "done", or why not. */

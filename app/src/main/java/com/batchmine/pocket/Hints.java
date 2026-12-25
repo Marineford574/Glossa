@@ -54,9 +54,9 @@ final class Hints {
         TextView t = Ui.text(a, "", 18, Ui.TEXT);
         t.setTextIsSelectable(true);
         t.setLineSpacing(0, 1.2f);
-        l.addView(t);
+        Ui.add(l, t, 6);
         TextView who = Ui.hint(a, "");
-        l.addView(who);
+        Ui.add(l, who, 8);
         Flow bs = new Flow(a, 8);
         Dialog[] d = {null};
         Runnable[] draw = {null};
