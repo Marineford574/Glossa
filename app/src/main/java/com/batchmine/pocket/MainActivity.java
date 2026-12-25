@@ -973,18 +973,19 @@ public final class MainActivity extends Activity {
 
     private void weekBox(LinearLayout l) {
         int[] w = new int[7], r = new int[7];
-        String[] names = new String[7];
+        String[] names = new String[7], days = new String[7];
         int max = 1, tw = 0, tr = 0;
         java.util.Calendar c = java.util.Calendar.getInstance();
         for (int i = 6; i >= 0; i--) {
             String d = Stopwatch.day(c.getTimeInMillis());
+            days[i] = d;
             names[i] = c.getDisplayName(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.SHORT, Locale.getDefault());
             w[i] = Math.round(Stopwatch.seconds(d, "watch") / 60f); r[i] = Math.round(Stopwatch.seconds(d, "read") / 60f);
             max = Math.max(max, w[i] + r[i]); tw += w[i]; tr += r[i];
             c.add(java.util.Calendar.DAY_OF_MONTH, -1);
         }
-        if (tw + tr == 0) return;
-        l.addView(Ui.title(this, "This week"));
+        if (tw + tr == 0 && app.pc() == null) return;
+        l.addView(Kit.sectionHead(this, "This week", "Calendar", v -> DayCal.open(this, null)));
         LinearLayout card = Ui.card(this);
         LinearLayout bars = Ui.row(this);
         bars.setGravity(Gravity.BOTTOM);
@@ -1004,6 +1005,9 @@ public final class MainActivity extends Activity {
             nm.setGravity(Gravity.CENTER);
             nm.setPadding(0, Ui.dp(this, 4), 0, 0);
             col.addView(nm);
+            col.setContentDescription(names[k] + ", " + (w[k] + r[k]) + " minutes");
+            col.setBackground(Ui.press(0, 0, Ui.dp(this, 8)));
+            col.setOnClickListener(v -> DayCal.open(this, days[k]));
             bars.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         card.addView(bars);

@@ -61,7 +61,8 @@ final class Stopwatch {
 
     private static void addItem(String key, int s) {
         SharedPreferences sp = App.get().prefs();
-        sp.edit().putInt("swi_" + key, sp.getInt("swi_" + key, 0) + s).apply();
+        String day = "swd_" + day(System.currentTimeMillis()) + "_" + key;                 // and on which day (the calendar)
+        sp.edit().putInt("swi_" + key, sp.getInt("swi_" + key, 0) + s).putInt(day, sp.getInt(day, 0) + s).apply();
     }
 
     /** The same, for the video or book ITEM ("v:<file>" / "b:<id>"). */
@@ -176,12 +177,19 @@ final class Stopwatch {
         return out;
     }
 
-    /** Old days are dropped from the preferences after a month. */
+    /** Days older than a month leave the preferences (which are written every second while the clock runs) for the calendar's file. */
     static void tidy() {
         SharedPreferences sp = App.get().prefs();
         String cut = day(System.currentTimeMillis() - 40L * 86400000L);
+        Map<String, Integer> old = new LinkedHashMap<>();
+        for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+            String k = e.getKey();
+            int at = k.startsWith("sw_20") ? 3 : k.startsWith("swd_20") ? 4 : 0;
+            if (at > 0 && k.length() > at + 11 && k.substring(at, at + 10).compareTo(cut) < 0 && e.getValue() instanceof Integer) old.put(k, (Integer) e.getValue());
+        }
+        if (old.isEmpty() || !DayCal.keep(old)) return;
         SharedPreferences.Editor ed = sp.edit();
-        for (String k : sp.getAll().keySet()) if (k.startsWith("sw_20") && k.length() > 13 && k.substring(3, 13).compareTo(cut) < 0) ed.remove(k);
+        for (String k : old.keySet()) ed.remove(k);
         ed.apply();
     }
 }
