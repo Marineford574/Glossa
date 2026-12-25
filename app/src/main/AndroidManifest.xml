@@ -49,6 +49,7 @@
         <service android:name=".Jobs" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- while the phone charges on Wi-Fi: the sync, the next episodes, articles to read (24 Dec 2026) -->
         <service android:name=".Night" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".Ready" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity android:name=".AnkiReview" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- looking up a word from any app: the tile in the quick settings and its small sheet (25 Dec 2026) -->
         <service android:name=".Quick$Tile" android:exported="true" android:icon="@drawable/ic_mn_search" android:label="@string/tile_look" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

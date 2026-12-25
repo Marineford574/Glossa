@@ -251,6 +251,18 @@ public final class MainActivity extends Activity {
             return;
         }
         String what = open.substring(open.indexOf(':') + 1);
+        if (open.startsWith("tab:")) { tab = what; show(); return; }
+        if (open.startsWith("pcseries:") || open.startsWith("podshow:")) {      // a new transcript: LANG:its series or podcast
+            String l = what.substring(0, what.indexOf(':')), key = what.substring(l.length() + 1);
+            if (!l.equals(app.lang())) {
+                app.setLang(l);
+                ReadLib.reset(); WatchLib.reset();
+                setIntent(new Intent(getIntent()).putExtra("open", open));
+                recreate();
+            } else if (open.startsWith("pcseries:")) toPcSeries(key);
+            else { tab = "videos"; openPod = key; show(); }
+            return;
+        }
         if (open.startsWith("b:")) {
             if (new File(app.dir("books"), what + ".json").isFile()) startActivity(new Intent(this, Reader.class).putExtra("id", what));
             return;
@@ -529,6 +541,7 @@ public final class MainActivity extends Activity {
         Jobs.restore(this);
         Reminder.touch(this);
         Reminder.schedule(this);
+        Ready.schedule(this);
         Stopwatch.tidy();
         app.later(AutoBackup::maybe, 8000);                                 // when Home stands
         app.later(() -> News.maybe(app.lang()), 12000);
@@ -2645,6 +2658,8 @@ public final class MainActivity extends Activity {
         String night = Night.last();
         Ui.switchRow(g, "Get ready while charging", "On Wi-Fi, every few hours, without opening the app: the sync, the episodes you keep on the phone, new podcast episodes, articles, the weekly backup."
                 + (night.isEmpty() ? "" : "\n" + night), Night.on(), (b, on) -> { app.prefs().edit().putBoolean("night_on", on).apply(); Night.schedule(this); });
+        Ui.switchRow(g, "Say when the PC is done", "A notification when a transcript, subtitles or a video from the PC is ready and Glossa is not open. Looks every half hour, on Wi-Fi.",
+                Ready.on(), (b, on) -> Ready.enable(this, on));
         Ui.pickRow(g, "Going away", "Take along what you need for a trip", v -> Trip.open(this));
         Ui.add(l, g, 0);
         l.addView(Ui.hint(this, "Exchanged: known and looked-up words, waiting cards, where you stopped in videos and books, and the time you spent watching and reading."));

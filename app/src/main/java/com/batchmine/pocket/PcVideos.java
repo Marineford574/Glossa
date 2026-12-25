@@ -76,7 +76,7 @@ final class PcVideos {
         String[] pictures() { Item n = next(); String own = "own:" + OwnCover.series(name); return n.sid.isEmpty() ? new String[]{own, "poster:" + n.id} : new String[]{own, "cover:" + n.sid, "poster:" + n.id}; }
     }
 
-    private static final Map<String, List<Object>> RAW = new HashMap<>();
+    static final Map<String, List<Object>> RAW = new HashMap<>();
     static final Map<String, Long> ASKED = new HashMap<>();
     private static boolean busy;
     /** The PC did not answer the last time it was asked. */
@@ -92,6 +92,12 @@ final class PcVideos {
             RAW.put(lang, l);
         }
         return l;
+    }
+
+    /** Whether a video of the list has no lines yet. */
+    static boolean bare(String lang) {
+        for (Object o : raw(lang)) if (Json.arr(Json.obj(o).get("subs")).isEmpty()) return true;
+        return false;
     }
 
     /** Whether ID is in the list the PC gave (true as well when it has not answered: nothing is known then). */
@@ -129,7 +135,9 @@ final class PcVideos {
                 ASKED.put(lang, System.currentTimeMillis());
                 boolean other = l != null && !js.equals(Json.write(raw(lang)));
                 if (other) {
+                    List<Object> had = raw(lang);
                     RAW.put(lang, l);
+                    Ready.videos(lang, had, l);
                     app.bg(() -> { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's video list was not kept", e); } });
                 }
                 if (first || other || now || was != offline) changed.run();
