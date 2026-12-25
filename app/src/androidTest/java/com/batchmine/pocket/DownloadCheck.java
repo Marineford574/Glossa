@@ -87,7 +87,7 @@ public class DownloadCheck extends Instrumentation {
             }
         } finally { x.release(); }
         // the same through the app's player: it starts, and its place moves
-        android.content.Intent i = new android.content.Intent(getTargetContext(), Player.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("path", f.getPath());
+        android.content.Intent i = new android.content.Intent(getTargetContext(), Player.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("path", f.getPath()).putExtra("at", 1.5);       // (from a line on: without it the warm-up with the video's words comes first)
         Activity a = startActivitySync(i);
         Thread.sleep(5000);
         runOnMainSync(a::finish);
