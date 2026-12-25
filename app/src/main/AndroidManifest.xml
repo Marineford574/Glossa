@@ -50,6 +50,8 @@
         <!-- while the phone charges on Wi-Fi: the sync, the next episodes, articles to read (24 Dec 2026) -->
         <service android:name=".Night" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity android:name=".AnkiReview" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- the clip digest: short scenes with one new word each, swiped (25 Dec 2026) -->
+        <activity android:name=".Swipe" android:exported="false" android:screenOrientation="userPortrait" android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- the review by ear, with the screen off (24 Dec 2026) -->
         <service android:name=".Ear" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- a video on the TV (24 Dec 2026): the phone hands it over and stays the remote control; Google Cast finds its settings by the name below -->

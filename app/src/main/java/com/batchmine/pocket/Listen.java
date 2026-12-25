@@ -159,6 +159,7 @@ public final class Listen extends Service {
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Glossa Pocket · headphone mode").build());
         session.setActive(true);
         Exo m = mp = new Exo(this, true);
+        m.kind = !book.isEmpty() ? Loud.BOOK : App.get().prefs().getString("vpod_" + new java.io.File(path).getName(), "").isEmpty() ? Loud.VIDEO : Loud.POD;
         m.onReady = () -> {
             prepared = true;
             m.start();

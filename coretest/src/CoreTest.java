@@ -323,6 +323,8 @@ public class CoreTest {
       check("subsearch: episode name in a zip", SubSearch.matchesEpisode("show.s02e05.720p.srt", 2, 5) && !SubSearch.matchesEpisode("show.s02e06.srt", 2, 5) && SubSearch.matchesEpisode("show 2x05.srt", 2, 5), "");
       check("subsearch: another number in the name does not count", !SubSearch.matchesEpisode("2.broke.girls.s01e05.srt", 1, 2) && SubSearch.matchesEpisode("05 - la fuga.srt", 1, 5), "");
       subPick();
+      leveler();
+      oneNew();
       youtube();
       dictation();
     }
@@ -683,4 +685,47 @@ public class CoreTest {
         && !com.batchmine.pocket.core.SubPick.plausible(t.toString(), 1200) && !com.batchmine.pocket.core.SubPick.plausible(t.toString(), 6000) && !com.batchmine.pocket.core.SubPick.plausible("1\n00:00:01,000 --> 00:00:02,000\nx\n", 0), "");
   }
 
+  private static double loud(short[] x, int from, int to) { double s = 0; for (int i = from; i < to; i++) s += (double) x[i] * x[i]; return Math.sqrt(s / (to - from)) / 32768; }
+
+  /** One second of a tone in stereo for each loudness. */
+  private static short[] tones(double... high) {
+    short[] x = new short[high.length * 88200];
+    for (int i = 0; i < x.length; i++) x[i] = (short) (high[i / 88200] * 32767 * Math.sin((i / 2) * 2 * Math.PI * 220 / 44100));
+    return x;
+  }
+
+  /** Volume boost and even volume. */
+  static void leveler() {
+    com.batchmine.pocket.core.Leveler v = new com.batchmine.pocket.core.Leveler(44100, 2);
+    short[] x = tones(0.1);
+    double was = loud(x, 0, x.length);
+    v.run(x, x.length, 2f, false);
+    check("volume: twice as loud", Math.abs(loud(x, 0, x.length) / was - 2) < 0.02, loud(x, 0, x.length) / was);
+    x = tones(0.8);
+    v.reset(); v.run(x, x.length, 3f, false);
+    int top = 0; for (short s : x) top = Math.max(top, Math.abs(s));
+    check("volume: loud sound does not break up", top <= 32767 * 0.96 && loud(x, 0, x.length) > 0.6, top);
+    x = tones(0.04, 0.04, 0.04, 0.9, 0.9, 0.0005, 0.0005);
+    v.reset(); v.run(x, x.length, 1f, true);
+    double quiet = loud(x, 2 * 88200, 3 * 88200), music = loud(x, 4 * 88200, 5 * 88200), hiss = loud(x, 6 * 88200, 7 * 88200);
+    check("volume: whispering up, music down", quiet > 0.08 && music < 0.18 && music / quiet < 2, quiet + " " + music);
+    check("volume: hiss stays quiet", hiss < 0.0006, hiss);
+  }
+
+  private static Subs.Cue cue(double a, double b, String t) { return new Subs.Cue(a, b, t); }
+
+  /** The clips of the digest. */
+  static void oneNew() {
+    List<Subs.Cue> l = Arrays.asList(cue(0, 2, "Ciao a tutti quanti."), cue(3, 5, "Il gatto dorme."), cue(5.5, 8, "Dorme sempre, il gatto."), cue(9, 11, "Va bene così."),
+        cue(11.5, 13, "Prendi la scala e il martello."), cue(40, 41, "Martello!"), cue(60, 63, "Dammi subito quel martello, per favore."));
+    List<List<String>> f = Arrays.asList(Arrays.asList(), Arrays.asList("gatto"), Arrays.asList("gatto"), Arrays.asList(), Arrays.asList("scala", "martello"), Arrays.asList("martello"), Arrays.asList("martello"));
+    List<com.batchmine.pocket.core.OneNew.Clip> c = com.batchmine.pocket.core.OneNew.of(l, f);
+    check("clip digest: one for each word", c.size() == 2 && c.get(0).word.equals("gatto") && c.get(1).word.equals("martello"), c.size());
+    check("clip digest: with what is said around it, but nothing else new", c.get(0).from == 0 && c.get(0).to >= 2 && c.get(0).to <= 3 && c.get(0).times == 2, c.get(0).from + "-" + c.get(0).to);
+    check("clip digest: a line of one word is no clip", c.get(1).line == 6 && c.get(1).start == 60, c.get(1).line);
+    List<com.batchmine.pocket.core.OneNew.Clip> all = new ArrayList<>(c);
+    all.addAll(com.batchmine.pocket.core.OneNew.of(l.subList(6, 7), f.subList(6, 7)));
+    List<Integer> o = com.batchmine.pocket.core.OneNew.order(all, Arrays.asList("a", "a", "b"), new java.util.HashSet<>(Arrays.asList("gatto")));
+    check("clip digest: each word once, the ones shown lately at the end", o.size() == 2 && all.get(o.get(1)).word.equals("gatto"), o);
+  }
 }

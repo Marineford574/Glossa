@@ -236,6 +236,7 @@ public final class Player extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
         video = new Film(this);
+        video.exo.kind = isPod() ? Loud.POD : Loud.VIDEO;
         videoBox = new FrameLayout(this);
         videoBox.setBackgroundColor(0xFF000000);
         videoBox.addView(video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
@@ -1533,6 +1534,10 @@ public final class Player extends Activity {
         };
         redraw[0].run();
         l.addView(speedBox);
+        l.addView(Ui.section(this, "Sound"));
+        LinearLayout gs = Ui.group(this);
+        Loud.rows(gs, isPod() ? Loud.POD : Loud.VIDEO);
+        l.addView(gs);
         l.addView(Ui.section(this, "Subtitles"));
         LinearLayout g = Ui.group(this);
         Runnable again = () -> { shown = -2; spanCache.clear(); if (adapter != null) adapter.notifyDataSetChanged(); };

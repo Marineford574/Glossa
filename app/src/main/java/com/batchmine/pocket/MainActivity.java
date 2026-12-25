@@ -1369,6 +1369,7 @@ public final class MainActivity extends Activity {
             watchContinue(l, pcs, fs);
             pcShelf(l, pcs, 6);
             PcMore.coming(this, l, 3, () -> { watchTab = 2; show(); });
+            if (fs != null && fs.length > 0 || !pcs.isEmpty()) Kit.add(l, Kit.actionCard(this, "Clip digest", "Short scenes of your videos, each with one new word. Swipe up for the next.", "Open", v -> Swipe.open(this)));
         } else WatchLib.add(this, l, pcs);
         if (watchTab == 1 || (fs == null || fs.length == 0) && pcs.isEmpty()) {     // the ways to add a video of your own
             if (!pcs.isEmpty()) Ui.add(l, Kit.sectionHead(this, "On this phone", null, null), 8);
@@ -2428,6 +2429,7 @@ public final class MainActivity extends Activity {
         ts.add(Kit.tool(this, R.drawable.ic_q_school, "Grammar", "the grammar points, with what you are learning (from the PC)", null, v -> Grammar.page(this)));
         ts.add(Kit.tool(this, R.drawable.ic_q_states, "Word states", "your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", null, v -> wordStates()));
         ts.add(Kit.tool(this, R.drawable.ic_q_chart, "Statistics", "this week and Missing words (from the PC) and your words by state", null, v -> PcLists.stats(this)));
+        ts.add(Kit.tool(this, R.drawable.ic_mn_clip, "Clip digest", "short scenes of your videos with one new word each: swipe up for the next", null, v -> Swipe.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_mn_camera, "Read a picture", "read the text in a picture", null, v -> scanPicture()));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_q_bulb, "Next to mine", "videos and books with many sentences of one new word", null, v -> NextUp.mine(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_mn_search, "Search lines", "search the lines of every video and book on the PC", null, v -> PcMedia.search(this, null)));
