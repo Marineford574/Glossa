@@ -90,7 +90,7 @@ final class PcMore {
     private static Runnable redraw(MainActivity a) { return () -> { if (!a.isFinishing()) a.changed(); }; }
 
     /** What an empty list says: still asking, why it did not work, or NONE. */
-    private static String empty(String key, String asking, String none) {
+    static String empty(String key, String asking, String none) {
         String e = ERR.getOrDefault(key, "");
         return !ASKED.containsKey(key) ? asking : e.isEmpty() ? none : e;
     }
