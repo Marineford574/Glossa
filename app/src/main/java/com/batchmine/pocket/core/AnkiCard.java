@@ -7,8 +7,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * One side of an Anki card as a page (24 Dec 2026). AnkiDroid hands over the side already filled in, with its style; its sounds stand in it as
- * [anki:play:q:0] (older AnkiDroid: [sound:name]) and the card's files come as one list, pictures first, then the sounds of the question and the answer.
+ * One side of an Anki card as a page (24 Dec 2026). AnkiDroid hands over the side already filled in; the style belongs to its note type and is asked for
+ * by itself. The sounds stand in it as [sound:name] or [anki:play:q:0], and the card's files come as one list, pictures first, then the sounds of the
+ * question and the answer. The page is built as AnkiDroid builds its own (the same classes), so that what a design counts on is there.
  */
 public final class AnkiCard {
     private AnkiCard() { }
@@ -62,8 +63,21 @@ public final class AnkiCard {
 
     static String unescape(String s) { return s.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"); }
 
-    /** The whole page. ORD: which card of the note (its style may differ); PLAY: the small sign for a sound; its link is glossa://play/<name>. */
-    public static String page(String question, String answer, boolean back, List<String> media, int ord, boolean dark, String bg, String fg) {
+    private static final Pattern NIGHT = Pattern.compile("\\.night(?:_m|M)ode\\b"), FILE = Pattern.compile("url\\(\\s*[\"']?(?![a-z]+:|/|#)([^\"')]+?)[\"']?\\s*\\)", Pattern.CASE_INSENSITIVE);
+
+    /** The files a style needs from Anki's folder: its fonts and backgrounds. */
+    public static List<String> files(String css) {
+        List<String> out = new ArrayList<>();
+        Matcher m = FILE.matcher(css == null ? "" : css);
+        while (m.find()) add(out, m.group(1).trim());
+        return out;
+    }
+
+    /**
+     * The whole page. CSS: the style of the card's note type; ORD: which card of the note (its style may differ). A sound is a sign to tap as in AnkiDroid
+     * (.replay-button, which designs move, colour and press themselves); its link is glossa://play/<name>. BG and FG are for cards that do not say theirs.
+     */
+    public static String page(String question, String answer, String css, boolean back, List<String> media, int ord, boolean dark, String bg, String fg) {
         String side = back ? answer : question;
         List<String> all = new ArrayList<>();
         for (String m : media) if (isSound(m)) all.add(m);
@@ -76,21 +90,30 @@ public final class AnkiCard {
         b = new StringBuffer();
         while (s.find()) s.appendReplacement(b, Matcher.quoteReplacement(sign(unescape(s.group(1)))));
         s.appendTail(b);
-        String body = TYPE.matcher(b).replaceAll(""), night = dark ? " nightMode night_mode" : "";
+        String body = TYPE.matcher(b).replaceAll(""), night = dark ? " nightMode night_mode" : "", style = css == null ? "" : css.replace("</style", "<\\/style");
+        boolean own = NIGHT.matcher(style + side).find();                          // the design has a night look of its own
         return "<!doctype html><html class=\"mobile android linux js" + night + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                + "<style>html{background:" + bg + "}body{margin:0;padding:14px 16px 28px;background:" + bg + ";color:" + fg + ";font-family:sans-serif;overflow-wrap:break-word}"
-                + "img{max-width:100%;height:auto;max-height:55vh}#typeans{display:none}"
-                + "a.glossa-play{display:inline-flex;width:40px;height:40px;margin:4px;border-radius:50%;border:1.5px solid currentColor;align-items:center;justify-content:center;text-decoration:none;color:inherit;opacity:.75;vertical-align:middle}"
-                + "a.glossa-play:after{content:\"\";margin-left:3px;border-style:solid;border-width:7px 0 7px 12px;border-color:transparent transparent transparent currentColor}</style></head>"
-                + "<body class=\"card card" + (ord + 1) + night + "\"><div id=\"qa\">" + body + "</div>"
+                + "<style>body{margin:0;padding:0;background:" + bg + ";color:" + fg + ";font-family:sans-serif;overflow-wrap:break-word}#qa{margin:.5em}"
+                + "li{text-align:start}pre{text-align:left}img,video{max-width:100%}img{max-height:90vh}#typeans{display:none}"
+                + ".replay-button{display:inline-block;margin:3px;color:inherit;text-decoration:none;vertical-align:middle}.replay-button svg{width:40px;height:40px;vertical-align:middle}"
+                + ".replay-button svg circle{fill:none;stroke:currentColor;stroke-width:2}.replay-button svg path{fill:currentColor}"
+                + "body.glossa-night{background:" + bg + ";color:" + fg + "}</style>"
+                + "<style>" + style + "</style></head>"
+                + "<body class=\"card card" + (ord + 1) + night + " mathjax-rendered\">"
+                + (dark && !own ? DIM : "") + "<div id=\"qa\" dir=\"auto\">" + body + "</div>"
                 + (back ? "<script>(function(){var a=document.getElementById('answer');if(a)a.scrollIntoView()})()</script>" : "") + "</body></html>";
     }
+
+    /** At night a design without a night look keeps its own colours when it is dark already; a white one gets the app's. */
+    private static final String DIM = "<script>(function(){var c=(getComputedStyle(document.body).backgroundColor.match(/[\\d.]+/g)||[]).map(Number);"
+            + "if(c.length>2&&c[3]!==0&&.3*c[0]+.59*c[1]+.11*c[2]>110)document.body.className+=' glossa-night'})()</script>";
 
     private static String sign(String name) {
         if (name == null) return "";
         String to;
         try { to = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"); } catch (java.io.UnsupportedEncodingException e) { return ""; }
-        return "<a class=\"glossa-play\" href=\"glossa://play/" + to + "\" aria-label=\"Play the sound\"></a>";
+        return "<a class=\"replay-button soundLink\" href=\"glossa://play/" + to + "\" aria-label=\"Play the sound\"><svg class=\"playImage\" width=\"40\" height=\"40\" viewBox=\"0 0 64 64\">"
+                + "<circle cx=\"32\" cy=\"32\" r=\"29\"/><path d=\"M56.502,32.301l-37.502,20.101l0.329,-40.804l37.173,20.703Z\"/></svg></a>";
     }
 
     /** "<\u206810\u2069m" and the like as they are read: without the marks for the direction of the text. */

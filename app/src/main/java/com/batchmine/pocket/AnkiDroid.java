@@ -155,7 +155,28 @@ public final class AnkiDroid {
         long note; int ord;
         String[] when = new String[0];                           // when it comes back after Again, Hard, Good, Easy
         List<String> media = new ArrayList<>();
-        String question = "", answer = "";
+        String question = "", answer = "", css = "";
+    }
+
+    private static final java.util.Map<Long, String> STYLES = new java.util.concurrent.ConcurrentHashMap<>();       // note type -> its style; asked again with each deck (styles())
+
+    static void styles() { STYLES.clear(); }
+
+    /** The design of T's note type (its style sheet): AnkiDroid leaves it out of the card's sides. "" when it does not say. */
+    static String css(Context c, Turn t) {
+        long type;
+        try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(NOTES, String.valueOf(t.note)), new String[]{"mid"}, null, null, null)) {
+            if (k == null || !k.moveToFirst()) return "";
+            type = k.getLong(0);
+        } catch (RuntimeException e) { return ""; }
+        String s = STYLES.get(type);
+        if (s != null) return s;
+        try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(MODELS, String.valueOf(type)), new String[]{"css"}, null, null, null)) {
+            s = k != null && k.moveToFirst() ? k.getString(0) : null;
+        } catch (RuntimeException ignored) { /* the card comes without its design */ }
+        if (s == null) return "";
+        STYLES.put(type, s);
+        return s;
     }
 
     private static IOException refused(RuntimeException e) {
@@ -204,7 +225,7 @@ public final class AnkiDroid {
             if (sides) for (Turn t : out)
                 try (Cursor k = c.getContentResolver().query(card(t), new String[]{"question", "answer"}, null, null, null)) {
                     if (k == null || !k.moveToFirst()) throw new IOException("AnkiDroid did not give the card");
-                    t.question = k.getString(0); t.answer = k.getString(1);
+                    t.question = k.getString(0); t.answer = k.getString(1); t.css = css(c, t);
                 }
         } catch (RuntimeException e) { throw refused(e); }
         return out;
