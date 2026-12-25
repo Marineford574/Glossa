@@ -76,6 +76,8 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.9.5'
     // sends a video to the TV (CastScreen.java): Google Cast
     implementation 'com.google.android.gms:play-services-cast-framework:22.3.1'
+    // reads the text of PDFs (Pdf.java). BouncyCastle, which it brings along, is only for PDFs locked with a certificate, and would double the size of the app
+    implementation('com.tom-roush:pdfbox-android:2.0.27.0') { exclude group: 'org.bouncycastle' }
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

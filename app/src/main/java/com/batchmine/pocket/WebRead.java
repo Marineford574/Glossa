@@ -85,12 +85,23 @@ final class WebRead {
     static Book fetch(String url) throws IOException {
         Got g = get(url, "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5");
         Book b;
-        if (g.type.startsWith("application/epub")) b = Book.fromEpub(new java.io.ByteArrayInputStream(g.raw), "Book");
-        else if (g.type.startsWith("text/plain")) b = Book.fromText(Article.decode(g.raw, g.type), g.at.replaceFirst("[?#].*$", "").replaceFirst(".*/", ""));
+        String name = g.at.replaceFirst("[?#].*$", "").replaceFirst(".*/", "");
+        if (g.type.startsWith("application/") && !g.type.contains("html") && !g.type.contains("xml;") && !g.type.endsWith("xml")) b = file(g, name);
+        else if (g.type.startsWith("text/plain")) b = Book.fromText(Article.decode(g.raw, g.type), name);
         else if (!g.type.contains("html") && !g.type.contains("xml") && !g.type.equals("null")) throw new IOException("This is not a page of text (" + g.type.replaceFirst(";.*", "") + ").");
         else b = Article.parse(Article.decode(g.raw, g.type), g.at);
         b.source = url;
         return b;
+    }
+
+    /** The link leads to a book file (an EPUB, a PDF, a Kindle book …). */
+    private static Book file(Got g, String name) throws IOException {
+        File f = new File(App.get().getCacheDir(), "web" + java.util.UUID.randomUUID());
+        try {
+            java.nio.file.Files.write(f.toPath(), g.raw);
+            return BookAdd.open(f, name.isEmpty() ? "Book" : name, App.get().lang()).book;
+        } catch (BookAdd.Scan e) { e.drop(); throw e.pages > 0 && Ocr.can(e.lang) ? new IOException("The pages of this PDF are pictures. Download it in the browser, then open the file with Glossa: it can read pictures too.") : e; }
+        finally { f.delete(); }
     }
 
     /** What an address on the internet gave: AT is where it was in the end. */
@@ -116,7 +127,7 @@ final class WebRead {
                 Got g = new Got();
                 g.type = String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);
                 g.at = at;
-                try (InputStream in = c.getInputStream()) { g.raw = all(in); }
+                try (InputStream in = c.getInputStream()) { g.raw = all(in, g.type.startsWith("application/") ? MOST * 5 : MOST); }
                 return g;
             } finally { c.disconnect(); }
         }
@@ -126,10 +137,10 @@ final class WebRead {
     /** What went wrong, in words. */
     static String why(Exception e) { return e instanceof java.net.UnknownHostException ? "No internet, or there is no such site." : e instanceof java.net.SocketTimeoutException ? "The site did not answer in time." : MainActivity.explain(e); }
 
-    private static byte[] all(InputStream in) throws IOException {
+    private static byte[] all(InputStream in, int most) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         byte[] buf = new byte[1 << 15];
-        for (int n; (n = in.read(buf)) > 0; ) { o.write(buf, 0, n); if (o.size() > MOST) throw new IOException("The page is too big."); }
+        for (int n; (n = in.read(buf)) > 0; ) { o.write(buf, 0, n); if (o.size() > most) throw new IOException("The page is too big."); }
         return o.toByteArray();
     }
 }

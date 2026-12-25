@@ -105,8 +105,11 @@ public final class Book {
     }
 
     public static String decode(byte[] raw) {
+        if (raw.length > 1 && (raw[0] == -1 && raw[1] == -2 || raw[0] == -2 && raw[1] == -1)) return new String(raw, StandardCharsets.UTF_16);      // "Unicode", as Windows' Notepad saves it
         String s = new String(raw, StandardCharsets.UTF_8);
-        if (s.indexOf('\uFFFD') >= 0) {
+        int bad = 0, good = 0;                                              // a slip or two in a UTF-8 file: it is still one
+        for (int i = 0; i < s.length(); i++) { char c = s.charAt(i); if (c == '\uFFFD') bad++; else if (c > 127) good++; }
+        if (bad > 0 && bad * 20 > good) {
             String sj = new String(raw, Charset.forName("windows-31j"));                       // Aozora Bunko and many Japanese .txt files are Shift-JIS
             int jp = 0, other = 0;
             for (int i = 0; i < sj.length(); i++) { char ch = sj.charAt(i); if (ch >= 0x2000) jp++; else if (ch > 127) other++; }       // jp: kana, kanji, full-width and CJK marks; other: Latin letters with accents
@@ -198,7 +201,7 @@ public final class Book {
         s = s.replaceAll("(?is)<(script|style|head)[^>]*>.*?</\\1>", " ")
              .replaceAll("(?is)<rt[^>]*>.*?</rt>", "")
              .replaceAll("(?i)<br\\s*/?>", "\n")
-             .replaceAll("(?i)</?(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt|figcaption|pre)\\b[^>]*>", "\n\n");
+             .replaceAll("(?i)</?(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt|figcaption|pre|mbp:pagebreak)\\b[^>]*>", "\n\n");
         for (String block : s.split("\\n\\s*\\n")) {
             String t = text(block);
             if (!t.isEmpty()) out.add(t);
@@ -207,18 +210,21 @@ public final class Book {
     }
 
     static String text(String html) {
-        String t = html.replaceAll("<[^>]+>", "");
-        t = t.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
-             .replace("&#39;", "'").replace("&shy;", "").replace("\u00AD", "");
-        Matcher m = Pattern.compile("&#(x?)([0-9a-fA-F]+);").matcher(t);
-        StringBuffer sb = new StringBuffer();
-        while (m.find()) {
-            int cp;
-            try { cp = Integer.parseInt(m.group(2), m.group(1).isEmpty() ? 10 : 16); } catch (NumberFormatException e) { cp = '?'; }
-            m.appendReplacement(sb, Matcher.quoteReplacement(new String(Character.toChars(cp))));
+        return tidy(EpubMeta.unescape(html.replaceAll("<[^>]+>", "")));
+    }
+
+    private static final String[] JOINED = {"ff", "fi", "fl", "ffi", "ffl", "st", "st"};
+
+    /** One line, without soft hyphens, and with letters printed as one (ﬁ, ﬂ) as two: no dictionary knows them otherwise. */
+    static String tidy(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\u00AD') continue;
+            if (c >= '\uFB00' && c <= '\uFB06') b.append(JOINED[c - 0xFB00]);
+            else b.append(c == '\u00A0' ? ' ' : c);
         }
-        m.appendTail(sb);
-        return sb.toString().replace("&amp;", "&").replaceAll("\\s+", " ").trim();
+        return b.toString().replaceAll("\\s+", " ").trim();
     }
 
     private static String attr(String tag, String name) {

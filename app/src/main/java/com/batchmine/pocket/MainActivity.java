@@ -18,6 +18,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.batchmine.pocket.core.Book;
+import com.batchmine.pocket.core.BookFile;
 import com.batchmine.pocket.core.Dict;
 import com.batchmine.pocket.core.Json;
 import com.batchmine.pocket.core.Lang;
@@ -1147,7 +1148,7 @@ public final class MainActivity extends Activity {
 
     void closeBook() { openBookId = null; show(); }
 
-    void pickBook() { pick(REQ_BOOK, new String[]{"application/epub+zip", "text/plain"}, false); }
+    void pickBook() { pick(REQ_BOOK, new String[]{"*/*"}, false); }           // (Android has no name for most kinds of books: anything narrower would grey them out)
 
     void pickPhotos() {
         if (noReader()) return;
@@ -1417,7 +1418,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Copies and transcriptions move on: the page is drawn again when one starts or ends, the numbers on it change by themselves. */
-    private final Jobs.Listener jobs = state -> { if (state && !isFinishing() && ("videos".equals(tab) || "settings".equals(tab) && "DICTIONARIES".equals(this.settingsSec))) show(); };
+    private final Jobs.Listener jobs = state -> { if (state && !isFinishing() && "books".equals(tab) && openBookId == null) changedLater(); else if (state && !isFinishing() && ("videos".equals(tab) || "settings".equals(tab) && "DICTIONARIES".equals(this.settingsSec))) show(); };
 
     void playPc(PcVideos.Series s, PcVideos.Item i) {
         List<Map<String, Object>> rest = new ArrayList<>();
@@ -3062,7 +3063,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** A folder of books (EPUB / text) and its subfolders: each book is read in; the subfolder it was in becomes a tag. */
+    /** A folder of books and its subfolders: each book is read in, once if it is there in several kinds of files; the subfolder it was in becomes a tag. */
     private void addBookFolder(Uri tree, boolean remember) {
         String lang = app.lang();
         Ui.toast(this, "Looking through the folder…");
@@ -3070,14 +3071,15 @@ public final class MainActivity extends Activity {
             Folders.Result r = Folders.walk(this, tree);
             if (remember) Folders.remember(this, tree, "book", r.rootName);
             java.util.Set<String> seen = Folders.seen(this, "book");
-            int added = 0, failed = 0;
+            int added = 0, failed = 0, scans = 0;
+            Map<String, List<String>> beside = new java.util.HashMap<>();
+            for (Folders.Item it : r.files) beside.computeIfAbsent(String.join("/", it.rel), k -> new ArrayList<>()).add(it.name);
             for (Folders.Item it : r.files) {
-                String low = it.name.toLowerCase(Locale.ROOT);
-                if (!(low.endsWith(".epub") || low.endsWith(".txt"))) continue;
+                if (!BookFile.inFolder(it.name) || BookFile.better(it.name, beside.get(String.join("/", it.rel)))) continue;
                 String id0 = it.uri.toString();
                 if (seen.contains(id0)) continue;
                 try {
-                    String bid = addBookFrom(it.uri, it.name, lang);
+                    String bid = BookAdd.from(this, it.uri, it.name, lang);
                     seen.add(id0);
                     added++;
                     if (it.rel.length > 0) {                                        // the folder it was in is a tag
@@ -3087,11 +3089,16 @@ public final class MainActivity extends Activity {
                         String tg = com.batchmine.pocket.core.Meta.tag(it.rel[0]);
                         if (!tg.isEmpty() && !tags.contains(tg)) { tags.add(tg); Map<String, Object> f = new java.util.LinkedHashMap<>(); f.put("tags", tags); com.batchmine.pocket.core.Meta.update(e, f, System.currentTimeMillis()); Details.put(key, e); }
                     }
-                } catch (IOException | RuntimeException e) { failed++; }
+                } catch (BookAdd.Scan e) { e.drop(); seen.add(id0); scans++; }
+                catch (IOException | RuntimeException e) { failed++; }
             }
             Folders.markSeen(this, "book", seen);
-            int a = added, f2 = failed;
-            app.post(() -> { Ui.toast(this, a == 0 ? (f2 > 0 ? f2 + " book(s) could not be read" : "Nothing new in “" + r.rootName + "”") : a + " book(s) added from “" + r.rootName + "”" + (f2 > 0 ? " (" + f2 + " could not be read)" : "")); show(); });
+            int a = added, f2 = failed, s2 = scans;
+            app.post(() -> {
+                Ui.toast(this, (a == 0 ? (f2 > 0 ? f2 + " book(s) could not be read" : s2 > 0 ? "No new text in “" + r.rootName + "”" : "Nothing new in “" + r.rootName + "”") : a + " book(s) added from “" + r.rootName + "”" + (f2 > 0 ? " (" + f2 + " could not be read)" : ""))
+                        + (s2 > 0 ? ". " + s2 + " scanned PDF(s) left out: open them one by one with “Open a file”" : ""));
+                show();
+            });
         });
     }
 
@@ -3201,15 +3208,14 @@ public final class MainActivity extends Activity {
         if (!"content".equals(u.getScheme())) return;
         String name = nameOf(u), low = name.toLowerCase(Locale.ROOT);
         if (Player.isSub(name)) { addVideos(java.util.Collections.singletonList(u)); return; }
-        boolean epub = low.endsWith(".epub") || type != null && type.startsWith("application/epub");
-        if (!epub && !low.endsWith(".txt") && !"text/plain".equals(type)) { Ui.toast(this, "Glossa opens books (EPUB, text) and subtitles"); return; }
-        String as = epub && !low.endsWith(".epub") ? name + ".epub" : name, lang = app.lang();
+        String as = name.indexOf('.') < 0 && type != null && type.startsWith("text/html") ? name + ".html" : name, lang = app.lang();
         Ui.toast(this, "Reading the book…");
         app.bg(() -> {
             try {
-                String id = addBookFrom(u, as, lang);
+                String id = BookAdd.from(this, u, as, lang);
                 app.post(() -> { show(); startActivity(new Intent(this, Reader.class).putExtra("id", id)); });
-            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", explain(e))); }
+            } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
+            catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", explain(e))); }
         });
     }
 
@@ -3385,38 +3391,12 @@ public final class MainActivity extends Activity {
         Ui.toast(this, "Reading the book…");
         app.bg(() -> {
             try {
-                String id = addBookFrom(u, name, lang);
+                String id = BookAdd.from(this, u, name, lang);
                 String title = Book.read(new File(app.dir("books"), id + ".json")).title;
                 app.post(() -> { Ui.toast(this, "“" + title + "” added"); show(); });
-            } catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", explain(e))); }
+            } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
+            catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", explain(e))); }
         });
-    }
-
-    /** Reads one EPUB or text file into the books (on a background thread); an EPUB's cover, author, year and description are kept too. Returns the book's id. */
-    private String addBookFrom(Uri u, String name, String lang) throws IOException {
-        boolean epub = name.toLowerCase(Locale.ROOT).endsWith(".epub");
-        Book bk;
-        try (InputStream in = getContentResolver().openInputStream(u)) {
-            if (in == null) throw new IOException("could not open " + name);
-            String stem = name.replaceAll("\\.[^.]+$", "");
-            bk = epub ? Book.fromEpub(in, stem) : Book.fromText(Book.decode(readAll(in)), stem);
-        }
-        if (bk.chapters.isEmpty()) throw new IOException("no text found in " + name);
-        bk.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
-        if (bk.lang.isEmpty() || !bk.lang.equals(lang)) bk.lang = lang;
-        bk.write(new File(app.dir("books"), bk.id + ".json"));
-        if (epub) {
-            try (InputStream again = getContentResolver().openInputStream(u)) {
-                byte[] pic = com.batchmine.pocket.core.EpubCover.extract(again);
-                if (pic != null) try (java.io.FileOutputStream fo = new java.io.FileOutputStream(coverFile(bk.id))) { fo.write(pic); }
-            } catch (IOException | RuntimeException ignored) { /* no cover: the lettered one is used */ }
-            try (InputStream again = getContentResolver().openInputStream(u)) {                  // the author, year and description the book says about itself
-                Map<String, String> m = com.batchmine.pocket.core.EpubMeta.read(again);
-                Map<String, Object> e = Details.get(Details.bookKey(bk.id));
-                if (com.batchmine.pocket.core.Meta.fromEpub(e, m, System.currentTimeMillis())) Details.put(Details.bookKey(bk.id), e);
-            } catch (IOException | RuntimeException ignored) { /* no details in the file */ }
-        }
-        return bk.id;
     }
 
     private void addVideos(List<Uri> uris) {

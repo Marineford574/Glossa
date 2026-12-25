@@ -66,6 +66,7 @@ jobs:
   # Emulator check (13 Dec 2026): the new app is started on an Android 14 emulator before it is offered to your phone.
   # It opens, gets a shared text and a shared link, and every screen it shows is photographed (artifact "screens").
   # A short video plays too (.github/check/clip.mkv), and its place must have moved: that is the only test of the real video engine.
+  # A PDF and a Kindle book are opened as from the Files app (.github/check/books.sh).
   # A crash fails the run, and then no release is made, so a broken build never reaches the phone.
   check:
     needs: build
@@ -102,7 +103,9 @@ jobs:
             adb shell input keyevent KEYCODE_BACK; sleep 2
             adb shell input swipe 900 1200 150 1200 200; sleep 3; adb exec-out screencap -p > screens/4-library.png
             adb shell input swipe 900 1200 150 1200 200; sleep 3; adb exec-out screencap -p > screens/5-next.png
+            sh .github/check/books.sh
             adb root; sleep 3
+            adb shell "cat /data/data/com.batchmine.pocket/files/books/*.json" > screens/books.json
             adb push .github/check/clip.mkv "/sdcard/Android/data/com.batchmine.pocket/files/videos/Prova S01E01.mkv"
             adb shell "am start -W -n com.batchmine.pocket/.Player --es path '/sdcard/Android/data/com.batchmine.pocket/files/videos/Prova S01E01.mkv'"
             sleep 12; adb exec-out screencap -p > screens/6-video.png
@@ -111,6 +114,7 @@ jobs:
             adb shell dumpsys media_session > screens/media.txt
             adb logcat -d > screens/logcat.txt
             if grep -q "FATAL EXCEPTION" screens/logcat.txt; then grep -A30 "FATAL EXCEPTION" screens/logcat.txt; echo "::error::Glossa Pocket crashed on the emulator (screens/logcat.txt)"; exit 1; fi
+            grep -q "Tri sina" screens/books.json && grep -q "Prüfbuch" screens/books.json || { cut -c1-300 screens/books.json; grep -i "glossa\|pdfbox" screens/logcat.txt | tail -40; echo "::error::A PDF or a Kindle book did not open on the emulator"; exit 1; }
             grep -Eq 'value="([2-9]|[12][0-9])\.' screens/video-place.txt || { echo "::error::The video did not play on the emulator (screens/6-video.png)"; exit 1; }
             adb shell pidof com.batchmine.pocket || { echo "::error::Glossa Pocket is not running after the check"; exit 1; }
       - uses: actions/upload-artifact@v4

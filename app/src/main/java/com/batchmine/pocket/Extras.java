@@ -117,6 +117,7 @@ final class Extras {
         Stream.register();                                 // copies go on after the app was closed (24 Dec 2026)
         PcPods.register();
         PcWork.register();
+        BookAdd.register();                                // a scanned book is read page by page (25 Dec 2026)
         Study.register();                                  // warm-up before an episode, wrap-up after it
     }
 }

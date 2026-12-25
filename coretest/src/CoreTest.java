@@ -563,6 +563,7 @@ public class CoreTest {
     practise();
     ankiCard();
     onTv();
+    BooksTest.run();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }
