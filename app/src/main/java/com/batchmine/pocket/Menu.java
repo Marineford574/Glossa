@@ -234,6 +234,9 @@ final class Menu {
         if (l.startsWith("copy the text") || l.startsWith("copy it") || l.startsWith("copy text")) return R.drawable.ic_mn_copy;
         if (l.startsWith("copy") || l.startsWith("keep") || l.startsWith("download") || l.startsWith("get ")) return R.drawable.ic_mn_down;
         if (l.startsWith("mark") || l.startsWith("watched") || l.startsWith("heard") || l.startsWith("finished") || l.contains("i know it") || l.startsWith("switch on")) return R.drawable.ic_mn_check;
+        if (l.startsWith("move up") || l.contains("to the top")) return R.drawable.ic_mn_up;
+        if (l.contains("audio") || l.contains("aloud")) return R.drawable.ic_rd_listen;
+        if (l.contains("difficulty")) return R.drawable.ic_mn_info;
         if (l.contains("shelf") || l.startsWith("put away") || l.startsWith("move to") || l.contains("folder")) return R.drawable.ic_q_shelf;
         if (l.startsWith("move up") || l.startsWith("to the top") || l.equals("up") || l.startsWith("first")) return R.drawable.ic_mn_up;
         if (l.startsWith("move down") || l.equals("down") || l.startsWith("last")) return R.drawable.ic_mn_downarrow;

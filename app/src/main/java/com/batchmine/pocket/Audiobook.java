@@ -511,6 +511,7 @@ final class Audiobook {
         Menu.segRow(m.group(), "Volume boost", Loud.NAMES, loud, i -> { sp.edit().putFloat("loud_boost_" + Loud.BOOK, Loud.STEPS[i]).apply(); louder(); });
         int left = (int) Math.max(0, (Listen.sleepAt - System.currentTimeMillis() + 59999) / 60000);
         m.item(R.drawable.ic_mn_moon, "Sleep timer", null, left > 0 ? left + " min left" : "off", this::sleep);
+        if (!key.isEmpty() && here()) m.item(R.drawable.ic_mn_queue, "Add to the listening queue", "With podcasts and episodes, one after the other", null, () -> Later.put(a, () -> Later.book(key, book.title, book.lang), false, null));
         if (synced()) m.item(R.drawable.ic_nav_book, "Read from the page I am on", null, null, () -> { int[] h = page.here(); from(h[1], h[0], 0); });
         else sync(m);
         m.head("");

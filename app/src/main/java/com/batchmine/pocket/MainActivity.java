@@ -1537,6 +1537,8 @@ public final class MainActivity extends Activity {
         List<String> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
         names.add("▶  Play from the start"); acts.add(() -> PcPods.play(this, e, 0));
         names.add(e.copy ? "Take it off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (e.copy) { PcPods.drop(e); show(); } else PcPods.copy(this, java.util.Collections.singletonList(e)); });
+        names.add("Add to the listening queue"); acts.add(() -> Later.pod(this, e, false, this::changed));
+        names.add("Play it next\nIn the listening queue"); acts.add(() -> Later.pod(this, e, true, this::changed));
         if (e.here != null) { names.add(e.done ? "Mark as not heard" : "Mark as heard"); acts.add(() -> { markWatched(e.here, !e.done); show(); }); }
         if (e.here != null && !e.lines()) { names.add("Make a transcript…"); acts.add(() -> makeSubs(e.here)); }
         Ui.actions(this, new Ui.Head(Kit.sized(podPicture(e.show, 0f), 52, 52), e.title, e.show.title), names.toArray(new String[0]), k -> acts.get(k).run());
@@ -1547,6 +1549,8 @@ public final class MainActivity extends Activity {
     private View podcasts(LinearLayout l) {
         List<PcPods.Show> ss = pods();
         jobsCard(l);
+        View waits = Later.card(this, this::changed);
+        if (waits != null) Ui.add(l, waits, 14);
         if (ss.isEmpty()) {
             Kit.add(l, Kit.actionCard(this, "Find podcasts", "For learners, by name, or the most heard ones. New episodes come to the phone by themselves.", "Find", v -> PodFind.open(this)));
             if (app.pc() == null) Kit.add(l, Kit.actionCard(this, "Link the PC", "Its podcasts and the condensed audio of your series then show here too, to stream or to copy.", "Link", v -> toSettings()));
@@ -1796,6 +1800,8 @@ public final class MainActivity extends Activity {
         names.add("▶  Play from the start"); acts.add(() -> Stream.play(this, i.raw, 0, null, null));
         names.add(i.copy ? "Take the copy off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (i.copy) removeCopy(i); else copyPc(java.util.Collections.singletonList(i)); });
         if (i.subs() > 0) { names.add("Condensed audio to the phone (only what is said)"); acts.add(() -> PcPods.condensed(this, java.util.Collections.singletonList(i))); }
+        String ql = app.lang();
+        names.add("Add to the listening queue\nOnly its sound, after what is in there"); acts.add(() -> Later.put(this, () -> Later.video(i.here != null ? i.here : Stream.link(i.raw, -1, null, null), i.subject(), SeriesPage.shown(s.name), ql, "poster:" + i.id), false, this::changed));
         if (i.here != null) { names.add(i.done ? "Mark as not watched" : "Mark as watched"); acts.add(() -> { markWatched(i.here, !i.done); show(); }); }
         if (i.here != null) { names.add("Find subtitles on the internet"); acts.add(() -> findSubs(i.here)); names.add("Make subtitles…"); acts.add(() -> makeSubs(i.here)); }
         Ui.actions(this, new Ui.Head(Kit.sized(pcPicture(0, i.label(), 0f, "poster:" + i.id), 84, 48), i.subject(), SeriesPage.shown(s.name)), names.toArray(new String[0]), k -> acts.get(k).run());
@@ -2251,6 +2257,7 @@ public final class MainActivity extends Activity {
         if (app.prefs().getFloat("vpos_" + f.getName(), 0) > 5) { names.add("From the beginning"); acts.add(() -> { app.prefs().edit().putFloat("vpos_" + f.getName(), 0).apply(); openVideo(f); }); }
         names.add(done ? "Mark as not watched" : "Mark as watched"); acts.add(() -> { markWatched(f, !done); show(); });
         names.add("Add to a playlist…"); acts.add(() -> addToPlaylist(f));
+        names.add("Add to the listening queue\nOnly its sound, after what is in there"); acts.add(() -> Later.put(this, () -> Later.video(f, vepisode(f).isEmpty() ? vtitle(f) : vepisode(f), vepisode(f).isEmpty() ? "" : vtitle(f), app.lang(), "thumb:" + f.getPath()), false, this::changed));
         names.add("Find subtitles\nOn the internet, through the PC"); acts.add(() -> findSubs(f));
         names.add("Make subtitles…\nWith Whisper on the PC, Groq or Azure"); acts.add(() -> makeSubs(f));
         names.add("Language: " + (vlang(f).isEmpty() ? "not set" : Lang.name(vlang(f)))); acts.add(() -> pickVideoLang(f));

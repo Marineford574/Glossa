@@ -1849,7 +1849,9 @@ public final class Player extends Activity {
     /** At the end of a video: the next of its series or playlist starts. */
     private void playNextInQueue() {
         if (Listen.sleepEnd) { Listen.sleepEnd = false; asleep(); return; }              // the sleep timer: it stops here
-        if (queue == null || queue.length == 0 || isFinishing()) return;
+        if (isFinishing()) return;
+        if (app.prefs().getBoolean("vdone_" + file.getName(), false) && Later.over(this, file.getName())) { finish(); return; }      // it was from the listening queue, which goes on as sound
+        if (queue == null || queue.length == 0) return;
         Intent i = new Intent(this, Player.class);
         i.putExtra("path", queue[0]);
         if (queue.length > 1) i.putExtra("queue", java.util.Arrays.copyOfRange(queue, 1, queue.length));
