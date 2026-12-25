@@ -1032,6 +1032,7 @@ public final class MainActivity extends Activity {
             r.setOnClickListener(v -> reviewLines(f));
             g.addView(r);
         }
+        Ui.add(l, Kit.textButton(this, "▶  Hear them as one audio", "Hear them as one audio", false, v -> HardAudio.show(this, this::show)), 8);
         Ui.add(l, g, 8);
     }
 

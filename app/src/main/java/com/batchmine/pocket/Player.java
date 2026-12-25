@@ -265,7 +265,8 @@ public final class Player extends Activity {
             cover.setAlpha(0.85f);
             cover.setContentDescription("Cover");
             videoBox.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            PcPics.into(cover, "podcover:" + podShow());
+            if (podShow().equals(HardAudio.SHOW)) { cover.setScaleType(ImageView.ScaleType.CENTER); cover.setImageDrawable(Ui.icon(this, R.drawable.ic_pl_star, 72, 0xFFF5C211).getDrawable()); cover.setColorFilter(0xFFF5C211); }
+            else PcPics.into(cover, "podcover:" + podShow());
         }
         video.setOnClickListener(v -> { if (!stacked && !uiOn) setUi(true); else { toggle(); if (!stacked) hint(video.isPlaying() ? "▶" : "❚❚"); } });
         gestures();

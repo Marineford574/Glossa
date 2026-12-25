@@ -268,6 +268,7 @@ final class Review {
         Ui.srow(g, "By ear", "For a walk: hear the line, think, hear what it means. Answer with the headphone buttons", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); Ear.start(a, all); });
         List<Item> say = new ArrayList<>();
         for (Item it : all) if (it.sound() && !it.text.isEmpty() && say.size() < 10) say.add(it);
+        if (!HardAudio.videos(App.get().lang()).isEmpty()) Ui.srow(g, "As one short audio", "Your marked and replayed lines, one after the other", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); HardAudio.show(a, a::changed); });
         if (!say.isEmpty()) Ui.srow(g, "Say it back", "Hear a line once, say it from memory, then compare", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say, false); });
         if (!say.isEmpty()) Ui.srow(g, "Dictation", "A line plays, you type it or say it", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say, true); });
         l.addView(g);

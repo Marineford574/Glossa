@@ -337,6 +337,7 @@ public class CoreTest {
       shaking();
     found();
     whichLang();
+    lineTape();
       youtube();
       dictation();
     }
@@ -813,5 +814,25 @@ public class CoreTest {
         {"Ne znam što je to bilo", "hr"}, {"Nu știu ce este în cameră", "ro"}, {"Straße", "de"}, {"gatto", ""}, {"12 345", ""}, {"猫がいる", ""}};
     for (String[] r : x) { String g = com.batchmine.pocket.core.WhichLang.of(r[0], mine, "it"); check("language of: " + r[0], g.equals(r[1]), g); }
     check("language of: a tie is yours now", com.batchmine.pocket.core.WhichLang.of("non", mine, "la").equals("la"), "");
+  }
+
+  /** Lines of several videos in one audio. */
+  static void lineTape() throws Exception {
+    File f = File.createTempFile("tape", ".wav");
+    short[] one = new short[44100], two = new short[8000];
+    for (int i = 0; i < one.length; i++) one[i] = (short) (Math.sin(i / 20.0) * 3000);
+    for (int i = 0; i < two.length; i++) two[i] = (short) (Math.sin(i / 10.0) * 9000);
+    com.batchmine.pocket.core.LineTape t = new com.batchmine.pocket.core.LineTape(f);
+    t.add(one, 44100, "Uno.", "One.", 2, 0.5);
+    t.add(two, 16000, "Due.", "", 1, 0.5);
+    t.close();
+    int[] rate = new int[1];
+    short[] s = com.batchmine.pocket.core.SoundTools.readWav(java.nio.file.Files.readAllBytes(f.toPath()), rate);
+    check("one audio: as long as its lines", rate[0] == 24000 && Math.abs(s.length - 24000 * 4) < 5, s.length);
+    check("one audio: where each line is", t.cues.size() == 3 && t.english.size() == 2 && Math.abs(t.cues.get(1).start - 1.5) < 0.001 && Math.abs(t.cues.get(2).start - 3) < 0.001 && Math.abs(t.cues.get(2).end - 3.5) < 0.001, t.cues.get(2).start);
+    int loud = 0; for (int i = 24000 * 3; i < 24000 * 3.5; i++) loud = Math.max(loud, Math.abs(s[i]));
+    int quiet = 0; for (int i = (int) (24000 * 1.01); i < 24000 * 1.49; i++) quiet = Math.max(quiet, Math.abs(s[i]));
+    check("one audio: loud lines, quiet between", loud > 25000 && quiet == 0, loud + " " + quiet);
+    f.delete();
   }
 }

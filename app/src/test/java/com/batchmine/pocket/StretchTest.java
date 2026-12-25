@@ -168,4 +168,39 @@ public class StretchTest {
         SwipeTest.find(top, "Make the card").performClick();
         assertEquals("", got[0].photo);
     }
+
+    @Test public void hardLinesAsOneAudio() throws Exception {
+        Chorus.Cutter was = Chorus.cutter;
+        Chorus.cutter = (ctx, from, start, end, dir, base) -> {
+            if (start > 50) throw new java.io.IOException("gone");
+            File f = new File(dir, base + ".wav");
+            Files.write(f.toPath(), com.batchmine.pocket.core.SoundTools.wav(new short[16000 * 2], 16000));
+            return f;
+        };
+        try {
+            String v = "Prova S01E01.mkv";
+            Marks.add(v, 10, "Uno.", true);
+            Marks.add(v, 13, "Due.", false);
+            Marks.add(v, 60, "Quattro.", false);
+            assertEquals(1, HardAudio.lines("it", 0, 1).size());
+            List<HardAudio.Line> ls = HardAudio.lines("it", 1, 0);
+            assertEquals(3, ls.size());
+            assertEquals("the one that cannot be cut is left out", 2, HardAudio.make("it", ls, 2, k -> { }));
+            File f = HardAudio.file("it");
+            List<com.batchmine.pocket.core.Subs.Cue> cs = Player.cuesOf(f, "it");
+            assertEquals(4, cs.size());
+            assertEquals("Due.", cs.get(2).text);
+            Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+            app.prefs().edit().putBoolean("vdone_" + f.getName(), true).commit();
+            HardAudio.show(a, () -> { });
+            View off = SwipeTest.find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Take these 2 off the list");
+            while (!off.hasOnClickListeners()) off = (View) off.getParent();
+            off.performClick();
+            assertEquals("the one not heard stays", 1, Marks.list(v).size());
+            HardAudio.play(a, "it");
+            c = Robolectric.buildActivity(Player.class, org.robolectric.Shadows.shadowOf(a).getNextStartedActivity()).setup();
+            run(500);
+            assertNotNull(SwipeTest.find(c.get().getWindow().getDecorView(), "Uno."));
+        } finally { Chorus.cutter = was; for (File x : app.dir("hardaudio").listFiles()) x.delete(); }
+    }
 }
