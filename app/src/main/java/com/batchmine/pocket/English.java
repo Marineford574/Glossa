@@ -97,13 +97,18 @@ final class English {
         List<Bit> made = cut.get(k);
         if (made != null) return made;
         List<Bit> out = new ArrayList<>();
+        boolean rough = false;
         for (int[] s : ReadHelp.sentences(para, lang)) {
-            String en = have.get("s" + key(para.substring(s[0], s[1])));
-            if (en == null) return null;
-            out.add(new Bit(s[0], s[1], en, true));
+            String x = key(para.substring(s[0], s[1])), en = have.get("s" + x);
+            if (en == null) {                                                     // the phone's own rough one, until the PC gives a better
+                en = have.get("r" + x);
+                if (en == null) return null;
+                rough = true;
+                out.add(new Bit(s[0], s[1], Rough.SIGN + en, false));
+            } else out.add(new Bit(s[0], s[1], en, true));
         }
         if (out.isEmpty()) return null;
-        cut.put(k, out);
+        if (!rough) cut.put(k, out);
         return out;
     }
 
@@ -132,9 +137,36 @@ final class English {
         });
     }
 
+    /** Whether the English of PARA is the phone's own rough one (Rough), at least in part. */
+    boolean rough(String para) {
+        for (int[] s : ReadHelp.sentences(para, lang)) { String x = key(para.substring(s[0], s[1])); if (!have.containsKey("s" + x) && have.containsKey("r" + x)) return !have.containsKey(key(para)); }
+        return false;
+    }
+
     private void fetch(List<String> paras) throws IOException {
+        boolean here = Rough.here(lang);
+        if (here && (App.get().pc() == null || PcBar.reach == PcBar.GONE)) { roughly(paras); return; }
+        try { better(paras); }
+        catch (PcLink.Missing e) { throw e; }
+        catch (IOException e) { if (!here) throw e; roughly(paras); }
+    }
+
+    /** The phone translates by itself. */
+    private void roughly(List<String> paras) throws IOException {
+        java.util.LinkedHashSet<String> todo = new java.util.LinkedHashSet<>();
+        for (String p : paras) if (!have.containsKey(key(p))) for (int[] s : ReadHelp.sentences(p, lang)) {
+            String x = p.substring(s[0], s[1]);
+            if (!have.containsKey("s" + key(x)) && !have.containsKey("r" + key(x))) todo.add(x);
+        }
+        if (todo.isEmpty()) return;
+        List<String> all = new ArrayList<>(todo), got = Rough.of(lang, all);
+        for (int k = 0; k < all.size() && k < got.size(); k++) have.put("r" + key(all.get(k)), got.get(k).trim());
+        write(own, new LinkedHashMap<>(have));
+    }
+
+    private void better(List<String> paras) throws IOException {
         PcLink pc = App.get().pc();
-        if (pc == null) throw new IOException("Link the PC first: it translates");
+        if (pc == null) throw new IOException("Link the PC first: it translates." + (Rough.can(lang) ? " Or let the phone do it: Settings → Dictionaries → Translation without internet." : ""));
         java.util.LinkedHashSet<String> todo = new java.util.LinkedHashSet<>();
         for (String p : paras) if (!have.containsKey(key(p))) for (int[] s : ReadHelp.sentences(p, lang)) {
             String x = p.substring(s[0], s[1]);

@@ -345,8 +345,8 @@ public final class WordSheet {
                 for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) to = Math.max(to, base.after.get(k).end);
                 FramePick.show(a, base, from, to, frame[0], t -> { frame[0] = t; drawSitesAgain[0].run(); });
             }));
+            if (hasSentence && (app.pc() != null || Rough.can(lang))) put.accept(tool(a, "Translate", "Translate the sentence", v -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, w, sentence.get())));
             if (hasSentence && app.pc() != null) {                                                          // the PC popup's AI translation and AI meaning
-                put.accept(tool(a, "Translate", "Translate the sentence", v -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, w, sentence.get())));
                 put.accept(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> PopInfo.ai(a, "“" + w + "” here", "/api/ai/define", lang, w, sentence.get())));
             }
             if (hasSentence && app.pc() != null) for (String[] hp : new String[][]{{"Grammar", "grammar"}, {"Examples", "examples"}, {"Simpler", "simplify"}})     // the AI helpers (they run on the PC)

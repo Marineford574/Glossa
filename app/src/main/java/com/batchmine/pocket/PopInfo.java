@@ -170,7 +170,9 @@ final class PopInfo {
     static void ai(Activity a, String title, String path, String lang, String word, String sentence) {
         App app = App.get();
         PcLink pc = app.pc();
-        if (pc == null) { Ui.toast(a, "Link the PC first (Settings)"); return; }
+        boolean mine = path.equals("/api/ai/translate") && Rough.can(lang);              // the phone can do this one by itself, roughly
+        if (pc == null && !mine) { Ui.toast(a, "Link the PC first (Settings)"); return; }
+        if (pc == null && !Rough.here(lang)) { Rough.ask(a, lang, () -> ai(a, title, path, lang, word, sentence)); return; }
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 20));
         l.addView(Ui.text(a, sentence, 15, Ui.DIM));
@@ -182,13 +184,17 @@ final class PopInfo {
         app.bg(() -> {
             String out;
             try {
+                if (pc == null || mine && Rough.here(lang) && PcBar.reach == PcBar.GONE) throw new IOException(com.batchmine.pocket.core.Why.PC_GONE);
                 Map<String, Object> b = new LinkedHashMap<>();
                 b.put("lang", lang); b.put("text", sentence); b.put("sentence", sentence); b.put("word", word);
                 Map<String, Object> r = pc.post(path, b, 90000);
                 out = Json.str(r.get("error") != null ? r.get("error") : r.get("text"), "No answer");
                 String who = Json.str(r.get("who"), "");
                 if (r.get("error") == null && !who.isEmpty()) out += "\n\n" + who;
-            } catch (IOException e) { out = MainActivity.explain(e); }
+            } catch (IOException e) {
+                out = MainActivity.explain(e);
+                if (mine && Rough.here(lang)) try { out = Rough.SIGN + Rough.of(lang, java.util.Collections.singletonList(sentence)).get(0) + "\n\n" + Rough.WHO; } catch (IOException x) { out = MainActivity.explain(x); }
+            }
             String s = out;
             app.post(() -> t.setText(s));
         });

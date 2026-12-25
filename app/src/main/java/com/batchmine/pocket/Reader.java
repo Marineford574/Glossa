@@ -678,6 +678,7 @@ public final class Reader extends Activity {
             Ai.summary(this, lang(), android.text.TextUtils.join("\n", book.chapters.get(chapter).paras), false);
         });
         l.addView(g2);
+        if (!book.manga) voiceRows(l);
         l.addView(Ui.section(this, "Screen"));
         LinearLayout g3 = Ui.group(this);
         Ui.switchRow(g3, "Open the word card at once", "Tapping a word opens its whole card (as on the PC). Off: a small bar at the bottom first.", app.flag("rd_popup", true), (b, on) -> sp.edit().putBoolean("rd_popup", on).apply());
@@ -812,15 +813,15 @@ public final class Reader extends Activity {
 
     /** The language of the voice, and the word being said marked while it reads. */
     private void voiceReady() {
-        int r = tts.setLanguage(new Locale(lang()));
+        int r = Speak.dress(tts, lang());
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED)
             app.post(() -> Ui.toast(this, "No " + lang().toUpperCase(Locale.ROOT) + " voice on this phone: install one in the text-to-speech settings"));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
             @Override public void onRangeStart(String id, int start, int end, int frame) {          // read-along: the word said now is marked
-                app.post(() -> { if (speaking && ("p" + speakAt).equals(id)) { sayFrom = start; sayTo = end; redrawPara(speakAt); } });
+                app.post(() -> { if (speaking && said.equals(id)) { sayFrom = part + start; sayTo = part + end; redrawPara(speakAt); } });
             }
-            @Override public void onDone(String id) { app.post(() -> { if (speaking) speak(speakAt + 1); }); }
+            @Override public void onDone(String id) { app.post(() -> { if (speaking && said.equals(id)) spoken(); }); }
             @Override public void onError(String id) { app.post(Reader.this::stopListening); }
         });
     }
@@ -839,8 +840,106 @@ public final class Reader extends Activity {
         sayFrom = sayTo = -1;
         int rel = para - base;
         if (rel < list.getFirstVisiblePosition() || rel > list.getLastVisiblePosition() - 1) list.smoothScrollToPositionFromTop(rel, Ui.dp(this, 24));
-        tts.speak(ps.get(para), TextToSpeech.QUEUE_FLUSH, null, "p" + para);
+        part = 0;
+        say();
         if (list.getAdapter() instanceof BaseAdapter) ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+    }
+
+    private int part;                                        // the letter of the paragraph at which what is said now begins
+    private int partEnd, sayings;
+    private String said = "";
+
+    /** Says the paragraph from PART on: all of it, or one sentence when a pause comes after each. */
+    private void say() {
+        String t = book.chapters.get(chapter).paras.get(speakAt);
+        partEnd = t.length();
+        if (Speak.gap() > 0) for (int[] s : com.batchmine.pocket.core.ReadHelp.sentences(t, lang())) if (s[1] > part) { partEnd = s[1]; break; }
+        said = "p" + ++sayings;
+        tts.setSpeechRate(Speak.rate());
+        tts.speak(t.substring(part, partEnd), TextToSpeech.QUEUE_FLUSH, null, said);
+    }
+
+    /** It has been said: after the pause the next sentence, or the next paragraph. */
+    private void spoken() {
+        String now = said;
+        Runnable on = () -> {
+            if (!speaking || !said.equals(now)) return;
+            if (book.chapters.get(chapter).paras.get(speakAt).substring(partEnd).trim().isEmpty()) { speak(speakAt + 1); return; }
+            part = partEnd;
+            say();
+        };
+        if (Speak.gap() > 0) { sayFrom = sayTo = -1; redrawPara(speakAt); app.later(on, Speak.gap()); } else on.run();
+    }
+
+    /** Something of the voice was changed while it reads: the sentence is said again with it. */
+    private void sayAnew() {
+        if (!speaking || tts == null || speakAt < 0) return;
+        Speak.dress(tts, lang());
+        int at = Math.max(part, sayFrom);
+        for (int[] s : com.batchmine.pocket.core.ReadHelp.sentences(book.chapters.get(chapter).paras.get(speakAt), lang())) if (s[0] <= at) part = s[0];
+        say();
+    }
+
+    /** The rows for the phone's voice. */
+    private void voiceRows(LinearLayout l) {
+        l.addView(Ui.section(this, "Reading aloud (the phone's voice)"));
+        LinearLayout sp1 = Ui.col(this);
+        Runnable[] draw = {null};
+        draw[0] = () -> {
+            sp1.removeAllViews();
+            String[] n = new String[Speak.RATES.length];
+            int cur = -1;
+            for (int i = 0; i < n.length; i++) { n[i] = Player.speedLabel(Speak.RATES[i]); if (Math.abs(Speak.RATES[i] - Speak.rate()) < 0.01f) cur = i; }
+            sp1.addView(Kit.chips(this, n, cur, i -> { Speak.rate(Speak.RATES[i]); draw[0].run(); sayAnew(); }));
+        };
+        draw[0].run();
+        sp1.setPadding(0, 0, 0, Ui.dp(this, 8));
+        l.addView(sp1);
+        LinearLayout g = Ui.group(this);
+        Ui.pickRow(g, "Voice", Speak.voice(lang()).isEmpty() ? "the phone's choice" : "chosen", v -> voicePick(v));
+        int gi = 0;
+        for (int i = 0; i < Speak.GAPS.length; i++) if (Speak.GAPS[i] == Speak.gap()) gi = i;
+        Menu.segRow(g, "Pause after each sentence", Speak.GAP_NAMES, gi, i -> { Speak.gap(Speak.GAPS[i]); sayAnew(); });
+        l.addView(g);
+    }
+
+    /** The voices the phone has for this language; each one says a line of the page when it is chosen. */
+    private void voicePick(View row) {
+        withVoice(() -> {
+            List<android.speech.tts.Voice> vs = Speak.voices(tts, lang());
+            if (vs.isEmpty()) { Ui.alert(this, "Voice", "The phone has no other " + com.batchmine.pocket.core.Lang.name(lang()) + " voice. More can be installed in the phone's text-to-speech settings."); return; }
+            String[] n = new String[vs.size() + 1];
+            n[0] = "The phone's choice";
+            int cur = 0;
+            for (int i = 0; i < vs.size(); i++) {
+                android.speech.tts.Voice v = vs.get(i);
+                String land = v.getLocale().getDisplayCountry(Locale.ENGLISH);
+                n[i + 1] = "Voice " + (i + 1) + (land.isEmpty() ? "" : " · " + land) + (v.isNetworkConnectionRequired() ? " · needs the internet" : "");
+                if (v.getName().equals(Speak.voice(lang()))) cur = i + 1;
+            }
+            Ui.choose(this, "Voice", n, cur, i -> {
+                Speak.voice(lang(), i == 0 ? "" : vs.get(i - 1).getName());
+                Ui.setValue(row, i == 0 ? "the phone's choice" : "chosen");
+                if (speaking) { sayAnew(); return; }
+                Speak.dress(tts, lang());
+                List<String> ps = book.chapters.get(chapter).paras;
+                String t = ps.isEmpty() ? "" : ps.get(Math.min(ps.size() - 1, base + list.getFirstVisiblePosition()));
+                for (int[] s : com.batchmine.pocket.core.ReadHelp.sentences(t, lang())) { t = t.substring(s[0], s[1]); break; }
+                tts.setSpeechRate(Speak.rate());
+                tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "line");
+            });
+        });
+    }
+
+    /** Runs THEN once the phone's voice is there. */
+    private void withVoice(Runnable then) {
+        if (tts != null) { then.run(); return; }
+        tts = new TextToSpeech(this, st -> app.post(() -> {
+            if (tts == null) return;
+            if (st != TextToSpeech.SUCCESS) { Ui.toast(this, "The phone has no text-to-speech voice"); tts = null; return; }
+            voiceReady();
+            then.run();
+        }));
     }
 
     private void stopListening() {
@@ -1092,7 +1191,7 @@ public final class Reader extends Activity {
     /** Asks the PC for paragraph K when it is not here yet. TOLD: you tapped, so a failure is said (and what a published translation has no match
      *  for is translated too). */
     private void askEnglish(int k, boolean told) {
-        if (enAsked.contains(k) || !told && english.published() || englishOf(k) != null) return;
+        if (enAsked.contains(k) || !told && english.published() || englishOf(k) != null && !again(k)) return;
         int c = chapter;
         String para = book.chapters.get(c).paras.get(k);
         if (para.trim().isEmpty()) return;
@@ -1108,6 +1207,9 @@ public final class Reader extends Activity {
             redrawPara(k);
         });
     }
+
+    /** Only the phone's rough English is here, and the PC answers: it is asked for a better one. */
+    private boolean again(int k) { return PcBar.reach == PcBar.HERE && app.pc() != null && english.rough(book.chapters.get(chapter).paras.get(k)); }
 
     /** Where the stress falls in this chapter. TOLD: you just turned it on. */
     private void stressMarks(boolean told) {
@@ -1139,9 +1241,10 @@ public final class Reader extends Activity {
         m.head("This chapter");
         if (book2) m.item(R.drawable.ic_nav_book, "Read the published translation", english.pubName, null, () -> publishedSheet(ch));
         int left = 0;
-        for (int k = 0; k < ch.paras.size(); k++) if (englishOf(k) == null && !ch.paras.get(k).trim().isEmpty()) left++;
+        for (int k = 0; k < ch.paras.size(); k++) if ((englishOf(k) == null || again(k)) && !ch.paras.get(k).trim().isEmpty()) left++;
         if (left > 0) m.item(R.drawable.ic_mn_down, english.published() ? "Translate what the published one lacks" : "Get the English of the whole chapter", "To read it later with the PC off", left + " to get", this::wholeChapter);
         else m.item(R.drawable.ic_mn_check, "The whole chapter's English is on the phone", null, null, () -> { });
+        if (Rough.can(lang())) m.item(R.drawable.ic_q_text, "Translation without internet", Rough.here(lang()) ? "When the PC does not answer. " + Rough.WHO : "Google's small translator on the phone, for when the PC does not answer", Rough.says(lang()), () -> Rough.ask(this, lang(), () -> { enFailed = false; refresh(); }));
         m.show();
     }
 
@@ -1161,7 +1264,7 @@ public final class Reader extends Activity {
     private void wholeChapter() {
         List<String> todo = new ArrayList<>();
         Book.Chapter ch = book.chapters.get(chapter);
-        for (int k = 0; k < ch.paras.size(); k++) if (englishOf(k) == null && !ch.paras.get(k).trim().isEmpty()) todo.add(ch.paras.get(k));
+        for (int k = 0; k < ch.paras.size(); k++) if ((englishOf(k) == null || again(k)) && !ch.paras.get(k).trim().isEmpty()) todo.add(ch.paras.get(k));
         Ui.toast(this, "Getting the English of " + todo.size() + " paragraphs. You can read on.");
         nextWhole(todo, 0);
     }
@@ -1215,13 +1318,7 @@ public final class Reader extends Activity {
     private void sayLine(String s) {
         if (audio.playing()) audio.pause();
         if (speaking) stopListening();
-        if (tts != null) { tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "line"); return; }
-        tts = new TextToSpeech(this, st -> app.post(() -> {
-            if (tts == null) return;
-            if (st != TextToSpeech.SUCCESS) { Ui.toast(this, "The phone has no text-to-speech voice"); tts = null; return; }
-            voiceReady();
-            tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "line");
-        }));
+        withVoice(() -> { tts.setSpeechRate(Speak.rate()); tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "line"); });
     }
 
     // ---------------------------------------------------------------- highlights + read-along (8 Dec 2026)

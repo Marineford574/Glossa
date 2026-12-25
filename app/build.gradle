@@ -82,6 +82,8 @@ dependencies {
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.1'
     implementation 'com.google.android.gms:play-services-base:18.5.0'
+    // translates on the phone when the PC does not answer (Rough.java); each language is fetched once, when you ask for it
+    implementation 'com.google.mlkit:translate:17.0.3'
     // plays videos and sound (Exo.java): Google's ExoPlayer. 1.9.5 is the newest that builds with compileSdk 35
     implementation 'androidx.media3:media3-exoplayer:1.9.5'
     implementation 'androidx.media3:media3-exoplayer-hls:1.9.5'

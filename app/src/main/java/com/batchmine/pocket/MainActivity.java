@@ -2727,6 +2727,14 @@ public final class MainActivity extends Activity {
         if (g.getChildCount() > 0) { View line = new View(this); line.setBackgroundColor(Ui.LINE); g.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
         g.addView(imp);
         Ui.add(l, g, app.pc() != null ? 12 : 0);
+        if (Rough.can(app.lang())) {
+            g = Ui.group(this);
+            LinearLayout rr = Ui.srow(g, "Translation without internet", "Google's small translator for " + com.batchmine.pocket.core.Lang.name(app.lang()) + ", on the phone: for when the PC does not answer. A rough help, marked with ≈.", null, null);
+            rr.setOnClickListener(v -> Rough.ask(this, app.lang(), this::show));
+            TextView rv = Ui.text(this, Rough.says(app.lang()) + "  ›", 14, Ui.DIM);
+            rr.addView(rv);
+            Ui.add(l, g, 0);
+        }
 
         // ---- cards
         l.addView(Ui.section(this, "Cards"));
