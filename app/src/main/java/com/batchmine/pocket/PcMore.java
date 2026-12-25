@@ -516,18 +516,27 @@ final class PcMore {
 
     // ---------------------------------------------------------------- YouTube
     private static String ytTopic = "";                 // "" = For you
+    /** A list of your own YouTube channel for the language, as the PC reads it: "" = none of them, recs, subs, later, pl:&lt;id&gt; (25 Dec 2026). */
+    private static String ytKind = "", ytName = "";
+    private static final String[][] YT_KINDS = {{"recs", "Recommended"}, {"subs", "Subscriptions"}, {"later", "Watch later"}};
+
+    static void ytForgetForTest() { ytTopic = ytKind = ytName = ""; RAW.clear(); ASKED.clear(); ERR.clear(); BUSY.clear(); }
+
+    private static void ytShow(MainActivity a, String topic, String kind, String name) { ytTopic = topic; ytKind = kind; ytName = name; a.changed(); }
 
     static void youtube(MainActivity a, LinearLayout l) {
         App app = App.get();
-        String lang = app.lang(), key = "yt_" + lang + (ytTopic.isEmpty() ? "" : "_" + Integer.toHexString(ytTopic.toLowerCase(Locale.ROOT).hashCode()));
-        String path = "/api/pocket/ytsuggest?lang=" + PcLink.enc(lang) + (ytTopic.isEmpty() ? "" : "&q=" + PcLink.enc(ytTopic));
-        Map<String, Object> r = raw(key), mine = raw("yt_" + lang);
+        Map<String, Object> mine = raw("yt_" + app.lang()), channel = Json.obj(mine.get("mine"));
+        if (channel.isEmpty()) ytKind = "";                // (no channel for this language, or the PC's Glossa does not know them yet)
+        String lang = app.lang(), key = "yt_" + lang + (!ytKind.isEmpty() ? "_mine_" + ytKind : ytTopic.isEmpty() ? "" : "_" + Integer.toHexString(ytTopic.toLowerCase(Locale.ROOT).hashCode()));
+        String path = "/api/pocket/ytsuggest?lang=" + PcLink.enc(lang) + (!ytKind.isEmpty() ? "&kind=" + PcLink.enc(ytKind) : ytTopic.isEmpty() ? "" : "&q=" + PcLink.enc(ytTopic));
+        Map<String, Object> r = raw(key);
         boolean running = Json.bool(r.get("running"), false);
         refresh(key, path, running ? 4000 : 5 * 60000, redraw(a));
         Ui.add(l, Kit.sectionHead(a, "YouTube for you", running ? null : "Refresh", running ? null : v -> {
             Map<String, Object> b = new LinkedHashMap<>();
-            b.put("op", ytTopic.isEmpty() ? "run" : "topic");
-            if (!ytTopic.isEmpty()) b.put("q", ytTopic);
+            b.put("op", !ytKind.isEmpty() ? "feed" : ytTopic.isEmpty() ? "run" : "topic");
+            if (!ytKind.isEmpty()) b.put("kind", ytKind); else if (!ytTopic.isEmpty()) b.put("q", ytTopic);
             change(a, lang, b, key, path);
         }), 8);
         Set<String> topics = new LinkedHashSet<>();
@@ -535,17 +544,23 @@ final class PcMore {
         for (Object o : Json.arr(mine.get("recent"))) topics.add(Json.str(o, ""));
         if (!ytTopic.isEmpty()) topics.add(ytTopic);
         List<View> chips = new ArrayList<>();
-        chips.add(Kit.chip(a, "For you", ytTopic.isEmpty(), v -> { ytTopic = ""; a.changed(); }));
-        for (String t : topics) chips.add(Kit.chip(a, t, t.equalsIgnoreCase(ytTopic), v -> { ytTopic = t; a.changed(); }));
+        chips.add(Kit.chip(a, "For you", ytTopic.isEmpty() && ytKind.isEmpty(), v -> ytShow(a, "", "", "")));
+        if (!channel.isEmpty()) {
+            for (String[] k : YT_KINDS) chips.add(Kit.chip(a, k[1], k[0].equals(ytKind), v -> ytShow(a, "", k[0], k[1])));
+            boolean list = ytKind.startsWith("pl:");
+            chips.add(Kit.chip(a, list ? ytName : "Playlists…", list, v -> playlists(a, lang)));
+        }
+        for (String t : topics) chips.add(Kit.chip(a, t, ytKind.isEmpty() && t.equalsIgnoreCase(ytTopic), v -> ytShow(a, t, "", "")));
         chips.add(Kit.assist(a, "+ Topic", "Search YouTube for a topic", false, v -> topic(a, lang)));
         Ui.add(l, a.strip(chips), 4);
         List<Object> items = Json.arr(r.get("items"));
         String err = Json.str(r.get("error"), "");
+        if (!ytKind.isEmpty()) l.addView(Ui.hint(a, (ytKind.equals("recs") ? "What YouTube suggests to " : ytKind.equals("subs") ? "New from the channels followed by " : ytName + " of ") + Json.str(channel.get("name"), "your channel") + "."));
         if (running) {
             l.addView(Ui.hint(a, "The PC is looking on YouTube. This takes a minute or so…"));
             again(a, l, key, path);
         } else if (items.isEmpty())
-            l.addView(Ui.hint(a, !err.isEmpty() ? "The PC could not look: " + err : empty(key, "Asking the PC…", "Nothing yet. Tap Refresh and the PC looks for videos like the ones you watch, with subtitles in " + Kit.langName(lang) + ".")));
+            l.addView(Ui.hint(a, !err.isEmpty() ? "The PC could not look: " + err : empty(key, "Asking the PC…", !ytKind.isEmpty() ? "Nothing here at the moment." : "Nothing yet. Tap Refresh and the PC looks for videos like the ones you watch, with subtitles in " + Kit.langName(lang) + ".")));
         List<View> cells = new ArrayList<>();
         for (Object o : items) {
             Map<String, Object> x = Json.obj(o);
@@ -555,7 +570,7 @@ final class PcMore {
             if (x.get("dur") != null) bits.add(Ui.time(Json.num(x.get("dur"), 0)));
             bits.add(Json.str(x.get("ch"), ""));
             cells.add(Kit.tile(a, a.pcPicture(92, title, 0f, "yt:" + Json.str(x.get("id"), "")), title, String.join(" · ", bits), v -> video(a, lang, x, key, path), null, true));
-            if (cells.size() >= 24) break;
+            if (cells.size() >= (ytKind.isEmpty() ? 24 : 60)) break;
         }
         if (!cells.isEmpty()) Kit.add(l, Kit.grid(a, cells, a.getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2, 10));
     }
@@ -587,6 +602,7 @@ final class PcMore {
             String q = t.getText().toString().replaceAll("\\s+", " ").trim();
             if (q.isEmpty()) return;
             ytTopic = q;
+            ytKind = "";
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("op", "topic"); b.put("q", q);
             String key = "yt_" + lang + "_" + Integer.toHexString(q.toLowerCase(Locale.ROOT).hashCode());
@@ -595,19 +611,44 @@ final class PcMore {
     }
 
     private static void video(MainActivity a, String lang, Map<String, Object> x, String key, String path) {
-        String url = Json.str(x.get("url"), "");
-        String[] names = {"↓  Copy to the phone, with subtitles", "Open in YouTube", "Add to To watch", "More like this", "Not this one", "Nothing from " + Json.str(x.get("ch"), "this channel")};
-        Ui.choose(a, Json.str(x.get("title"), "?"), names, -1, k -> {
-            Map<String, Object> b = new LinkedHashMap<>();
-            switch (k) {
-                case 0: a.downloadFromLink(url, lang); return;
-                case 1: try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (android.content.ActivityNotFoundException e) { Ui.toast(a, "No app opens this"); } return;
-                case 2: a.addToWatch(url); return;
-                case 3: b.put("op", "like"); b.put("video", x); break;
-                case 4: b.put("op", "hide"); b.put("id", x.get("id")); break;
-                default: b.put("op", "hide_ch"); b.put("video", x);
-            }
-            change(a, lang, b, key, path);
+        String url = Json.str(x.get("url"), ""), title = Json.str(x.get("title"), "?");
+        List<String> names = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        File have = YtGet.have(url);
+        if (have != null) { names.add("▶  Play it: it is on the phone"); acts.add(() -> a.openVideo(have)); }
+        else if (YtGet.can(url)) { names.add("↓  Download on the phone, with subtitles"); acts.add(() -> YtGet.get(a, url, lang, title)); }
+        if (have == null) { names.add(YtGet.can(url) ? "↓  Download through the PC" : "↓  Copy to the phone, with subtitles"); acts.add(() -> a.downloadFromLink(url, lang)); }
+        names.add("Open in YouTube");
+        acts.add(() -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (android.content.ActivityNotFoundException e) { Ui.toast(a, "No app opens this"); } });
+        names.add("Add to To watch"); acts.add(() -> a.addToWatch(url));
+        if (Json.bool(Json.obj(raw("yt_" + lang).get("mine")).get("later"), false)) { names.add("Add to YouTube's Watch later"); acts.add(() -> say(a, lang, x, "later", key, path)); }
+        names.add("More like this"); acts.add(() -> say(a, lang, x, "like", key, path));
+        names.add("Not this one"); acts.add(() -> say(a, lang, x, "hide", key, path));
+        names.add("Nothing from " + Json.str(x.get("ch"), "this channel")); acts.add(() -> say(a, lang, x, "hide_ch", key, path));
+        Ui.choose(a, title, names.toArray(new String[0]), -1, k -> acts.get(k).run());
+    }
+
+    private static void say(MainActivity a, String lang, Map<String, Object> x, String op, String key, String path) {
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("op", op); b.put("video", x); b.put("id", x.get("id"));
+        change(a, lang, b, key, path);
+    }
+
+    /** The channel's playlists, asked for now. */
+    private static void playlists(MainActivity a, String lang) {
+        App app = App.get();
+        Ui.toast(a, "Asking the PC…");
+        app.bg(() -> {
+            try {
+                List<Object> ps = Json.arr(app.pc().get("/api/pocket/ytsuggest?lang=" + PcLink.enc(lang) + "&kind=playlists", 60000).get("playlists"));
+                app.post(() -> {
+                    if (a.isFinishing()) return;
+                    if (ps.isEmpty()) { Ui.toast(a, "This channel has no playlists."); return; }
+                    String[] names = new String[ps.size()];
+                    for (int k = 0; k < names.length; k++) { Map<String, Object> p = Json.obj(ps.get(k)); int n = (int) Json.num(p.get("n"), 0); names[k] = Json.str(p.get("title"), "?") + (n > 0 ? " · " + n : ""); }
+                    Ui.choose(a, "Playlists", names, -1, k -> { Map<String, Object> p = Json.obj(ps.get(k)); ytShow(a, "", "pl:" + Json.str(p.get("id"), ""), Json.str(p.get("title"), "?")); });
+                });
+            } catch (IOException e) { app.post(() -> Ui.toast(a, MainActivity.explain(e))); }
         });
     }
 

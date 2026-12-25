@@ -108,11 +108,14 @@ final class Sync {
                     if (t > 0) bp.put(id.substring(2), new ArrayList<Object>(Arrays.asList((double) sp.getFloat("rf_" + id, 0), (double) t)));
                 }
                 Map<String, Object> ex = new java.util.LinkedHashMap<>(), mk = new java.util.LinkedHashMap<>(), bt = new java.util.LinkedHashMap<>();
-                List<Object> done = new ArrayList<>();
+                List<Object> done = new ArrayList<>(), yt = new ArrayList<>();
                 for (File f : vs) {
                     String nm = key(f);
                     if (nm == null || !synced(f, lang)) continue;
-                    if (sp.getBoolean("vdone_" + f.getName(), false)) done.add(nm);
+                    if (sp.getBoolean("vdone_" + f.getName(), false)) {
+                        done.add(nm);
+                        if (f.getName().matches(".*\\[[\\w-]{11}\\]\\.\\w+") && !nm.startsWith("id:")) yt.add(f.getName());       // from YouTube, by the phone itself: for your channel's history (25 Dec 2026)
+                    }
                     List<Object> rows = new ArrayList<>();
                     for (Marks.Line ln : Marks.list(f.getName())) rows.add(new ArrayList<Object>(Arrays.asList(ln.start, ln.kind, ln.text)));
                     if (!rows.isEmpty()) mk.put(nm, rows);
@@ -131,6 +134,7 @@ final class Sync {
                 ex.put("phone_only", phoneOnly(lang));
                 ex.put("meta", Details.toPush());
                 ex.put("video_done", done);
+                ex.put("yt_done", yt);
                 ex.put("marks", mk);
                 ex.put("book_titles", bt);
                 Extras.push(lang, ex);                                       // what later features send (levels, switches, tray cards …)

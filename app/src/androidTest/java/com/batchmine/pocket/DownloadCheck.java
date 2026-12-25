@@ -1,0 +1,114 @@
+package com.batchmine.pocket;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.os.Bundle;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+/**
+ * Tries the YouTube downloader on a real Android (25 Dec 2026), in GitHub's emulator check: the Python in the app starts, yt-dlp fetches a
+ * video's two parts and its subtitles from a little server in here, and Android puts them together. Then a real video of YouTube, whose
+ * result is only written down, because YouTube often refuses GitHub's computers.
+ */
+public class DownloadCheck extends Instrumentation {
+    private static final String OWN = "glossacheck", REAL = "jNQXAC9IVRw";
+    private final Bundle says = new Bundle();
+
+    @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
+
+    @Override public void onStart() {
+        super.onStart();
+        try {
+            YtDlp.ready();
+            StringBuilder out = new StringBuilder(), err = new StringBuilder();
+            int code = YtDlp.run(java.util.Collections.singletonList("--version"), out::append, err, () -> false);
+            says.putString("version", code + " " + out + " " + err);
+            says.putString("own", own());
+            says.putString("downloader", "works");
+        } catch (Exception | LinkageError e) { says.putString("downloader", "broken: " + android.util.Log.getStackTraceString(e)); }
+        try { says.putString("youtube", fetch(REAL, 240) + ", yt-dlp " + App.get().prefs().getString("ytdlp_version", "as in the app")); }
+        catch (Exception | LinkageError e) { says.putString("youtube", String.valueOf(e)); }
+        finish(Activity.RESULT_OK, says);
+    }
+
+    /** -> how it ended: "done", or why not. */
+    private static String fetch(String id, int seconds) throws InterruptedException {
+        Jobs.add(App.get(), YtGet.job(null, "https://www.youtube.com/watch?v=" + id, "en", id));
+        for (int k = 0; k < seconds * 5; k++) {
+            Jobs.Job j = Jobs.get("y:" + id);
+            if (!j.active()) return j.state.equals("done") ? "done" : "failed: " + j.error;
+            Thread.sleep(200);
+        }
+        Jobs.Job j = Jobs.get("y:" + id);
+        Jobs.cancel(j.id);
+        return "not ready after " + seconds + " s: " + j.note;
+    }
+
+    private String own() throws Exception {
+        YtDlp.Runner real = YtDlp.runner;
+        try (ServerSocket ss = new ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"))) {
+            new Thread(() -> { while (!ss.isClosed()) try (Socket s = ss.accept()) { serve(s); } catch (IOException ignored) { } }).start();
+            String at = "http://127.0.0.1:" + ss.getLocalPort() + "/";
+            String info = "{\"id\":\"" + OWN + "\",\"title\":\"Check\",\"_type\":\"video\",\"extractor\":\"youtube\",\"extractor_key\":\"Youtube\",\"webpage_url\":\"https://www.youtube.com/watch?v=" + OWN + "\",\"language\":\"en\",\"formats\":["
+                    + "{\"format_id\":\"140\",\"ext\":\"m4a\",\"url\":\"" + at + "sound.m4a\",\"protocol\":\"https\",\"vcodec\":\"none\",\"acodec\":\"mp4a.40.2\",\"container\":\"m4a_dash\"},"
+                    + "{\"format_id\":\"136\",\"ext\":\"mp4\",\"url\":\"" + at + "picture.mp4\",\"protocol\":\"https\",\"vcodec\":\"avc1.4d401f\",\"acodec\":\"none\",\"height\":360,\"width\":640,\"container\":\"mp4_dash\"}],"
+                    + "\"automatic_captions\":{\"en-orig\":[{\"ext\":\"srt\",\"url\":\"" + at + "words.srt\"}]}}";
+            YtDlp.runner = (args, out, err, stop) -> {
+                if (!args.contains("--dump-single-json")) return real.run(args, out, err, stop);
+                out.line(info);
+                return 0;
+            };
+            String end = fetch(OWN, 120);
+            if (!end.equals("done")) throw new IOException(end);
+        } finally { YtDlp.runner = real; }
+        File f = YtGet.have("https://youtu.be/" + OWN), sub = new File(f.getPath().replace(".mp4", ".en.srt"));
+        if (!new String(Files.readAllBytes(sub.toPath()), StandardCharsets.UTF_8).contains("It works.")) throw new IOException("the subtitles");
+        StringBuilder is = new StringBuilder(f.getName() + " " + f.length());
+        MediaExtractor x = new MediaExtractor();
+        try {
+            x.setDataSource(f.getPath());
+            if (x.getTrackCount() != 2) throw new IOException("tracks: " + x.getTrackCount());
+            for (int k = 0; k < 2; k++) {
+                MediaFormat m = x.getTrackFormat(k);
+                long us = m.getLong(MediaFormat.KEY_DURATION);
+                is.append(", ").append(m.getString(MediaFormat.KEY_MIME)).append(' ').append(us / 1000).append(" ms");
+                if (Math.abs(us - 6_000_000) > 300_000) throw new IOException("too long or too short: " + is);
+            }
+        } finally { x.release(); }
+        // the same through the app's player: it starts, and its place moves
+        android.content.Intent i = new android.content.Intent(getTargetContext(), Player.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("path", f.getPath());
+        Activity a = startActivitySync(i);
+        Thread.sleep(5000);
+        runOnMainSync(a::finish);
+        Thread.sleep(1500);
+        float to = App.get().prefs().getFloat("vpos_" + f.getName(), 0);
+        boolean done = App.get().prefs().getBoolean("vdone_" + f.getName(), false);
+        is.append(", played to ").append(to).append(done ? " (finished)" : "");
+        if (to < 1 && !done) throw new IOException("it did not play: " + is);
+        return is.toString();
+    }
+
+    private void serve(Socket s) throws IOException {
+        InputStream in = s.getInputStream();
+        StringBuilder head = new StringBuilder();
+        for (int c; head.indexOf("\r\n\r\n") < 0 && (c = in.read()) >= 0; ) head.append((char) c);
+        String name = head.toString().split("[ ?]")[1].substring(1);
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        if (name.equals("words.srt")) o.write("1\n00:00:01,000 --> 00:00:04,000\nIt works.\n".getBytes(StandardCharsets.UTF_8));
+        else try (InputStream f = getContext().getAssets().open(name)) { byte[] b = new byte[8192]; for (int n; (n = f.read(b)) > 0; ) o.write(b, 0, n); }
+        s.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + o.size() + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        o.writeTo(s.getOutputStream());
+        s.getOutputStream().flush();
+    }
+}
