@@ -40,6 +40,11 @@ folder is right), then commit and push.
 - **The page of a grammar point** (Words → Grammar) shows the PC's long explanation for German, Italian, Ancient Greek and Latin: the idea, how to get it more easily, examples by use with the form in colour (tap one to hear it), how Croatian and English do it, and how to tell it from the points it is mixed up with. Once opened, it stays on the phone.
 - **In my videos**: the lines of your videos and podcasts with that point, played one after the other. **Listen first**: you hear a line, and its text comes when you tap; the next one waits for that. **In my books**: sentences of your books. The PC finds the lines (`/api/pocket/grammar/find`), so it needs the newest Glossa there. `GramDeep.java`.
 
+## Book contents and word counts (26 Dec 2026)
+- **Contents**: "Zweites Kapitel: Der Rat von Elrond" instead of only "ZWEITES KAPITEL", with the parts and books as headings over their chapters ("ZWEITER TEIL: DIE ZWEI TÜRME", "DRITTES BUCH"). Where the count starts again without a heading there is a line between them. Books already on the phone get this the first time they are opened; the text and your place in it stay as they were.
+- **Words**: how many words each chapter has (Contents), how many words the book has and how many you have read (the book's page, and the top of the Contents). Only words in the language of the book count: an English introduction, notes or a translation are left out, and the book's page says how many. To see it while reading: Reader options → Page → “At the bottom of the page” → “Words read”.
+- Checked with tests (`coretest/toc-cases.json`, `count-cases.json`) and tried on free EPUBs and old novels in German, Italian and French. Not tried on a real phone. In languages with Latin letters a single foreign sentence can slip through; a whole introduction does not.
+
 ## Thirteen new things (25 Dec 2026)
 
 - **Volume boost and even volume** (player settings → Sound, and an audiobook's menu): 1.5×, 2× or 3×; quiet talk is lifted and loud scenes are held back. Kept apart for videos, podcasts and audiobooks.

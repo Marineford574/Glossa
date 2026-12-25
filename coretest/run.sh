@@ -10,5 +10,5 @@ cd "$(dirname "$0")/.." || exit 1
 javac -encoding UTF-8 -d "$OUT/classes" app/src/main/java/com/batchmine/pocket/core/*.java coretest/src/*.java || exit 1
 cp -r coretest "$OUT/coretest"
 cd "$OUT" || exit 1
-java -Dfile.encoding=UTF-8 -cp classes CoreTest || exit 1
+java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp classes CoreTest || exit 1
 if [ $# -gt 0 ]; then java -Xmx256m -cp classes DictTest "$OUT/dicts" "$@"; fi

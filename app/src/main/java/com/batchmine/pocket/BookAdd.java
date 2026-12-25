@@ -82,6 +82,7 @@ final class BookAdd {
         Book b = f.book;
         b.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
         b.lang = lang;
+        b.names();
         b.write(new File(App.get().dir("books"), b.id + ".json"));
         try {
             if (f.cover != null) Files.write(new File(App.get().dir("books"), b.id + ".jpg").toPath(), f.cover);
