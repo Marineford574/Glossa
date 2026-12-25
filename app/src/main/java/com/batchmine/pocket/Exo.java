@@ -140,6 +140,9 @@ final class Exo implements androidx.media3.common.Player.Listener {
                 && p.getPlaybackSuppressionReason() == androidx.media3.common.Player.PLAYBACK_SUPPRESSION_REASON_NONE;
     }
 
+    /** 0 to 1 of the loudness it has by itself (the end of the sleep timer: Nod). */
+    void volume(float v) { p.setVolume(v); }
+
     void speed(float s) { p.setPlaybackSpeed(Math.max(0.25f, Math.min(4f, s))); }
 
     /** Lets go of the phone's decoder (another app may need it) but keeps the place; start() or wake() opens it again. */

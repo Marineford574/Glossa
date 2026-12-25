@@ -27,7 +27,7 @@ class FakeFilm extends SimpleBasePlayer {
     private boolean on;
     private int state = STATE_IDLE;
     private long at, since;
-    float rate = 1;
+    float rate = 1, loud = 1;
     boolean gone;
     TrackSelectionParameters choice = TrackSelectionParameters.DEFAULT;
     private PlaybackException fault;
@@ -50,7 +50,7 @@ class FakeFilm extends SimpleBasePlayer {
     @Override protected State getState() {
         return new State.Builder().setAvailableCommands(new Commands.Builder().addAllCommands().build())
                 .setPlayWhenReady(on, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setPlaybackState(state).setPlayerError(fault).setPlaylist(list).setCurrentMediaItemIndex(list.isEmpty() ? C.INDEX_UNSET : 0)
-                .setPlaybackParameters(new PlaybackParameters(rate)).setTrackSelectionParameters(choice).setContentPositionMs(this::place).build();
+                .setVolume(loud).setPlaybackParameters(new PlaybackParameters(rate)).setTrackSelectionParameters(choice).setContentPositionMs(this::place).build();
     }
 
     private static ListenableFuture<?> done() { return Futures.immediateVoidFuture(); }
@@ -72,6 +72,7 @@ class FakeFilm extends SimpleBasePlayer {
     @Override protected ListenableFuture<?> handleRelease() { gone = true; return done(); }
     @Override protected ListenableFuture<?> handleSetPlaybackParameters(PlaybackParameters x) { mark(); rate = x.speed; return done(); }
     @Override protected ListenableFuture<?> handleSetTrackSelectionParameters(TrackSelectionParameters x) { choice = x; return done(); }
+    @Override protected ListenableFuture<?> handleSetVolume(float v) { loud = v; return done(); }
     @Override protected ListenableFuture<?> handleSetVideoOutput(Object o) { return done(); }
     @Override protected ListenableFuture<?> handleClearVideoOutput(Object o) { return done(); }
 

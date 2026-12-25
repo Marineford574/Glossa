@@ -379,6 +379,7 @@ final class Audiobook {
         want = false;
         try { if (playing()) mp.pause(); } catch (IllegalStateException ignored) { }
         tick.removeCallbacksAndMessages(null);
+        nod.stop();
         save();
         shown();
     }
@@ -394,9 +395,12 @@ final class Audiobook {
         time.setText(clock());
     }
 
+    private final Nod nod = new Nod(App.get(), v -> { try { if (mp != null) mp.setVolume(v, v); } catch (IllegalStateException ignored) { } });
+
     private void tick() {
         if (!playing()) return;
         if (Listen.sleepAt > 0 && System.currentTimeMillis() >= Listen.sleepAt) { Listen.sleepAt = 0; pause(); Ui.toast(a, "Sleep timer: stopped here"); return; }
+        nod.step();
         light(position());
         String t = clock();
         if (!t.contentEquals(time.getText())) time.setText(t);
@@ -528,7 +532,7 @@ final class Audiobook {
         Ui.choose(a, "Sleep timer", n, Listen.sleepAt > 0 ? -1 : 0, k -> {
             Listen.sleepEnd = false;
             Listen.sleepAt = k == 0 ? 0 : System.currentTimeMillis() + min[k] * 60000L;
-            Ui.toast(a, k == 0 ? "Sleep timer off" : "Stops in " + min[k] + " minutes");
+            Ui.toast(a, k == 0 ? "Sleep timer off" : "Stops in " + min[k] + " minutes" + Nod.SAYS);
         });
     }
 
@@ -551,6 +555,7 @@ final class Audiobook {
 
     private void release() {
         tick.removeCallbacksAndMessages(null);
+        nod.stop();
         if (amp != null) { try { amp.release(); } catch (RuntimeException ignored) { } amp = null; }
         if (mp != null) { try { mp.release(); } catch (RuntimeException ignored) { } }
         mp = null;

@@ -199,12 +199,14 @@ public final class Listen extends Service {
     private final android.os.Handler sleeper = new android.os.Handler(android.os.Looper.getMainLooper());
 
     private final Runnable sleep = this::sleepCheck;
+    final Nod nod = new Nod(this, v -> { if (mp != null) mp.volume(v); });
 
-    private void sleepCheck() {
+    void sleepCheck() {
         sleeper.removeCallbacks(sleep);
+        nod.step();
         if (sleepAt <= 0) return;
         long left = sleepAt - System.currentTimeMillis();
-        if (left <= 0) { sleepAt = 0; pause(); } else sleeper.postDelayed(sleep, Math.min(left + 50, 60000));
+        if (left <= 0) { sleepAt = 0; pause(); nod.stop(); } else sleeper.postDelayed(sleep, left <= Nod.FADE ? Math.min(left + 50, 1000) : Math.min(left - Nod.FADE + 50, 60000));
     }
 
     private boolean held;                                    // stopped by a call or a voice message, not by you: it goes on when that is over
@@ -361,6 +363,7 @@ public final class Listen extends Service {
 
     @Override public void onDestroy() {
         sleeper.removeCallbacksAndMessages(null);
+        nod.stop();
         savePos();
         release();
         if (now == this) now = null;

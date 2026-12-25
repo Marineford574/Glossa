@@ -327,6 +327,7 @@ public class CoreTest {
       oneNew();
       cousins();
       oldSpellings();
+      shaking();
       youtube();
       dictation();
     }
@@ -769,5 +770,19 @@ public class CoreTest {
     check("old spelling: one the dictionary has as such", da.today.equals("dass") && da.lemma().equals("dass"), da.today + " " + da.lemma());
     check("old spelling: coloured like today's word", dd.candidates("Thür", "de").contains("tür") && !dd.candidates("Theater", "de").contains("tür"), dd.candidates("Thür", "de"));
     Dict.deleteTree(root);
+  }
+
+  /** A shake of the phone against lying still, turning over and one knock. */
+  static void shaking() {
+    com.batchmine.pocket.core.Shaking s = new com.batchmine.pocket.core.Shaking();
+    boolean any = false;
+    for (int t = 0; t < 3000; t += 20) any |= s.feed(0.2, 9.7, 0.4 + Math.sin(t / 300.0) * 4, t);
+    check("shake: turning over is none", !any, "");
+    any = s.feed(20, 9, 0, 4000);
+    for (int t = 4020; t < 6000; t += 20) any |= s.feed(0, 9.8, 0, t);
+    check("shake: one knock is none", !any, "");
+    int n = 0;
+    for (int t = 7000; t < 7800; t += 20) if (s.feed(Math.sin(t / 60.0) * 25, 9.8, 0, t)) n++;
+    check("shake: to and fro is one", n >= 1, n);
   }
 }

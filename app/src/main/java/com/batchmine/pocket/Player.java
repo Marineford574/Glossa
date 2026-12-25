@@ -1495,11 +1495,15 @@ public final class Player extends Activity {
         Ui.choose(this, Listen.sleepAt > 0 ? "Sleep timer: " + sleepName() : "Sleep timer", n, Listen.sleepEnd ? min.length : Listen.sleepAt > 0 ? min.length + 1 : 0, k -> {
             Listen.sleepEnd = k == min.length;
             Listen.sleepAt = k == 0 || k == min.length ? 0 : System.currentTimeMillis() + min[k] * 60000L;
-            Ui.toast(this, k == 0 ? "Sleep timer off" : k == min.length ? "Stops at the end" : "Stops in " + min[k] + " minutes");
+            Ui.toast(this, k == 0 ? "Sleep timer off" : k == min.length ? "Stops at the end" : "Stops in " + min[k] + " minutes" + Nod.SAYS);
         });
     }
 
-    private void sleepCheck() { if (Listen.sleepAt > 0 && System.currentTimeMillis() >= Listen.sleepAt) { Listen.sleepAt = 0; asleep(); } }
+    private final Nod nod = new Nod(this, v -> { if (video != null) video.exo.volume(v); });
+
+    private void sleepCheck() {
+        if (Listen.sleepAt > 0 && System.currentTimeMillis() >= Listen.sleepAt) { Listen.sleepAt = 0; asleep(); nod.stop(); } else nod.step();
+    }
 
     /** The time is up: it stops, and the screen may go off. */
     private void asleep() {
@@ -2997,12 +3001,14 @@ public final class Player extends Activity {
             if (isInPictureInPictureMode()) return;                    // the small window plays on
             goOn = video.isPlaying() && !app.prefs().getBoolean("headphone_mode", true);
             video.pause();
+            nod.stop();
         }
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
+        nod.stop();
         if (video != null) video.release();
         scrubEx.execute(() -> { try { if (scrubR != null) scrubR.release(); } catch (Exception ignored) { } });
         scrubEx.shutdown();

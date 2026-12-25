@@ -92,4 +92,36 @@ public class ListenTest {
         l.mark();
         assertEquals("Seconda", Marks.list("ep.mp3").get(1).text);
     }
+
+    // ---------------------------------------------------------------- the sleep timer (25 Dec 2026)
+    /** The minutes left as the phone's own clock counts them (the test's clock does not move it). */
+    private void left(long ms) { Listen.sleepAt = System.currentTimeMillis() + ms; l.nod.step(); ShadowLooper.idleMainLooper(); }
+
+    @Test public void theSoundFadesInTheLastMinute() {
+        left(120000);
+        assertEquals(1f, FakeFilm.last.loud, 0.001);
+        left(30000);
+        assertEquals(0.25f, FakeFilm.last.loud, 0.02);
+        left(1000);
+        assertEquals("never quite silent", 0.03f, FakeFilm.last.loud, 0.001);
+        l.nod.shaken();
+        ShadowLooper.idleMainLooper();
+        assertEquals("loud again", 1f, FakeFilm.last.loud, 0.001);
+        assertEquals("ten minutes more", 600000, Listen.sleepAt - System.currentTimeMillis(), 2000);
+        l.nod.shaken();
+        assertEquals("a shake before the last minute does nothing", 600000, Listen.sleepAt - System.currentTimeMillis(), 2000);
+        Listen.sleepAt = 0;
+        assertTrue(plays());
+    }
+
+    @Test public void itStopsWhenNobodyShakes() {
+        left(30000);
+        Listen.sleepAt = System.currentTimeMillis() - 1;
+        l.onStartCommand(new Intent(Listen.TOGGLE), 0, 2);
+        l.onStartCommand(new Intent(Listen.TOGGLE), 0, 3);
+        l.sleepCheck();
+        assertFalse(plays());
+        assertEquals("the next time it is loud", 1f, FakeFilm.last.loud, 0.001);
+        assertEquals(0, Listen.sleepAt);
+    }
 }
