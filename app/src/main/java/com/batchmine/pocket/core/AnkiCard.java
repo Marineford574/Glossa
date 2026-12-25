@@ -61,7 +61,7 @@ public final class AnkiCard {
         return m.find() ? answer.substring(m.end()) : answer;
     }
 
-    static String unescape(String s) { return s.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"); }
+    public static String unescape(String s) { return s.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"); }
 
     private static final Pattern NIGHT = Pattern.compile("\\.night(?:_m|M)ode\\b"), FILE = Pattern.compile("url\\(\\s*[\"']?(?![a-z]+:|/|#)([^\"')]+?)[\"']?\\s*\\)", Pattern.CASE_INSENSITIVE);
 
@@ -101,12 +101,50 @@ public final class AnkiCard {
                 + "<style>" + style + "</style></head>"
                 + "<body class=\"card card" + (ord + 1) + night + " mathjax-rendered\">"
                 + (dark && !own ? DIM : "") + "<div id=\"qa\" dir=\"auto\">" + body + "</div>"
-                + (back ? "<script>(function(){var a=document.getElementById('answer');if(a)a.scrollIntoView()})()</script>" : "") + "</body></html>";
+                + (back ? "<script>(function(){var a=document.getElementById('answer');if(a)a.scrollIntoView()})()</script>" : "") + TAP.replace("BACK", String.valueOf(back)) + "</body></html>";
     }
 
     /** At night a design without a night look keeps its own colours when it is dark already; a white one gets the app's. */
     private static final String DIM = "<script>(function(){var c=(getComputedStyle(document.body).backgroundColor.match(/[\\d.]+/g)||[]).map(Number);"
             + "if(c.length>2&&c[3]!==0&&.3*c[0]+.59*c[1]+.11*c[2]>110)document.body.className+=' glossa-night'})()</script>";
+
+    /**
+     * A tap on the card: on the front glossa://show, on the back glossa://word/?t=<the text around it>&o=<where in it>. What the card's design has made
+     * to be tapped (links, buttons, things that open) stays its own. The readings over Japanese words are left out of the text.
+     */
+    private static final String TAP = "<script>(function(){"
+            + "function own(n){for(;n&&n!==document.body&&n.nodeType===1;n=n.parentNode)if(/^(A|BUTTON|INPUT|TEXTAREA|SELECT|SUMMARY|LABEL|AUDIO|VIDEO)$/.test(n.tagName)||n.onclick||n.hasAttribute('onclick')||getComputedStyle(n).cursor==='pointer')return true;return false}"
+            + "function skip(n,top){for(;n&&n!==top;n=n.parentNode)if(/^(RT|RP|STYLE|SCRIPT)$/.test(n.tagName||''))return true;return false}"
+            + "document.addEventListener('click',function(e){"
+            + "if(e.defaultPrevented||own(e.target)||String(getSelection()))return;"
+            + "if(!BACK){location.href='glossa://show';return}"
+            + "var r=document.caretRangeFromPoint(e.clientX,e.clientY),n=r&&r.startContainer;if(!n||n.nodeType!==3||skip(n,null))return;"
+            + "var q=document.createRange(),hit=false;q.selectNodeContents(n);[].forEach.call(q.getClientRects(),function(b){if(e.clientX>=b.left-3&&e.clientX<=b.right+3&&e.clientY>=b.top-3&&e.clientY<=b.bottom+3)hit=true});if(!hit)return;"
+            + "var b=n.parentNode;while(b!==document.body&&/^(inline|ruby|contents)/.test(getComputedStyle(b).display))b=b.parentNode;"
+            + "var w=document.createTreeWalker(b,5),t='',o=-1,x;while(x=w.nextNode()){if(x.nodeType===1){if(x.tagName==='BR')t+=' ';continue}if(x!==n&&skip(x,b))continue;if(x===n)o=t.length+r.startOffset;t+=x.data}"
+            + "if(o<0)return;var a=Math.max(0,o-300);location.href='glossa://word/?t='+encodeURIComponent(t.slice(a,o+300))+'&o='+(o-a)"
+            + "})})()</script>";
+
+    /** The word of TEXT at place AT, as [start, end); null when there is none there. */
+    public static int[] word(String text, int at) {
+        int[] near = null;
+        for (int[] r : Subs.words(text)) {
+            if (at >= r[0] && at < r[1]) return r;
+            if (at == r[1]) near = r;                                    // (a tap on the right half of the last letter)
+        }
+        return near;
+    }
+
+    /** The sentence of TEXT that place AT is in. */
+    public static String sentence(String text, int at) {
+        int a = 0;
+        for (String s : text.split("(?<=[.!?…。！？][»”\")」]?)\\s+|(?<=[。！？])")) {
+            int i = text.indexOf(s, a);
+            if (at <= i + s.length()) return s.replaceAll("\\s+", " ").trim();
+            a = i + s.length();
+        }
+        return text.replaceAll("\\s+", " ").trim();
+    }
 
     private static String sign(String name) {
         if (name == null) return "";

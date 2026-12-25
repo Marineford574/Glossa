@@ -109,6 +109,27 @@ public class CoreTest {
   }
 
   /** 24 Dec 2026: a side of an Anki card as a page, and which sounds belong to it. */
+    /** Which video and second a card is from, and the word that was tapped (25 Dec 2026). */
+    static void cardSource() {
+        CardSource c = CardSource.of(new String[]{"Dove <b>sei</b>?", "<img src=\"one_piece_0007_12m03s450ms.webp\">"});
+        check("the PC's file names", c.exact && Math.abs(c.at - 723.45) < 1e-6 && c.is("One Piece 0007.mkv") && !c.is("One Piece 0008.mkv"), "");
+        c = CardSource.of(new String[]{"x", "Il treno 1:02:03"});
+        check("a source line of the phone", !c.exact && c.at == 3723 && c.is("Il treno.mp4") && c.is("Il_treno [abcdefghijk].mp4"), "");
+        c = CardSource.of(new String[]{"One Piece · Episode 7 || 75:12"});
+        check("a source line of the PC", c.at == 4512 && c.title.equals("One Piece · Episode 7"), "");
+        check("not from a video", CardSource.of(new String[]{"Buch || p. 7", "um 12:30 Uhr war es"}) == null, "");
+        String[] f = {"<b>Dove</b> sei?<br>Sono {{c1::qui::here}}.", "video 0:10"};
+        check("a field as it is read", CardSource.bare(f[0]).equals("Dove sei? Sono qui."), "");
+        java.util.List<Subs.Cue> l = java.util.Arrays.asList(new Subs.Cue(5, 6, "Ciao."), new Subs.Cue(10.4, 11, "Dove sei?"), new Subs.Cue(12, 14, "Sono qui."), new Subs.Cue(15, 16, "Vieni."));
+        Subs.Cue q = CardSource.line(l, CardSource.of(f), f);
+        check("two lines on one card", q.start == 10.4 && q.end == 14 && q.text.equals("Dove sei? Sono qui."), "");
+        check("no line of it near", CardSource.line(l, CardSource.of(new String[]{"Vieni.", "video 0:05"}), new String[]{"Vieni."}) == null, "");
+        String t = "Ich gehe. Der Hund schläft!  Gut.";
+        int[] w = AnkiCard.word(t, 16);
+        check("the tapped word", t.substring(w[0], w[1]).equals("Hund") && AnkiCard.word(t, 18) != null && AnkiCard.word("a - b", 2) == null, "");
+        check("its sentence", AnkiCard.sentence(t, 16).equals("Der Hund schläft!") && AnkiCard.sentence(t, 2).equals("Ich gehe.") && AnkiCard.sentence(t, 31).equals("Gut."), "");
+    }
+
   private static void ankiCard() {
     List<String> files = Arrays.asList("bild.webp", "satz.ogg", "wort.mp3");
     String css = ".card{color:red}\n@font-face{src:url(\"_Inter.ttf\")} .b{background:url(data:image/svg+xml;x)} .c{background:url( '_papier.png' )} .d{background:url(https://a.b/c.png)}";
@@ -568,6 +589,7 @@ public class CoreTest {
     why();
     practise();
     ankiCard();
+        cardSource();
     onTv();
     BooksTest.run();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");

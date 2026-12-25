@@ -57,6 +57,7 @@ folder is right), then commit and push.
 ## New in 2.0 (13 Dec 2026): three tabs, swipe the queue, headphone mode
 
 - **Three tabs**: Today, Library and Words. Library holds Watch and Read, with a switch at its top (it opens on the one you had last). Settings stay behind the gear.
+- **Anki reviews** (Today → Review, needs AnkiDroid): the cards with their own designs. Tap shows the answer, a swipe gives it, a tap on a word opens its card. "▶ Scene" plays the moment of the video a card is from; a small clip of it is kept, so it still plays when the video is deleted (Settings → Cards → Scenes of your cards). In the menu: Fix this card, Short sessions, Cards you forget most.
 - **Today** adds the PC's Mining queue ("12 sentences in the Mining queue · Swipe") and the cards due in AnkiDroid ("40 reviews in AnkiDroid · Review") above the rest.
 - **Swipe the queue**: the Mining queue as full-screen cards with the scene's picture and sound. Swipe right to keep, left to drop, ↶ takes the last one back. At the end, "Make the cards" has the PC make them with their sound and picture.
 - **Syncs by itself**: when the app opens after 5 minutes away and every 15 minutes while it is open. The Sync button became a chip that says how fresh it is (✓ 4 min, PC offline). A tap still syncs at once.
