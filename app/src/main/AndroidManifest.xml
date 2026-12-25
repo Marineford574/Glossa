@@ -77,12 +77,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
-            <!-- "Open with Glossa" for books and subtitles in the browser, mail or files (24 Dec 2026) -->
+            <!-- "Open with Glossa" for books and subtitles in the browser, mail or files (24 Dec 2026). Android has no name of its own for
+                 .azw3 or .fb2: they come as application/octet-stream -->
             <intent-filter android:label="Read in Glossa">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
+                <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/vnd.amazon.mobi8-ebook" />
+                <data android:mimeType="application/x-fictionbook+xml" />
+                <data android:mimeType="application/x-fictionbook" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/rtf" />
+                <data android:mimeType="text/rtf" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/x-subrip" />
                 <data android:mimeType="text/vtt" />
                 <data android:mimeType="text/x-ssa" />
@@ -91,6 +104,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" android:mimeType="text/plain" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="application/xhtml+xml" />
             </intent-filter>
         </activity>
         <!-- The icon on the launcher: one of these is switched on (Settings → Look → App icon); Icons.java switches them. -->

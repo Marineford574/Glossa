@@ -90,6 +90,8 @@ dependencies {
     implementation 'androidx.media3:media3-transformer:1.9.5'                    // cuts the scene of a card out of a video (Scenes)
     // sends a video to the TV (CastScreen.java): Google Cast
     implementation 'com.google.android.gms:play-services-cast-framework:22.3.1'
+    // reads the text of PDFs (Pdf.java). BouncyCastle, which it brings along, is only for PDFs locked with a certificate, and would double the size of the app
+    implementation('com.tom-roush:pdfbox-android:2.0.27.0') { exclude group: 'org.bouncycastle' }
     // downloads YouTube videos without the PC (YtDlp.java, YtGet.java): only its Python, QuickJS and yt-dlp are used (GPL-3.0), not its code
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1@aar'
     testImplementation 'junit:junit:4.13.2'

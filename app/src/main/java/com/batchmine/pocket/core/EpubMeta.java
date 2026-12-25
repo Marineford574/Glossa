@@ -90,12 +90,18 @@ public final class EpubMeta {
 
     private static final Map<String, String> NAMED = new LinkedHashMap<>();
     static {
-        String[][] n = {{"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}, {"hellip", "…"}, {"ndash", "–"}, {"mdash", "—"},
-                {"lsquo", "‘"}, {"rsquo", "’"}, {"ldquo", "“"}, {"rdquo", "”"}, {"laquo", "«"}, {"raquo", "»"}, {"eacute", "é"}, {"egrave", "è"}, {"agrave", "à"},
-                {"aacute", "á"}, {"uuml", "ü"}, {"ouml", "ö"}, {"auml", "ä"}, {"Uuml", "Ü"}, {"Ouml", "Ö"}, {"Auml", "Ä"}, {"szlig", "ß"}, {"ccedil", "ç"},
-                {"iacute", "í"}, {"oacute", "ó"}, {"uacute", "ú"}, {"ntilde", "ñ"}, {"ecirc", "ê"}, {"acirc", "â"}, {"ocirc", "ô"}, {"icirc", "î"}, {"ucirc", "û"}};
-        for (String[] x : n) NAMED.put(x[0], x[1]);
+        String[] own = {"amp &", "lt <", "gt >", "quot \"", "apos '", "hellip …", "ndash –", "mdash —", "lsquo ‘", "rsquo ’", "sbquo ‚", "ldquo “", "rdquo ”", "bdquo „", "lsaquo ‹", "rsaquo ›", "bull •", "dagger †",
+                "OElig Œ", "oelig œ", "Scaron Š", "scaron š", "Zcaron Ž", "zcaron ž", "Ccaron Č", "ccaron č", "Cacute Ć", "cacute ć", "Dstrok Đ", "dstrok đ", "Yuml Ÿ", "euro €", "trade ™", "minus −", "sigmaf ς"};
+        for (String x : own) NAMED.put(x.substring(0, x.indexOf(' ')), x.substring(x.indexOf(' ') + 1));
+        NAMED.put("ensp", " "); NAMED.put("emsp", " "); NAMED.put("thinsp", " "); NAMED.put("zwnj", "\u200C"); NAMED.put("zwj", "\u200D");
+        row(0xA0, "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest "
+                + "Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig "
+                + "agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml");
+        row(0x391, "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega");
+        row(0x3B1, "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho - sigma tau upsilon phi chi psi omega");
     }
+
+    private static void row(int first, String names) { for (String n : names.split(" ")) { NAMED.put(n, String.valueOf((char) first)); first++; } }
 
     /** &amp; &#269; &#x10D; &eacute; → the letters. */
     public static String unescape(String s) {
