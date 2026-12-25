@@ -3,7 +3,7 @@
 The phone version of Glossa, for Android. It works on its own when the PC is off and syncs with the PC when both are on.
 
 **On the phone alone**
-- Books (EPUB or text) with the words coloured by what you know, and a chapter list.
+- Books (EPUB, Kindle MOBI / AZW3 / PRC, PDF, FB2, Word .docx, ODT, RTF, web pages, Markdown or text) with the words coloured by what you know, and a chapter list.
 - Videos with subtitle files (.srt / .vtt): words coloured on the subtitle, repeat the line, step to the previous / next line, a second line for the translation.
 - YouTube videos downloaded by the phone itself, with their subtitles: share one from the YouTube app to Glossa Pocket, or Watch → Library → YouTube link. The app carries yt-dlp for this and keeps it up to date.
 - Tap any word for its dictionary entry (your wty zip files, read directly, offline, with inflected forms and IPA).
@@ -34,6 +34,15 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
+
+## Book files (25 Dec 2026)
+
+- "Open a file", "Add a folder", "Open with" and Share take EPUB, MOBI, AZW, AZW3, PRC, PDF, FB2 (also .fb2.zip), DOCX, ODT, RTF, HTML, Markdown and text. All are read on the phone, without the PC.
+- What a file is, is seen from the file itself (`core/BookFile.java`), not from its name. Chapters, cover, author and year come along where the file has them.
+- A folder that has the same book as EPUB, MOBI and PDF gives it once, in the best of them.
+- A scanned PDF has only pictures: the phone's text reader reads them in the background (Latin letters and Japanese; Greek and Cyrillic need the PC).
+- Not possible: books with copy protection (most from Amazon), KFX, old Word .doc, DjVu (the PC reads those). The app says so.
+- PDFs are read with PdfBox-Android (Apache License 2.0). The readers for the other kinds are Glossa's own.
 
 ## New in 2.1 (14 Dec 2026): Material 3 look
 

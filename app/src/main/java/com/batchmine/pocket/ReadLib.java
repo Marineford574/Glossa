@@ -189,9 +189,9 @@ final class ReadLib {
         TextView t = Ui.text(a, "No books in " + com.batchmine.pocket.core.Lang.name(App.get().lang()) + " yet", 17, Ui.TEXT);
         t.setTypeface(Ui.medium());
         c.addView(t);
-        TextView s = Ui.text(a, App.get().pc() == null ? "Add an EPUB or text file of the phone, a folder of them, or photos of pages. With the PC linked, its library shows here too."
+        TextView s = Ui.text(a, App.get().pc() == null ? "Add a book file of the phone (EPUB, MOBI, AZW3, PDF, Word, text …), a folder of them, or photos of pages. With the PC linked, its library shows here too."
                 : PcBooks.offline ? "The PC does not answer now. Its library shows here once it was reached; you can also add a file of the phone."
-                : "The PC has none either. Add an EPUB or text file of the phone, or pick one for your level under Readers & classics.", 14, Ui.DIM);
+                : "The PC has none either. Add a book file of the phone (EPUB, MOBI, AZW3, PDF, Word, text …), or pick one for your level under Readers & classics.", 14, Ui.DIM);
         s.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 14));
         c.addView(s);
         c.addView(Ui.primary(a, "Add a book", v -> add(a)));
@@ -560,7 +560,7 @@ final class ReadLib {
 
     /** Every way to get a book, in one place. */
     static void add(MainActivity a) {
-        Ui.choose(a, "Add a book", new String[]{"Open a file\nAn EPUB or a text file of the phone", "Add a folder\nEvery book in it, now and when new ones come", "Read photos of pages\nTaken now or before: their text becomes a book",
+        Ui.choose(a, "Add a book", new String[]{"Open a file\nEPUB, MOBI, AZW3, PDF, FB2, Word, ODT, RTF, web page or text", "Add a folder\nEvery book in it, now and when new ones come", "Read photos of pages\nTaken now or before: their text becomes a book",
                 "Find one for your level\nReaders & classics: free books, sorted by how much you know"}, -1, i -> {
             if (i == 0) a.pickBook(); else if (i == 1) a.foldersMenu("book"); else if (i == 2) a.pickPhotos(); else a.toReaders();
         });
