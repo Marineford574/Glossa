@@ -35,6 +35,11 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## Grammar explained in more depth (25 Dec 2026)
+
+- **The page of a grammar point** (Words → Grammar) shows the PC's long explanation for German, Italian, Ancient Greek and Latin: the idea, how to get it more easily, examples by use with the form in colour (tap one to hear it), how Croatian and English do it, and how to tell it from the points it is mixed up with. Once opened, it stays on the phone.
+- **In my videos**: the lines of your videos and podcasts with that point, played one after the other. **Listen first**: you hear a line, and its text comes when you tap; the next one waits for that. **In my books**: sentences of your books. The PC finds the lines (`/api/pocket/grammar/find`), so it needs the newest Glossa there. `GramDeep.java`.
+
 ## Thirteen new things (25 Dec 2026)
 
 - **Volume boost and even volume** (player settings → Sound, and an audiobook's menu): 1.5×, 2× or 3×; quiet talk is lifted and loud scenes are held back. Kept apart for videos, podcasts and audiobooks.

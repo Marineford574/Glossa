@@ -53,6 +53,7 @@ final class Clips {
         File file;
         Map<String, Object> item;
         final Set<String> hl = new HashSet<>();              // the words in it that were looked for, in small letters
+        List<int[]> marks = new ArrayList<>();               // or the places in it (a grammar point)
 
         private String pcId() { return scene ? "" : item == null ? Convert.pcId(file) : Json.str(item.get("id"), ""); }
 
@@ -110,7 +111,10 @@ final class Clips {
             c.item = v;
             File have = Vids.local(v, null);
             if (have != null && !Stream.isStream(have)) c.file = have;
-            for (Object w : Json.arr(r.get("hl"))) c.hl.add(Json.str(w, "").toLowerCase(Locale.ROOT));
+            if (r.get("m") != null) {                                                        // places in the text as it came
+                c.text = Json.str(r.get("text"), "").replace('\n', ' ');
+                c.marks = GramDeep.ranges(Json.arr(r.get("m")), c.text.length());
+            } else for (Object w : Json.arr(r.get("hl"))) c.hl.add(Json.str(w, "").toLowerCase(Locale.ROOT));
             out.add(c);
         }
         return out;
@@ -174,7 +178,32 @@ final class Clips {
     /** These lines, one after the other (the results of a search). */
     static void play(Activity a, String lang, String title, List<Clip> cs) { new Clips(a, lang, title).fill(cs, ""); }
 
+    static final class Found {
+        final List<Clip> clips;
+        final String note;                                   // why there are none, or why there may be more
+        Found(List<Clip> clips, String note) { this.clips = clips; this.note = note; }
+    }
+
+    /** The lines that LOOK finds (off the screen's thread). EAR: each is heard first and its text comes with a tap. */
+    static void ask(Activity a, String lang, String title, boolean ear, java.util.function.Supplier<Found> look) {
+        Clips s = new Clips(a, lang, title);
+        s.ear = ear;
+        s.drawChips();
+        s.say("Looking through your videos and podcasts…");
+        App.get().bg(() -> {
+            Found f = look.get();
+            App.get().post(() -> {
+                if (s.closed) return;
+                if (!f.clips.isEmpty()) { s.fill(f.clips, f.note.isEmpty() ? "" : "Only from the phone. " + f.note); return; }
+                s.stage.setVisibility(View.GONE);
+                s.say(f.note);
+            });
+        });
+    }
+
     // ---------------------------------------------------------------- the sheet
+    private boolean ear;                                     // the text comes only after a tap
+    private final Set<Clip> read = new HashSet<>();          // those whose text was looked at
     private final Activity a;
     private final String lang;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -323,7 +352,8 @@ final class Clips {
     /** The clip is over: the next one after a breath, when that is on. */
     private void ended() {
         h.removeCallbacksAndMessages(null);
-        if (App.get().flag(ON, true) && at + 1 < clips.size()) h.postDelayed(() -> go(at + 1), 1100);
+        boolean waits = ear && at >= 0 && !read.contains(clips.get(at));                // hear it again, or see its text, before the next one comes
+        if (!waits && App.get().flag(ON, true) && at + 1 < clips.size()) h.postDelayed(() -> go(at + 1), 1100);
         drawPlay();
     }
 
@@ -372,7 +402,10 @@ final class Clips {
     private void draw() {
         if (closed || at < 0) return;
         Clip c = clips.get(at);
-        line.setText(words(c, true));
+        boolean dark = ear && !read.contains(c);
+        line.setText(dark ? "Tap here to see the text" : words(c, true));
+        line.setTextColor(dark ? Ui.DIM : Ui.TEXT);
+        line.setOnClickListener(dark ? v -> { read.add(c); draw(); if (!film.isPlaying()) again(); } : null);
         where.setText(c.where() + (c.item != null && c.file == null ? " · from the PC" : ""));
         count.setText((at + 1) + "/" + clips.size());
         drawPlay();
@@ -381,7 +414,7 @@ final class Clips {
         for (int k = 0; k < clips.size(); k++) {
             final int n = k;
             Clip x = clips.get(k);
-            CharSequence t = words(x, false);
+            CharSequence t = ear && !read.contains(x) ? new SpannableString("Clip " + (k + 1)) : words(x, false);
             if (k == at) ((SpannableString) t).setSpan(new ForegroundColorSpan(Ui.ACCENT), 0, t.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             Ui.srow(g, t, x.where() + (x.unknown == 0 ? "" : " · " + x.unknown + " other new"), null, v -> go(n));
         }
@@ -395,18 +428,25 @@ final class Clips {
         f.addView(Kit.textButton(a, "Open the episode here", "Open the episode here", false, v -> episode()));
         f.addView(Kit.chip(a, "One after the other", App.get().flag(ON, true), v -> flip(ON, true)));
         f.addView(Kit.chip(a, "With what is around it", App.get().flag(AROUND, false), v -> { flip(AROUND, false); if (at >= 0) { until = span(clips.get(at), App.get().flag(AROUND, false))[1]; again(); } }));
+        f.addView(Kit.chip(a, "Listen first", ear, v -> { ear = !ear; drawChips(); if (at >= 0) draw(); }));
         f.addView(Kit.chip(a, "Slower", App.get().flag(SLOW, false), v -> { flip(SLOW, false); film.speed(App.get().flag(SLOW, false) ? 0.75f : 1f); }));
         chips.addView(f);
     }
 
     private void flip(String key, boolean def) { App.get().prefs().edit().putBoolean(key, !App.get().flag(key, def)).apply(); drawChips(); }
 
+    /** The word W at R is what was looked for. */
+    private static boolean hit(Clip c, int[] r, String w) {
+        for (int[] m : c.marks) if (r[0] < m[1] && m[0] < r[1]) return true;
+        return c.hl.contains(w.toLowerCase(Locale.ROOT));
+    }
+
     /** The line with the word looked for in colour; TAP: every word opens its word card. */
     private CharSequence words(Clip c, boolean tap) {
         SpannableString s = new SpannableString(c.text);
         for (int[] r : Subs.words(c.text)) {
             String w = c.text.substring(r[0], r[1]);
-            if (c.hl.contains(w.toLowerCase(Locale.ROOT))) {
+            if (hit(c, r, w)) {
                 s.setSpan(new StyleSpan(Typeface.BOLD), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 if (tap) s.setSpan(new ForegroundColorSpan(Ui.ACCENT), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
@@ -425,7 +465,7 @@ final class Clips {
         h.removeCallbacksAndMessages(null);
         drawPlay();
         Clip c = clips.get(at);
-        if (w.isEmpty()) for (int[] r : Subs.words(c.text)) { String x = c.text.substring(r[0], r[1]); if (c.hl.contains(x.toLowerCase(Locale.ROOT))) { w = x; break; } }
+        if (w.isEmpty()) for (int[] r : Subs.words(c.text)) { String x = c.text.substring(r[0], r[1]); if (hit(c, r, x)) { w = x; break; } }
         if (w.isEmpty()) { Ui.toast(a, "Tap the word in the line"); return; }
         WordSheet.show(a, lang, w, c.card(lang), null);
     }

@@ -177,14 +177,19 @@ final class Grammar {
         String kp = "gp_" + lang + "_" + p.id, kg = "gg_" + lang + "_" + p.id, q = "?lang=" + PcLink.enc(lang) + "&id=" + PcLink.enc(p.id);
         Ui.add(l, Ui.primary(a, "Practise: ten questions", v -> Drill.point(a, lang, p.id, p.name, null)), 8);
         Ui.add(l, Kit.textButton(a, "Say it yourself", "Make sentences with this point", false, v -> GramDay.make(a, lang, "say", p.id, p.name)), 16);
+        LinearLayout idea = Ui.col(a);
+        Ui.add(l, idea, 8);
+        Ui.add(l, GramDeep.media(a, lang, p.id, p.name), 12);
         l.addView(table);
         l.addView(more);
         Dialog[] d = new Dialog[1];
         Runnable draw = () -> {
             table.removeAllViews();
             more.removeAllViews();
+            idea.removeAllViews();
+            GramDeep.idea(a, idea, PcMore.raw(kg));
             forms(a, table, PcMore.raw(kp), Json.obj(PcMore.raw(kg).get("guide")));
-            guide(a, more, p, PcMore.raw(kp), Json.obj(PcMore.raw(kg).get("guide")));
+            guide(a, lang, more, p, PcMore.raw(kp), PcMore.raw(kg));
         };
         draw.run();
         String cur = status(lang, p);
@@ -209,9 +214,11 @@ final class Grammar {
         if (l.getChildCount() > 0) l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 10)));
     }
 
-    private static void guide(Activity a, LinearLayout l, Point p, Map<String, Object> pt, Map<String, Object> g) {
-        String intro = Json.str(g.get("intro"), "");
+    private static void guide(Activity a, String lang, LinearLayout l, Point p, Map<String, Object> pt, Map<String, Object> all) {
+        Map<String, Object> g = Json.obj(all.get("guide"));
+        String intro = GramDeep.has(all) ? "" : Json.str(g.get("intro"), "");              // the long explanation says it already
         if (!intro.isEmpty()) Ui.add(l, Ui.text(a, Drill.rich(intro), 15, Ui.TEXT), 14);
+        GramDeep.examples(a, lang, l, all);
         List<Object> best = Json.arr(pt.get("best"));
         if (!best.isEmpty() || !p.ex.isEmpty()) {
             head(a, l, "Where you met it" + (p.n > 0 ? " (" + p.n + "×)" : ""));
@@ -222,10 +229,11 @@ final class Grammar {
         points(a, l, "Typical mistakes", Json.arr(g.get("mistakes")));
         String c = Json.str(g.get("contrast"), "");
         if (!c.isEmpty()) { head(a, l, "Not to be mixed up with"); Ui.add(l, Ui.text(a, Drill.rich(c), 15, Ui.TEXT), 6); }
+        GramDeep.beside(a, lang, l, all);
         if (l.getChildCount() > 0) l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 12)));
     }
 
-    private static void head(Activity a, LinearLayout l, String s) {
+    static void head(Activity a, LinearLayout l, String s) {
         TextView t = Ui.text(a, s, 14, Ui.ACCENT);
         t.setTypeface(Ui.medium());
         t.setPadding(0, Ui.dp(a, 10), 0, 0);
@@ -238,7 +246,7 @@ final class Grammar {
         Ui.add(l, Ui.text(a, title, 12, Ui.DIM), 8);
     }
 
-    private static void points(Activity a, LinearLayout l, String name, List<Object> xs) {
+    static void points(Activity a, LinearLayout l, String name, List<Object> xs) {
         if (xs.isEmpty()) return;
         head(a, l, name);
         for (Object x : xs) {
