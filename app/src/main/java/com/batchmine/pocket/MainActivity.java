@@ -2679,6 +2679,7 @@ public final class MainActivity extends Activity {
                 (b, on) -> app.prefs().edit().putBoolean("player_stack", on).apply());
         Ui.switchRow(g, "Play the next episode by itself", "At the end of a video in a series or playlist, the next one starts. Kept for this language (" + app.lang().toUpperCase() + ") only.", app.flag("autonext", true),
                 (b, on) -> app.prefs().edit().putBoolean(app.lk("autonext"), on).apply());
+        Ui.pickRow(g, "In the car (Android Auto)", "How", v -> Car.help(this));
         l.addView(Ui.hint(this, "Primed listening, hidden subtitles, “i+1” and the other ways to use the lines are chosen inside the player (≡ menu → How to use the lines)."));
         int kbAt = 1;
         for (int k = 0; k < PcPods.KBS.length; k++) if (PcPods.KBS[k] == PcPods.kb()) kbAt = k;

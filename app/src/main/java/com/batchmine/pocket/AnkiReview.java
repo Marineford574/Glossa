@@ -221,6 +221,7 @@ public final class AnkiReview extends Activity {
         ask(() -> {
             List<AnkiDroid.Turn> ts = AnkiDroid.next(this, deck, 2, true);
             int[] left = AnkiDroid.counts(this, deck);
+            if (!ts.isEmpty()) ts.get(0).hard = Hints.hard(this, ts.get(0), app.lang());
             if (ts.size() > 1) app.bg(() -> { for (String m : ts.get(1).media) AnkiMedia.get(m); });
             app.post(() -> {
                 if (my != turn || isFinishing()) return;
@@ -261,24 +262,32 @@ public final class AnkiReview extends Activity {
         counts.setContentDescription(n[2] + " new, " + n[0] + " learning, " + n[1] + " reviews left");
         web.setVisibility(View.VISIBLE);
         web.loadDataWithBaseURL(AnkiCard.BASE, AnkiCard.page(now.question, now.answer, now.css, back, now.media, now.ord, !Ui.LIGHT, css(Ui.BG), css(Ui.TEXT)), "text/html", "utf-8", null);
+        feet();
+        if (app.prefs().getBoolean("anki_autoplay", true)) sound();
+    }
+
+    private void feet() {
         foot.removeAllViews();
         if (!back) foot.addView(Ui.primary(this, "Show the answer", v -> show()));
         else { helpers(); foot.addView(marks()); }
-        if (app.prefs().getBoolean("anki_autoplay", true)) sound();
     }
 
     /** Over the answers: the scene the card is from, and saying it yourself. */
     private void helpers() {
         AnkiDroid.Note n = now.about;
         if (n == null) return;
-        LinearLayout r = Ui.row(this);
+        String w = CardParts.word(n, app.lang()), hint = Hints.of(app.lang(), w);
+        if (!hint.isEmpty()) Ui.add(foot, Hints.line(this, hint, () -> hint(w, n)), 8);
+        Flow r = new Flow(this, 8);
         if (Scenes.has(n.id) || CardSource.of(n.fields) != null) r.addView(Kit.textButton(this, "▶ Scene", "Play the scene this card is from", false, v -> scene()));
-        if (!CardParts.sound(n, app.lang()).isEmpty()) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (r.getChildCount() > 0) p.leftMargin = Ui.dp(this, 8);
-            r.addView(Kit.textButton(this, "Say it", "Say it yourself and compare", false, v -> { quiet(); CardParts.say(this, n, app.lang()); }), p);
-        }
+        if (!CardParts.sound(n, app.lang()).isEmpty()) r.addView(Kit.textButton(this, "Say it", "Say it yourself and compare", false, v -> { quiet(); CardParts.say(this, n, app.lang()); }));
+        if (now.hard && hint.isEmpty()) r.addView(Kit.textButton(this, "Memory hint", "You missed this word three times: a hint to remember it by", false, v -> hint(w, n)));
         if (r.getChildCount() > 0) Ui.add(foot, r, 8);
+    }
+
+    private void hint(String word, AnkiDroid.Note n) {
+        AnkiDroid.Turn t = now;
+        Hints.show(this, app.lang(), word, CardParts.sentence(n, app.lang()), () -> { if (now == t && back) feet(); });
     }
 
     private void scene() {
@@ -464,6 +473,7 @@ public final class AnkiReview extends Activity {
         int my = turn;
         ask(() -> {
             AnkiDroid.answer(this, t, how, ms);
+            if (how == 1 && t.about != null) Hints.missed(app.lang(), CardParts.word(t.about, app.lang()));
             app.post(() -> { if (my != turn) return; done++; inRound++; if (how == 1) { again++; againInRound++; } load(); });
         });
     }

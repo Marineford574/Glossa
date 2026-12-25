@@ -118,6 +118,7 @@ public final class Listen extends Service {
         if (MARK.equals(a)) { mark(); return START_NOT_STICKY; }
         if (i == null) { stopSelf(); return START_NOT_STICKY; }
         now = this;
+        savePos();                                                         // (of the one that played until now)
         path = str(i.getStringExtra("path"));
         title = str(i.getStringExtra("title"));
         book = str(i.getStringExtra("book"));
@@ -144,8 +145,9 @@ public final class Listen extends Service {
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(aa)
                 .setOnAudioFocusChangeListener(this::focus).build();
         am.requestAudioFocus(focus);
-        session = new MediaSession(this, "Glossa headphone mode");
-        session.setCallback(new MediaSession.Callback() {
+        Car car = Car.now;
+        session = car != null ? car.session : new MediaSession(this, "Glossa headphone mode");
+        session.setCallback(new Car.Keys(this) {
             @Override public void onPlay() { resume(); }
             @Override public void onPause() { pause(); }
             @Override public void onSkipToNext() { step(1); }
@@ -155,13 +157,13 @@ public final class Listen extends Service {
             @Override public boolean onMediaButtonEvent(Intent i) { return markKey(i.getParcelableExtra(Intent.EXTRA_KEY_EVENT)) || super.onMediaButtonEvent(i); }
             @Override public void onSeekTo(long ms) { if (prepared) { mp.seekTo((int) ms); state(); } }
         });
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Glossa Pocket · headphone mode").build());
+        about(0);
         session.setActive(true);
         Exo m = mp = new Exo(this, true);
         m.kind = !book.isEmpty() ? Loud.BOOK : App.get().prefs().getString("vpod_" + new java.io.File(path).getName(), "").isEmpty() ? Loud.VIDEO : Loud.POD;
         m.onReady = () -> {
             prepared = true;
+            about(m.length());
             m.start();
             counting();
             state();
@@ -177,6 +179,14 @@ public final class Listen extends Service {
         m.speed(speed);
         m.open(Uri.parse(uri), pos, App.get().lang(), Player.soundOf(new java.io.File(path)));
         try { registerReceiver(noisy, new android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); } catch (RuntimeException ignored) { }
+    }
+
+    MediaSession session() { return session; }
+
+    private void about(long length) {
+        MediaMetadata.Builder b = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, "Glossa Pocket · headphone mode");
+        if (length > 0) b.putLong(MediaMetadata.METADATA_KEY_DURATION, length);
+        session.setMetadata(b.build());
     }
 
     private final android.content.BroadcastReceiver noisy = new android.content.BroadcastReceiver() {
@@ -298,7 +308,7 @@ public final class Listen extends Service {
         if (book.isEmpty()) st.addCustomAction(new PlaybackState.CustomAction.Builder(MARK, "Mark this line", R.drawable.ic_pl_star_o).build());      // (Android 13 and later draw the buttons from these)
         session.setPlaybackState(st
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
-                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
+                        | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
                 .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position(), on ? speed : 0f).build());
     }
 
@@ -341,7 +351,11 @@ public final class Listen extends Service {
         try { unregisterReceiver(noisy); } catch (RuntimeException ignored) { }
         if (mp != null) { mp.release(); mp = null; }
         prepared = held = false;
-        if (session != null) { session.setActive(false); session.release(); session = null; }
+        if (session != null) {
+            Car car = Car.now;
+            if (car != null && car.session == session) car.idle(); else { session.setActive(false); session.release(); }
+            session = null;
+        }
         if (am != null && focus != null) am.abandonAudioFocusRequest(focus);
     }
 

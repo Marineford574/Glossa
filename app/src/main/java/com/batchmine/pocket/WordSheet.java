@@ -153,6 +153,8 @@ public final class WordSheet {
         metaScroll.setHorizontalScrollBarEnabled(false);
         metaScroll.addView(meta);
         box.addView(metaScroll);
+        final LinearLayout hintBox = Ui.col(a);
+        box.addView(hintBox);
         // ---- the sentence (tap to change) with the lines before / after
         final String[] edited = {null};
         final int[] cb = {0}, ca = {0};
@@ -351,6 +353,7 @@ public final class WordSheet {
             }
             if (hasSentence && app.pc() != null) for (String[] hp : new String[][]{{"Grammar", "grammar"}, {"Examples", "examples"}, {"Simpler", "simplify"}})     // the AI helpers (they run on the PC)
                 put.accept(tool(a, "✨ " + hp[0], hp[0], v -> Ai.study(a, hp[0], hp[1], lang, wIn.getText().toString().trim(), sentence.get(), "")));
+            if (app.pc() != null || !Hints.of(lang, lem).isEmpty()) put.accept(tool(a, "Memory hint", "A hint to remember the word by", v -> Hints.show(a, lang, lem, hasSentence ? sentence.get() : "", () -> { if (d.isShowing()) relook[0].run(); })));
             if (Conj.offered(lang, lem)) put.accept(tool(a, "Conjugation", "Conjugation", v -> Conj.show(a, lang, lem)));       // 5  the PC's conjugation table
             if (res[0] != null) put.accept(tool(a, "Base form", "Which word this is a form of", v -> PcDicts.choose(a, lang, w, hasSentence ? sentence.get() : "", res[0], () -> { if (d.isShowing()) relook[0].run(); })));
             if (whereBtn[0] != null) { put.accept(whereBtn[0]); if (!Tray.on()) put.accept(lookBtn[0]); }
@@ -585,6 +588,13 @@ public final class WordSheet {
                         to.setContentDescription("A form of " + r.lemma() + ". Tap to correct it");
                         to.setOnClickListener(v -> PcDicts.choose(a, lang, wd, line, r, () -> { if (d.isShowing()) lookup[0].run(); }));
                         meta.addView(to);
+                    }
+                    hintBox.removeAllViews();
+                    String hintOf = r.found() ? r.lemma() : wd, hint = Hints.of(lang, hintOf);
+                    if (!hint.isEmpty()) {
+                        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        hp.topMargin = Ui.dp(a, 8);
+                        hintBox.addView(Hints.line(a, hint, () -> Hints.show(a, lang, hintOf, hasSentence ? sentence.get() : "", () -> { if (d.isShowing()) relook[0].run(); })), hp);
                     }
                     if (!r.today.isEmpty()) meta.addView(jump(a, "Today: " + r.today, "An old spelling. Today it is written " + r.today, () -> { wIn.setText(r.today); lookup[0].run(); }));
                     for (String ph : r.phrases) meta.addView(jump(a, "“" + ph + "”", "The expression " + ph, () -> { wIn.setText(ph); lookup[0].run(); }));

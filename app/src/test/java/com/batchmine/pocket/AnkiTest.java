@@ -46,6 +46,8 @@ public class AnkiTest {
         static final Map<Long, String[]> fields = new HashMap<>();
         static final Map<String, List<Long>> find = new HashMap<>();                 // what Anki's search answers
         static final List<String> asked = new ArrayList<>();
+        static final String NAMES = "Satz\u001fÜbersetzung\u001fAudio\u001fQuelle";
+        static String names = NAMES;
 
         @Override public boolean onCreate() { return true; }
 
@@ -65,7 +67,7 @@ public class AnkiTest {
                 if (ids.isEmpty()) return null;                                       // as AnkiDroid does
                 for (long i : ids) c.addRow(new Object[]{i});
             } else if (p.matches("/notes/\\d+")) { long id = Long.parseLong(u.getLastPathSegment()); c.addRow(new Object[]{5L, String.join("\u001f", fields.getOrDefault(id, new String[]{"Frage " + id, "Antwort " + id, "[sound:wort.mp3]", ""}))}); }
-            else if (p.equals("/models/5") && cols[0].equals("field_names")) c.addRow(new Object[]{"Satz\u001fÜbersetzung\u001fAudio\u001fQuelle"});
+            else if (p.equals("/models/5") && cols[0].equals("field_names")) c.addRow(new Object[]{names});
             else if (p.equals("/models/5")) { assertEquals("css", cols[0]); c.addRow(new Object[]{".card{color:red}@font-face{src:url(_Schrift.ttf)}"}); }      // (AnkiDroid leaves it out of the sides)
             else if (p.matches("/notes/\\d+/cards/\\d+")) {
                 String[] f = fields.get(Long.parseLong(u.getPathSegments().get(1)));
@@ -101,6 +103,7 @@ public class AnkiTest {
         FakeAnki.told.clear();
         FakeAnki.refuse = false;
         FakeAnki.cards.clear();
+        FakeAnki.names = FakeAnki.NAMES;
         FakeAnki.fields.clear(); FakeAnki.find.clear(); FakeAnki.asked.clear();
         for (int i = 11; i <= 13; i++) FakeAnki.cards.add(new long[]{i, 0});
         android.content.pm.ProviderInfo pi = new android.content.pm.ProviderInfo();
@@ -323,6 +326,42 @@ public class AnkiTest {
         assertNotNull(find(d, "3 cards you failed most often"));
         assertNotNull(find(d, "8+"));
         assertNotNull(find(d, "Der Zug fährt ab."));
+    }
+
+    @Test public void aWordMissedThreeTimesGetsAMemoryHint() throws Exception {
+        pc.close();
+        String[] text = {"**Hund** sounds like hound.\\ndog"};
+        pc = new FakePc((path, body) -> path.equals("/api/leech/mnemonic") ? FakePc.text("{\"text\":\"" + text[0] + "\",\"who\":\"Claude\"}") : path.startsWith("/api/anki/media") ? new byte[500] : null);
+        app.prefs().edit().putString("pc_link", pc.link()).commit();
+        FakeAnki.names = "Word\u001fSentence\u001fMeaning\u001fAudio";
+        FakeAnki.fields.put(11L, new String[]{"Hund", "Der Hund schläft.", "dog", ""});
+        FakeAnki.fields.put(12L, new String[]{"Katze", "Die Katze schläft.", "cat", ""});
+        FakeAnki.fields.put(13L, new String[]{"Maus", "Die Maus schläft.", "mouse", ""});
+        FakeAnki.find.put("nid:11 prop:lapses>=3", Arrays.asList(11L));               // Anki counted them
+        app.prefs().edit().putInt("miss_de_katze", 2).commit();                        // or Glossa did
+        show();
+        assertNull("not before the answer", find(root(), "Memory hint"));
+        tap(root(), "Show the answer");
+        tap(root(), "Memory hint");
+        View d = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        SwipeTest.until(() -> find(d, "Hund sounds like hound.") != null);
+        assertNotNull(find(d, "Written by Claude"));
+        assertNotNull("under the answer from now on", find(root(), "💡 Hund sounds like hound."));
+        assertNull(find(root(), "Memory hint"));
+        text[0] = "A hunting dog";
+        tap(d, "Another one");
+        SwipeTest.until(() -> find(d, "A hunting dog") != null);
+        ShadowDialog.getLatestDialog().dismiss();
+        tap(root(), "Good");
+        tap(root(), "Show the answer");
+        assertNull("missed twice", find(root(), "Memory hint"));
+        tap(root(), "Again");
+        assertEquals(3, app.prefs().getInt("miss_de_katze", 0));
+        tap(root(), "Show the answer");
+        tap(root(), "Good");
+        assertEquals("A hunting dog", Hints.of("de", "Hund"));
+        Hints.keep("de", "hund", "");
+        assertEquals("", Hints.of("de", "Hund"));
     }
 
     private void scenes(java.util.function.Supplier<String> of) throws Exception {

@@ -157,6 +157,7 @@ public final class AnkiDroid {
         List<String> media = new ArrayList<>();
         String question = "", answer = "", css = "";
         Note about;
+        boolean hard;                                            // missed three times or more (Hints)
     }
 
     private static final java.util.Map<Long, String> STYLES = new java.util.concurrent.ConcurrentHashMap<>();       // note type -> its style; asked again with each deck (styles())
