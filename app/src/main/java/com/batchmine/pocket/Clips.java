@@ -47,13 +47,14 @@ final class Clips {
     /** One line of a video, on the phone (FILE) or on the PC (ITEM, a row of its search). */
     static final class Clip {
         String text = "", tr = "", name = "";
-        double start, end;
+        double start, end, at;
+        boolean scene;                                       // the saved scene of a card: FILE holds only this moment, which is at AT in the video
         int unknown;
         File file;
         Map<String, Object> item;
         final Set<String> hl = new HashSet<>();              // the words in it that were looked for, in small letters
 
-        private String pcId() { return item == null ? Convert.pcId(file) : Json.str(item.get("id"), ""); }
+        private String pcId() { return scene ? "" : item == null ? Convert.pcId(file) : Json.str(item.get("id"), ""); }
 
         Uri uri() {
             if (file != null) return Player.videoUri(file);
@@ -61,11 +62,12 @@ final class Clips {
             return Uri.parse(at == null ? "about:blank" : at);
         }
 
-        String where() { return name + " · " + Ui.time(start); }
+        String where() { return name + " · " + Ui.time(scene ? at : start); }
 
         Cards.Request card(String lang) {
             Cards.Request r = new Cards.Request();
             r.lang = lang; r.kind = "video"; r.sentence = text; r.translation = tr; r.title = name;
+            if (scene) { r.kind = "text"; r.title = where(); return r; }
             r.video = uri().toString();
             r.videoName = file != null ? Vids.forPc(file) : Json.str(item.get("file"), "");
             r.start = start; r.end = end;
@@ -431,6 +433,13 @@ final class Clips {
     private void episode() {
         if (at < 0) return;
         Clip c = clips.get(at);
+        if (c.scene) {                                       // the whole video, when it is still somewhere
+            File have = c.item == null ? null : Vids.local(c.item, null);
+            if (have == null && (c.item == null || App.get().pc() == null)) { Ui.toast(a, "Only this scene is kept: the video is not here any more"); return; }
+            Ui.dismiss(d);
+            if (have != null) Stream.open(a, have, c.at, null); else Stream.play(a, c.item, c.at, null, null);
+            return;
+        }
         Ui.dismiss(d);
         if (c.file != null) Stream.open(a, c.file, c.start, null);
         else Stream.play(a, c.item, c.start, null, null);

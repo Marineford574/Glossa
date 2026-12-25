@@ -85,6 +85,7 @@ dependencies {
     // plays videos and sound (Exo.java): Google's ExoPlayer. 1.9.5 is the newest that builds with compileSdk 35
     implementation 'androidx.media3:media3-exoplayer:1.9.5'
     implementation 'androidx.media3:media3-exoplayer-hls:1.9.5'
+    implementation 'androidx.media3:media3-transformer:1.9.5'                    // cuts the scene of a card out of a video (Scenes)
     // sends a video to the TV (CastScreen.java): Google Cast
     implementation 'com.google.android.gms:play-services-cast-framework:22.3.1'
     // downloads YouTube videos without the PC (YtDlp.java, YtGet.java): only its Python, QuickJS and yt-dlp are used (GPL-3.0), not its code

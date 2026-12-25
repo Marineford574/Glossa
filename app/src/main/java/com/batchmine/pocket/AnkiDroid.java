@@ -156,19 +156,70 @@ public final class AnkiDroid {
         String[] when = new String[0];                           // when it comes back after Again, Hard, Good, Easy
         List<String> media = new ArrayList<>();
         String question = "", answer = "", css = "";
+        Note about;
     }
 
     private static final java.util.Map<Long, String> STYLES = new java.util.concurrent.ConcurrentHashMap<>();       // note type -> its style; asked again with each deck (styles())
 
-    static void styles() { STYLES.clear(); }
+    static void styles() { STYLES.clear(); NAMES.clear(); }
+
+    /** A note as it is in AnkiDroid: its fields and what they are called. */
+    static final class Note { long id, type; String[] fields = new String[0], names = new String[0]; }
+
+    private static final java.util.Map<Long, String[]> NAMES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Null when it is not there. */
+    static Note note(Context c, long id) throws IOException {
+        Note n = new Note();
+        try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(NOTES, String.valueOf(id)), new String[]{"mid", "flds"}, null, null, null)) {
+            if (k == null || !k.moveToFirst()) return null;
+            n.id = id; n.type = k.getLong(0);
+            n.fields = String.valueOf(k.getString(1)).split("\u001f", -1);
+        } catch (RuntimeException e) { throw refused(e); }
+        String[] had = NAMES.get(n.type);
+        if (had == null || had.length != n.fields.length)
+            try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(MODELS, String.valueOf(n.type)), new String[]{"field_names"}, null, null, null)) {
+                String f = k != null && k.moveToFirst() ? k.getString(0) : null;
+                had = f == null ? new String[0] : f.split("\u001f", -1);
+                NAMES.put(n.type, had);
+            } catch (RuntimeException e) { had = new String[0]; }
+        n.names = had;
+        return n;
+    }
+
+    /** The fields of N become NOW; an IOException when they were changed somewhere else since N was read. */
+    static void save(Context c, Note n, String[] now) throws IOException {
+        Note is = note(c, n.id);
+        if (is == null) throw new IOException("This card is not in AnkiDroid any more");
+        if (!java.util.Arrays.equals(is.fields, n.fields)) throw new IOException("The card was changed in AnkiDroid meanwhile: open it again");
+        ContentValues v = new ContentValues();
+        v.put("flds", String.join("\u001f", now));
+        try { if (c.getContentResolver().update(Uri.withAppendedPath(NOTES, String.valueOf(n.id)), v, null, null) < 1) throw new IOException("AnkiDroid did not take the change"); }
+        catch (RuntimeException e) { throw refused(e); }
+    }
+
+    /** The notes that Anki's own search finds for Q ("deck:German prop:lapses>=5"). */
+    static List<Long> search(Context c, String q) throws IOException {
+        List<Long> out = new ArrayList<>();
+        try (Cursor k = c.getContentResolver().query(NOTES, new String[]{"_id"}, q, null, null)) { while (k != null && k.moveToNext()) out.add(k.getLong(0)); }
+        catch (RuntimeException e) { throw refused(e); }
+        return out;
+    }
+
+    /** Both sides of T again, after its note was changed. */
+    static void sides(Context c, Turn t) throws IOException {
+        try (Cursor k = c.getContentResolver().query(card(t), new String[]{"question", "answer"}, null, null, null)) {
+            if (k == null || !k.moveToFirst()) throw new IOException("AnkiDroid did not give the card");
+            t.question = k.getString(0); t.answer = k.getString(1);
+        } catch (RuntimeException e) { throw refused(e); }
+    }
 
     /** The design of T's note type (its style sheet): AnkiDroid leaves it out of the card's sides. "" when it does not say. */
     static String css(Context c, Turn t) {
         long type;
-        try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(NOTES, String.valueOf(t.note)), new String[]{"mid"}, null, null, null)) {
-            if (k == null || !k.moveToFirst()) return "";
-            type = k.getLong(0);
-        } catch (RuntimeException e) { return ""; }
+        try { if (t.about == null) t.about = note(c, t.note); } catch (IOException e) { return ""; }
+        if (t.about == null) return "";
+        type = t.about.type;
         String s = STYLES.get(type);
         if (s != null) return s;
         try (Cursor k = c.getContentResolver().query(Uri.withAppendedPath(MODELS, String.valueOf(type)), new String[]{"css"}, null, null, null)) {
@@ -223,10 +274,7 @@ public final class AnkiDroid {
                 out.add(t);
             }
             if (sides) for (Turn t : out)
-                try (Cursor k = c.getContentResolver().query(card(t), new String[]{"question", "answer"}, null, null, null)) {
-                    if (k == null || !k.moveToFirst()) throw new IOException("AnkiDroid did not give the card");
-                    t.question = k.getString(0); t.answer = k.getString(1); t.css = css(c, t);
-                }
+                { sides(c, t); t.css = css(c, t); }
         } catch (RuntimeException e) { throw refused(e); }
         return out;
     }

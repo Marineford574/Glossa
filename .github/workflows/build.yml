@@ -78,6 +78,7 @@ jobs:
   # It opens, gets a shared text and a shared link, and every screen it shows is photographed (artifact "screens").
   # A short video plays too (.github/check/clip.mkv), and its place must have moved: that is the only test of the real video engine.
   # The YouTube downloader runs too (app/src/androidTest): its Python, a download from inside the emulator, picture and sound put together.
+  # A card's scene is cut out of that video with Android's own encoder (SceneCut): the tests have no encoder.
   # What YouTube itself answers a GitHub computer is only written down (screens/download.txt): it often refuses those.
   # A crash fails the run, and then no release is made, so a broken build never reaches the phone.
   check:
@@ -128,6 +129,7 @@ jobs:
             if grep -q "FATAL EXCEPTION" screens/logcat.txt; then grep -A30 "FATAL EXCEPTION" screens/logcat.txt; echo "::error::Glossa Pocket crashed on the emulator (screens/logcat.txt)"; exit 1; fi
             grep -Eq 'value="([2-9]|[12][0-9])\.' screens/video-place.txt || { echo "::error::The video did not play on the emulator (screens/6-video.png)"; exit 1; }
             grep -q "downloader=works" screens/download.txt || { echo "::error::The YouTube downloader does not work on the emulator (screens/download.txt)"; exit 1; }
+            grep -q "scene=works" screens/download.txt || { echo "::error::The scene of a card could not be cut on the emulator (screens/download.txt)"; exit 1; }
             adb shell am start -W -n com.batchmine.pocket/.MainActivity; sleep 4
             adb shell pidof com.batchmine.pocket || { echo "::error::Glossa Pocket is not running after the check"; exit 1; }
       - uses: actions/upload-artifact@v4
