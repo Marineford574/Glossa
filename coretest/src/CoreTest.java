@@ -330,6 +330,11 @@ public class CoreTest {
       check("subsearch: episode name in a zip", SubSearch.matchesEpisode("show.s02e05.720p.srt", 2, 5) && !SubSearch.matchesEpisode("show.s02e06.srt", 2, 5) && SubSearch.matchesEpisode("show 2x05.srt", 2, 5), "");
       check("subsearch: another number in the name does not count", !SubSearch.matchesEpisode("2.broke.girls.s01e05.srt", 1, 2) && SubSearch.matchesEpisode("05 - la fuga.srt", 1, 5), "");
       subPick();
+      leveler();
+      oneNew();
+      cousins();
+      oldSpellings();
+      shaking();
       youtube();
       dictation();
     }
@@ -691,4 +696,100 @@ public class CoreTest {
         && !com.batchmine.pocket.core.SubPick.plausible(t.toString(), 1200) && !com.batchmine.pocket.core.SubPick.plausible(t.toString(), 6000) && !com.batchmine.pocket.core.SubPick.plausible("1\n00:00:01,000 --> 00:00:02,000\nx\n", 0), "");
   }
 
+  private static double loud(short[] x, int from, int to) { double s = 0; for (int i = from; i < to; i++) s += (double) x[i] * x[i]; return Math.sqrt(s / (to - from)) / 32768; }
+
+  /** One second of a tone in stereo for each loudness. */
+  private static short[] tones(double... high) {
+    short[] x = new short[high.length * 88200];
+    for (int i = 0; i < x.length; i++) x[i] = (short) (high[i / 88200] * 32767 * Math.sin((i / 2) * 2 * Math.PI * 220 / 44100));
+    return x;
+  }
+
+  /** Volume boost and even volume. */
+  static void leveler() {
+    com.batchmine.pocket.core.Leveler v = new com.batchmine.pocket.core.Leveler(44100, 2);
+    short[] x = tones(0.1);
+    double was = loud(x, 0, x.length);
+    v.run(x, x.length, 2f, false);
+    check("volume: twice as loud", Math.abs(loud(x, 0, x.length) / was - 2) < 0.02, loud(x, 0, x.length) / was);
+    x = tones(0.8);
+    v.reset(); v.run(x, x.length, 3f, false);
+    int top = 0; for (short s : x) top = Math.max(top, Math.abs(s));
+    check("volume: loud sound does not break up", top <= 32767 * 0.96 && loud(x, 0, x.length) > 0.6, top);
+    x = tones(0.04, 0.04, 0.04, 0.9, 0.9, 0.0005, 0.0005);
+    v.reset(); v.run(x, x.length, 1f, true);
+    double quiet = loud(x, 2 * 88200, 3 * 88200), music = loud(x, 4 * 88200, 5 * 88200), hiss = loud(x, 6 * 88200, 7 * 88200);
+    check("volume: whispering up, music down", quiet > 0.08 && music < 0.18 && music / quiet < 2, quiet + " " + music);
+    check("volume: hiss stays quiet", hiss < 0.0006, hiss);
+  }
+
+  private static Subs.Cue cue(double a, double b, String t) { return new Subs.Cue(a, b, t); }
+
+  /** The clips of the digest. */
+  static void oneNew() {
+    List<Subs.Cue> l = Arrays.asList(cue(0, 2, "Ciao a tutti quanti."), cue(3, 5, "Il gatto dorme."), cue(5.5, 8, "Dorme sempre, il gatto."), cue(9, 11, "Va bene così."),
+        cue(11.5, 13, "Prendi la scala e il martello."), cue(40, 41, "Martello!"), cue(60, 63, "Dammi subito quel martello, per favore."));
+    List<List<String>> f = Arrays.asList(Arrays.asList(), Arrays.asList("gatto"), Arrays.asList("gatto"), Arrays.asList(), Arrays.asList("scala", "martello"), Arrays.asList("martello"), Arrays.asList("martello"));
+    List<com.batchmine.pocket.core.OneNew.Clip> c = com.batchmine.pocket.core.OneNew.of(l, f);
+    check("clip digest: one for each word", c.size() == 2 && c.get(0).word.equals("gatto") && c.get(1).word.equals("martello"), c.size());
+    check("clip digest: with what is said around it, but nothing else new", c.get(0).from == 0 && c.get(0).to >= 2 && c.get(0).to <= 3 && c.get(0).times == 2, c.get(0).from + "-" + c.get(0).to);
+    check("clip digest: a line of one word is no clip", c.get(1).line == 6 && c.get(1).start == 60, c.get(1).line);
+    List<com.batchmine.pocket.core.OneNew.Clip> all = new ArrayList<>(c);
+    all.addAll(com.batchmine.pocket.core.OneNew.of(l.subList(6, 7), f.subList(6, 7)));
+    List<Integer> o = com.batchmine.pocket.core.OneNew.order(all, Arrays.asList("a", "a", "b"), new java.util.HashSet<>(Arrays.asList("gatto")));
+    check("clip digest: each word once, the ones shown lately at the end", o.size() == 2 && all.get(o.get(1)).word.equals("gatto"), o);
+  }
+
+  /** Words of other languages that look alike. */
+  static void cousins() {
+    com.batchmine.pocket.core.Cousins c = new com.batchmine.pocket.core.Cousins(Arrays.asList("mlijeko", "vetar", "voda", "minuta", "студент", "kuća", "noć", "brat"));
+    String[][] all = {{"mleko", "mlijeko"}, {"minuto", "minuta"}, {"studente", "студент"}, {"брат", "brat"}, {"gatto", ""}, {"Nacht", ""}, {"re", ""}};
+    for (String[] x : all) { List<com.batchmine.pocket.core.Cousins.Cousin> o = c.of(x[0], 4); check("alike: " + x[0], (o.isEmpty() ? "" : o.get(0).word).equals(x[1]), o.isEmpty() ? "none" : o.get(0).word); }
+    check("alike: the same meaning", com.batchmine.pocket.core.Cousins.same("night (time)", "the night, evening") && !com.batchmine.pocket.core.Cousins.same("to die", "sea"), "");
+  }
+
+  /** Old ways to write a word, with a small dictionary. */
+  static void oldSpellings() throws Exception {
+    Set<String> de = new HashSet<>(Arrays.asList("Tür", "Teil", "tun", "sein", "Ware", "Konzert", "Ärzte", "marschieren", "Hilfe", "Zigarre", "Kenntnis", "Straße")),
+        fr = new HashSet<>(Arrays.asList("était", "avait", "enfants", "connaître", "roi", "fenêtre", "château", "école")), it = new HashSet<>(Arrays.asList("scuola", "principi", "aveva", "ufficio", "strada")),
+        es = new HashSet<>(Arrays.asList("dijo", "cuando", "hacer", "haber", "así"));
+    String[][] x = {{"de", "Thür", "Tür"}, {"de", "Theil", "Teil"}, {"de", "thun", "tun"}, {"de", "seyn", "sein"}, {"de", "Waare", "Ware"}, {"de", "Concert", "Konzert"}, {"de", "Aerzte", "Ärzte"}, {"de", "marschiren", "marschieren"}, {"de", "Kenntniß", "Kenntnis"},
+        {"de", "Cigarre", "Zigarre"}, {"de", "Xanthippe", ""}, {"fr", "étoit", "était"}, {"fr", "avoit", "avait"}, {"fr", "enfans", "enfants"}, {"fr", "connoître", "connaître"}, {"fr", "roy", "roi"}, {"fr", "fenestre", "fenêtre"}, {"fr", "chasteau", "château"},
+        {"it", "iscuola", "scuola"}, {"it", "principj", "principi"}, {"it", "avea", "aveva"}, {"it", "uffizio", "ufficio"}, {"es", "dixo", "dijo"}, {"es", "quando", "cuando"}, {"es", "hazer", "hacer"}, {"es", "haver", "haber"}, {"en", "shew", "show"}, {"ja", "てふ", ""}};
+    for (String[] r : x) {
+      Set<String> d = r[0].equals("de") ? de : r[0].equals("fr") ? fr : r[0].equals("it") ? it : es;
+      String t = com.batchmine.pocket.core.OldSpell.today(r[1], r[0], d::contains);
+      check("old spelling: " + r[1], t.equals(r[2]), t);
+    }
+    check("old spelling: said by the dictionary", com.batchmine.pocket.core.OldSpell.marked("Obsolete spelling of dass which was deprecated in 1996") && !com.batchmine.pocket.core.OldSpell.marked("old man"), "");
+    File root = java.nio.file.Files.createTempDirectory("oldspell").toFile();
+    ByteArrayOutputStream b = new ByteArrayOutputStream();
+    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(b)) {
+      String[][] files = {{"index.json", "{\"title\":\"wty-de-en\",\"format\":3,\"revision\":\"t\",\"sourceLanguage\":\"de\",\"targetLanguage\":\"en\"}"},
+          {"term_bank_1.json", "[[\"Tür\",\"\",\"n\",\"\",0,[\"door\"],1,\"\"],[\"dass\",\"\",\"conj\",\"\",0,[\"that\"],2,\"\"],[\"daß\",\"\",\"conj\",\"\",0,[\"Obsolete spelling of dass which was deprecated in 1996\"],3,\"\"],[\"Theater\",\"\",\"n\",\"\",0,[\"theatre\"],4,\"\"]]"}};
+      for (String[] f : files) { z.putNextEntry(new java.util.zip.ZipEntry(f[0])); z.write(f[1].getBytes("UTF-8")); z.closeEntry(); }
+    }
+    Dict.importZip(new ByteArrayInputStream(b.toByteArray()), root, null);
+    Dictionaries dd = new Dictionaries(root);
+    Dictionaries.Result t = dd.lookup("Thür", "de"), th = dd.lookup("Theater", "de"), da = dd.lookup("daß", "de");
+    check("old spelling: the entry of today's word", t.found() && t.lemma().equals("Tür") && t.today.equals("Tür"), t.lemma() + " " + t.today);
+    check("old spelling: Theater is none", th.today.isEmpty() && th.lemma().equals("Theater"), th.today);
+    check("old spelling: one the dictionary has as such", da.today.equals("dass") && da.lemma().equals("dass"), da.today + " " + da.lemma());
+    check("old spelling: coloured like today's word", dd.candidates("Thür", "de").contains("tür") && !dd.candidates("Theater", "de").contains("tür"), dd.candidates("Thür", "de"));
+    Dict.deleteTree(root);
+  }
+
+  /** A shake of the phone against lying still, turning over and one knock. */
+  static void shaking() {
+    com.batchmine.pocket.core.Shaking s = new com.batchmine.pocket.core.Shaking();
+    boolean any = false;
+    for (int t = 0; t < 3000; t += 20) any |= s.feed(0.2, 9.7, 0.4 + Math.sin(t / 300.0) * 4, t);
+    check("shake: turning over is none", !any, "");
+    any = s.feed(20, 9, 0, 4000);
+    for (int t = 4020; t < 6000; t += 20) any |= s.feed(0, 9.8, 0, t);
+    check("shake: one knock is none", !any, "");
+    int n = 0;
+    for (int t = 7000; t < 7800; t += 20) if (s.feed(Math.sin(t / 60.0) * 25, 9.8, 0, t)) n++;
+    check("shake: to and fro is one", n >= 1, n);
+  }
 }

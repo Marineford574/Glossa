@@ -316,6 +316,7 @@ final class Audiobook {
             mp.setOnPreparedListener(p -> {
                 if (p != mp) return;
                 prepared = true;
+                louder();
                 dur = p.getDuration();
                 p.seekTo(startAt);
                 if (want) play(); else shown();
@@ -329,6 +330,17 @@ final class Audiobook {
             });
             mp.prepareAsync();
         } catch (IOException | RuntimeException e) { app.report("Could not open the audiobook", e); Ui.toast(a, "Could not open the audiobook"); close(); }
+    }
+
+    private android.media.audiofx.LoudnessEnhancer amp;
+
+    /** "Volume boost" of the audiobook: Android's own amplifier, which also holds back the tops. */
+    private void louder() {
+        float b = Loud.boost(Loud.BOOK);
+        try {
+            if (amp == null && b > 1f && mp != null) amp = new android.media.audiofx.LoudnessEnhancer(mp.getAudioSessionId());
+            if (amp != null) { amp.setTargetGain((int) Math.round(2000 * Math.log10(b))); amp.setEnabled(b > 1f); }
+        } catch (RuntimeException ignored) { /* a phone without it: as loud as it was */ }
     }
 
     private float speed() { return sp.getFloat("ab_speed", 1f); }
@@ -367,6 +379,7 @@ final class Audiobook {
         want = false;
         try { if (playing()) mp.pause(); } catch (IllegalStateException ignored) { }
         tick.removeCallbacksAndMessages(null);
+        nod.stop();
         save();
         shown();
     }
@@ -382,9 +395,12 @@ final class Audiobook {
         time.setText(clock());
     }
 
+    private final Nod nod = new Nod(App.get(), v -> { try { if (mp != null) mp.setVolume(v, v); } catch (IllegalStateException ignored) { } });
+
     private void tick() {
         if (!playing()) return;
         if (Listen.sleepAt > 0 && System.currentTimeMillis() >= Listen.sleepAt) { Listen.sleepAt = 0; pause(); Ui.toast(a, "Sleep timer: stopped here"); return; }
+        nod.step();
         light(position());
         String t = clock();
         if (!t.contentEquals(time.getText())) time.setText(t);
@@ -489,6 +505,9 @@ final class Audiobook {
             sp.edit().putFloat("ab_speed", sv[i]).apply();
             try { if (playing()) mp.setPlaybackParams(new PlaybackParams().setSpeed(sv[i])); } catch (RuntimeException ignored) { }
         });
+        int loud = 0;
+        for (int i = 0; i < Loud.STEPS.length; i++) if (Math.abs(Loud.STEPS[i] - Loud.boost(Loud.BOOK)) < 0.01f) loud = i;
+        Menu.segRow(m.group(), "Volume boost", Loud.NAMES, loud, i -> { sp.edit().putFloat("loud_boost_" + Loud.BOOK, Loud.STEPS[i]).apply(); louder(); });
         int left = (int) Math.max(0, (Listen.sleepAt - System.currentTimeMillis() + 59999) / 60000);
         m.item(R.drawable.ic_mn_moon, "Sleep timer", null, left > 0 ? left + " min left" : "off", this::sleep);
         if (synced()) m.item(R.drawable.ic_nav_book, "Read from the page I am on", null, null, () -> { int[] h = page.here(); from(h[1], h[0], 0); });
@@ -513,7 +532,7 @@ final class Audiobook {
         Ui.choose(a, "Sleep timer", n, Listen.sleepAt > 0 ? -1 : 0, k -> {
             Listen.sleepEnd = false;
             Listen.sleepAt = k == 0 ? 0 : System.currentTimeMillis() + min[k] * 60000L;
-            Ui.toast(a, k == 0 ? "Sleep timer off" : "Stops in " + min[k] + " minutes");
+            Ui.toast(a, k == 0 ? "Sleep timer off" : "Stops in " + min[k] + " minutes" + Nod.SAYS);
         });
     }
 
@@ -536,6 +555,8 @@ final class Audiobook {
 
     private void release() {
         tick.removeCallbacksAndMessages(null);
+        nod.stop();
+        if (amp != null) { try { amp.release(); } catch (RuntimeException ignored) { } amp = null; }
         if (mp != null) { try { mp.release(); } catch (RuntimeException ignored) { } }
         mp = null;
         held = false;

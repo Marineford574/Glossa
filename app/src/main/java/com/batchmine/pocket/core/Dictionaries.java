@@ -33,7 +33,7 @@ public final class Dictionaries {
     public synchronized void reload() {
         for (Dict d : dicts) try { d.close(); } catch (IOException ignored) { }
         dicts.clear();
-        lemmaCache.clear();
+        lemmaCache.clear(); todayCache.clear();
         jaCache.clear();
         readCache.clear();
         extra.clear();
@@ -141,7 +141,7 @@ public final class Dictionaries {
         Map<String, Object> m = table("fix", lang);
         if (base.trim().isEmpty()) m.remove(w); else m.put(w, base.trim());
         writeMap("fix_" + lang + ".json", new LinkedHashMap<>(m));
-        lemmaCache.clear();
+        lemmaCache.clear(); todayCache.clear();
     }
 
     /** All corrections of LANG as the PC has them (they replace the ones here). */
@@ -151,7 +151,7 @@ public final class Dictionaries {
         m.clear();
         m.putAll(all);
         writeMap("fix_" + lang + ".json", new LinkedHashMap<>(m));
-        lemmaCache.clear();
+        lemmaCache.clear(); todayCache.clear();
     }
 
     public List<String> openWords(String lang, int max) {
@@ -169,7 +169,7 @@ public final class Dictionaries {
         m.putAll(forms);
         writeMap("pc_" + lang + ".json", new LinkedHashMap<>(m));
         synchronized (open) { Set<String> s = open.get(lang); if (s != null) s.removeAll(forms.keySet()); }
-        lemmaCache.clear();
+        lemmaCache.clear(); todayCache.clear();
     }
 
     private boolean isHead(String w, List<Dict> ds) throws IOException {
@@ -248,6 +248,8 @@ public final class Dictionaries {
         public final List<String> phrases = new ArrayList<>(), near = new ArrayList<>();
         /** The entries are those of its parts: it has none of its own. */
         public boolean parts;
+        /** An old spelling: how the word is written today ("" = it is not one). */
+        public String today = "";
         Result(String word) { this.word = word; }
         public boolean found() { return !hits.isEmpty(); }
         /** The dictionary form to make a card for: the first headword found, else the word itself. */
@@ -363,6 +365,8 @@ public final class Dictionaries {
             Result r2 = lookupOnce(v, lang);
             if (r2.found()) { take(r, r2, null); break; }
         }
+        r.today = today(word, lang);                                                          // "Thür": the entry of Tür
+        if (!r.today.isEmpty()) { Result r2 = lookupOnce(r.today, lang); if (r2.found()) { Result own = new Result(word); own.hits.addAll(r.hits); r.hits.clear(); take(r, r2, word.trim() + " → " + r.today + " (old spelling)"); take(r, own, null); r.base = r2.lemma(); } }
         try {
             List<Dict> ds = forLang(lang);
             if ("de".equals(lang) && !sentence.isEmpty() && fixOf(word, lang).isEmpty()) separable(r, word, lang, sentence, ds);
@@ -380,6 +384,34 @@ public final class Dictionaries {
             if (!sentence.isEmpty()) phrases(r, word, lang, sentence, ds);
         } catch (IOException ignored) { }
         return r;
+    }
+
+    private final Map<String, String> todayCache = Collections.synchronizedMap(new LinkedHashMap<String, String>(1024, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 20000; }
+    });
+
+    /** How an old spelling is written today ("Thür" → "Tür"), or "" when WORD is none: a word the dictionaries have is one only if they say so. */
+    public String today(String word, String lang) {
+        if (!OldSpell.knows(lang) || !hasTerms(lang)) return "";
+        String key = lang + "\u0000" + word.trim(), had = todayCache.get(key);
+        if (had != null) return had;
+        String out = "";
+        try {
+            List<Dict> ds = forLang(lang);
+            boolean mine = !fixOf(word, lang).isEmpty() || !bases(word, lang, ds).isEmpty(), old = false;
+            if (!mine) for (String v : variants(word)) for (Dict d : ds) if (d.terms != null) for (String e : d.terms.get(v)) {
+                boolean all = false;
+                for (Object g : Json.arr(Json.obj(Json.parse(e)).get("g"))) { if (OldSpell.marked(Json.str(g, ""))) all = true; else { all = false; break; } }
+                if (all) old = true; else mine = true;
+            }
+            if (!mine || old && fixOf(word, lang).isEmpty()) {
+                if (old || !"de".equals(lang) || split(word, lang, ds) == null) out = OldSpell.today(word, lang, w -> {
+                    try { return isHead(w, ds) || !bases(w, lang, ds).isEmpty(); } catch (IOException e) { return false; }
+                });
+            }
+        } catch (IOException | RuntimeException ignored) { }
+        todayCache.put(key, out);
+        return out;
     }
 
     private static void take(Result to, Result from, String via) {
@@ -607,7 +639,11 @@ public final class Dictionaries {
             if (out.size() == own && !ds.isEmpty()) {
                 boolean head = false;
                 for (String v : variants(word)) head |= isHead(v, ds);
-                if (!head) leaveOpen(word.trim().toLowerCase(), lang);
+                String now = head ? "" : today(word, lang);                                   // an old spelling: coloured like the word it is today
+                if (!now.isEmpty()) {
+                    out.add(now.toLowerCase());
+                    for (String b : bases(now, lang, ds).keySet()) out.add(b.toLowerCase());
+                } else if (!head) leaveOpen(word.trim().toLowerCase(), lang);
             }
         } catch (IOException ignored) { }
         lemmaCache.put(key, out);

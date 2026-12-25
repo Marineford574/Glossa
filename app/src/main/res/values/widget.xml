@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_look">Look up</string>
     <string name="widget_about">Go on where you stopped, and look up a sentence</string>
+    <string name="tile_look">Look up a word</string>
 </resources>

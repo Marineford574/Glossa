@@ -183,7 +183,7 @@ final class WordList {
         app.bg(() -> {
             List<Object> rest = new ArrayList<>();
             for (String w : ws) {
-                String g = here(w);
+                String g = here(w, lang);
                 if (g.isEmpty()) rest.add(w); else MEANINGS.put(lang + "|" + w, g);
             }
             app.post(() -> list.notifyDataSetChanged());
@@ -208,8 +208,8 @@ final class WordList {
     }
 
     /** The first meanings of a word in the phone's dictionaries, "dimenticare: to forget, to leave behind"; "" when they don't have it. */
-    private String here(String w) {
-        Dictionaries.Result r = app.dicts.lookup(w, lang);
+    static String here(String w, String lang) {
+        Dictionaries.Result r = App.get().dicts.lookup(w, lang);
         if (!r.found()) return "";
         List<String> g = new ArrayList<>();
         for (Dictionaries.Hit h : r.hits) for (String x : h.glosses) if (g.size() < 3 && !x.trim().isEmpty() && !g.contains(x.trim())) g.add(x.trim());

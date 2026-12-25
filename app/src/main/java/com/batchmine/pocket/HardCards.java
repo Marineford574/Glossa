@@ -78,7 +78,8 @@ final class HardCards {
         LinearLayout g = Ui.group(a);
         for (Row r : rows) {
             String head = r.word.isEmpty() ? r.sentence : r.word;
-            Ui.srow(g, head, r.word.isEmpty() ? null : r.sentence, Ui.text(a, r.times + "+", 14, Ui.DIM), v -> {
+            String hint = Hints.of(lang, r.word);
+            Ui.srow(g, head, r.word.isEmpty() ? null : r.sentence + (hint.isEmpty() ? "" : "\n💡 " + hint), Ui.text(a, r.times + "+", 14, Ui.DIM), v -> {
                 Cards.Request q = new Cards.Request();
                 q.lang = lang; q.kind = "text"; q.sentence = r.sentence; q.title = "Anki";
                 List<int[]> ws = Subs.words(head);

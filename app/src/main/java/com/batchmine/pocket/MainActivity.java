@@ -1370,6 +1370,7 @@ public final class MainActivity extends Activity {
             watchContinue(l, pcs, fs);
             pcShelf(l, pcs, 6);
             PcMore.coming(this, l, 3, () -> { watchTab = 2; show(); });
+            if (fs != null && fs.length > 0 || !pcs.isEmpty()) Kit.add(l, Kit.actionCard(this, "Clip digest", "Short scenes of your videos, each with one new word. Swipe up for the next.", "Open", v -> Swipe.open(this)));
         } else WatchLib.add(this, l, pcs);
         if (watchTab == 1 || (fs == null || fs.length == 0) && pcs.isEmpty()) {     // the ways to add a video of your own
             if (!pcs.isEmpty()) Ui.add(l, Kit.sectionHead(this, "On this phone", null, null), 8);
@@ -2429,7 +2430,9 @@ public final class MainActivity extends Activity {
         ts.add(Kit.tool(this, R.drawable.ic_q_school, "Grammar", "the grammar points, with what you are learning (from the PC)", null, v -> Grammar.page(this)));
         ts.add(Kit.tool(this, R.drawable.ic_q_states, "Word states", "your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", null, v -> wordStates()));
         ts.add(Kit.tool(this, R.drawable.ic_q_chart, "Statistics", "this week and Missing words (from the PC) and your words by state", null, v -> PcLists.stats(this)));
+        ts.add(Kit.tool(this, R.drawable.ic_mn_clip, "Clip digest", "short scenes of your videos with one new word each: swipe up for the next", null, v -> Swipe.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_mn_camera, "Read a picture", "read the text in a picture", null, v -> scanPicture()));
+        ts.add(Kit.tool(this, R.drawable.ic_q_sort, "Worth mining", "the common words you still lack, the best first, each with the reason", null, v -> Worth.open(this, this::changed)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_q_bulb, "Next to mine", "videos and books with many sentences of one new word", null, v -> NextUp.mine(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_mn_search, "Search lines", "search the lines of every video and book on the PC", null, v -> PcMedia.search(this, null)));
         Kit.add(l, Kit.tools(this, app.pc() != null ? 4 : 3, ts));
@@ -2677,6 +2680,7 @@ public final class MainActivity extends Activity {
                 (b, on) -> app.prefs().edit().putBoolean("player_stack", on).apply());
         Ui.switchRow(g, "Play the next episode by itself", "At the end of a video in a series or playlist, the next one starts. Kept for this language (" + app.lang().toUpperCase() + ") only.", app.flag("autonext", true),
                 (b, on) -> app.prefs().edit().putBoolean(app.lk("autonext"), on).apply());
+        Ui.pickRow(g, "In the car (Android Auto)", "How", v -> Car.help(this));
         l.addView(Ui.hint(this, "Primed listening, hidden subtitles, “i+1” and the other ways to use the lines are chosen inside the player (≡ menu → How to use the lines)."));
         int kbAt = 1;
         for (int k = 0; k < PcPods.KBS.length; k++) if (PcPods.KBS[k] == PcPods.kb()) kbAt = k;
@@ -2726,6 +2730,18 @@ public final class MainActivity extends Activity {
         if (g.getChildCount() > 0) { View line = new View(this); line.setBackgroundColor(Ui.LINE); g.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)); }
         g.addView(imp);
         Ui.add(l, g, app.pc() != null ? 12 : 0);
+        g = Ui.group(this);
+        if (Rough.can(app.lang())) {
+            LinearLayout rr = Ui.srow(g, "Translation without internet", "Google's small translator for " + com.batchmine.pocket.core.Lang.name(app.lang()) + ", on the phone: for when the PC does not answer. A rough help, marked with ≈.", null, null);
+            rr.setOnClickListener(v -> Rough.ask(this, app.lang(), this::show));
+            TextView rv = Ui.text(this, Rough.says(app.lang()) + "  ›", 14, Ui.DIM);
+            rv.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            rr.addView(rv);
+        }
+        Ui.pickRow(g, "Look up from any app", "Add the tile", v -> Quick.add(this));
+        if (app.usedLangs().size() > 1)
+            Ui.switchRow(g, "Words you know from your other languages", "On the word card: “You know this from Croatian: mlijeko”", Related.on(), (b, on) -> app.prefs().edit().putBoolean("related_on", on).apply());
+        Ui.add(l, g, 0);
 
         // ---- cards
         l.addView(Ui.section(this, "Cards"));

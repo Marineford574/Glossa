@@ -56,7 +56,7 @@ final class Exo implements androidx.media3.common.Player.Listener {
         DefaultHttpDataSource.Factory web = new DefaultHttpDataSource.Factory().setUserAgent("GlossaPocket").setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000).setReadTimeoutMs(60000);            // the PC may need a while for the first piece of a converted video
         DefaultExtractorsFactory boxes = new DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true);
-        ExoPlayer p = new ExoPlayer.Builder(c.getApplicationContext())
+        ExoPlayer p = new ExoPlayer.Builder(c.getApplicationContext(), Loud.parts(c.getApplicationContext()))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(c.getApplicationContext(), web), boxes))
                 .setWakeMode(background ? C.WAKE_MODE_NETWORK : C.WAKE_MODE_NONE)
                 .build();
@@ -65,6 +65,8 @@ final class Exo implements androidx.media3.common.Player.Listener {
         return p;
     }
 
+    /** What it plays, for the volume (Loud): a video, a podcast or an audiobook. */
+    String kind = Loud.VIDEO;
     private final androidx.media3.common.Player p;
     private final Handler h = new Handler(Looper.getMainLooper());
     private String lang = "";
@@ -111,6 +113,7 @@ final class Exo implements androidx.media3.common.Player.Listener {
     boolean ready() { return ready; }
 
     void start() {
+        Loud.use(kind);
         if (p.getPlaybackState() == androidx.media3.common.Player.STATE_ENDED) p.seekTo(0);
         if (p.getPlaybackState() == androidx.media3.common.Player.STATE_IDLE && p.getMediaItemCount() > 0) p.prepare();       // after a fault, or a rest
         if (p.getPlayWhenReady() && p.getPlaybackSuppressionReason() != androidx.media3.common.Player.PLAYBACK_SUPPRESSION_REASON_NONE) p.pause();       // quiet because of a call: ask for the sound again
@@ -136,6 +139,9 @@ final class Exo implements androidx.media3.common.Player.Listener {
         return p.getPlayWhenReady() && (st == androidx.media3.common.Player.STATE_READY || st == androidx.media3.common.Player.STATE_BUFFERING)
                 && p.getPlaybackSuppressionReason() == androidx.media3.common.Player.PLAYBACK_SUPPRESSION_REASON_NONE;
     }
+
+    /** 0 to 1 of the loudness it has by itself (the end of the sleep timer: Nod). */
+    void volume(float v) { p.setVolume(v); }
 
     void speed(float s) { p.setPlaybackSpeed(Math.max(0.25f, Math.min(4f, s))); }
 

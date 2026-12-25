@@ -528,7 +528,7 @@ final class PcPods {
     }
 
     /** The copies that follow E: they play one after the other, also with the screen off. */
-    private static List<String> after(Ep e) {
+    static List<String> after(Ep e) {
         List<String> q = new ArrayList<>();
         if (App.get().flag("autonext", true)) for (int k = e.show.eps.indexOf(e) + 1; k < e.show.eps.size() && q.size() < 10; k++) {
             Ep n = e.show.eps.get(k);
