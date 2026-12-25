@@ -212,6 +212,7 @@ public final class Cards {
                 Made.Card m = Made.add(r, Made.ANKI, ws.addMined(r.word));
                 m.note = note;
                 Made.put(m);
+                Scenes.made(app, note, r);
                 countToday(1);
                 app.post(() -> {
                     if (failed != null || note < 0) Ui.toast(a, "Card for “" + r.word + "” added to AnkiDroid"); else Made.say(a, m, "Card for “" + r.word + "” added to AnkiDroid");

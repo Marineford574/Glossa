@@ -35,6 +35,9 @@ public final class PcLink {
     /** The PC runs a Glossa that does not have what was asked for yet. */
     public static final class Missing extends IOException { Missing(String why) { super(why); } }
 
+    /** A file the PC did not give; WHY in its own words. */
+    public static final class Refused extends IOException { public final String why; Refused(int code, String why) { super("the PC answered " + code + (why.isEmpty() ? "" : ": " + why)); this.why = why; } }
+
     public interface Bytes { void progress(long done, long total); boolean cancelled(); }
 
     public Map<String, Object> get(String path, int timeoutMs) throws IOException { return Json.obj(call("GET", path, null, timeoutMs)); }
@@ -87,7 +90,11 @@ public final class PcLink {
             c.setRequestProperty("X-Token", token);
             if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
             int code = c.getResponseCode();
-            if (code >= 400) throw new IOException("the PC answered " + code);
+            if (code >= 400) {
+                String why = "";
+                try (InputStream in = c.getErrorStream()) { if (in != null) why = Json.str(Json.obj(Json.parse(new String(Book.readAll(in), StandardCharsets.UTF_8))).get("error"), ""); } catch (IOException | RuntimeException ignored) { }
+                throw new Refused(code, why);
+            }
             boolean resumed = code == 206;
             long total = c.getContentLengthLong() + (resumed ? have : 0);
             if (!resumed) have = 0;

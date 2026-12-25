@@ -86,6 +86,7 @@ public class DownloadCheck extends Instrumentation {
                 if (Math.abs(us - 6_000_000) > 300_000) throw new IOException("too long or too short: " + is);
             }
         } finally { x.release(); }
+        scene(f);
         // the same through the app's player: it starts, and its place moves
         android.content.Intent i = new android.content.Intent(getTargetContext(), Player.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("path", f.getPath()).putExtra("at", 1.5);       // (from a line on: without it the warm-up with the video's words comes first)
         Activity a = startActivitySync(i);
@@ -97,6 +98,27 @@ public class DownloadCheck extends Instrumentation {
         is.append(", played to ").append(to).append(done ? " (finished)" : "");
         if (to < 1 && !done) throw new IOException("it did not play: " + is);
         return is.toString();
+    }
+
+    /** A card's scene cut out of it with the phone's own encoder: two seconds, half as high. */
+    private void scene(File f) {
+        File out = new File(getTargetContext().getCacheDir(), "scene_check.mp4");
+        try {
+            SceneCut.cut(getTargetContext(), android.net.Uri.fromFile(f), 2, 4, 180, "en", out);
+            MediaExtractor x = new MediaExtractor();
+            StringBuilder is = new StringBuilder(out.length() + " bytes");
+            try {
+                x.setDataSource(out.getPath());
+                if (x.getTrackCount() != 2) throw new IOException("tracks: " + x.getTrackCount());
+                for (int k = 0; k < 2; k++) {
+                    MediaFormat m = x.getTrackFormat(k);
+                    long us = m.getLong(MediaFormat.KEY_DURATION);
+                    is.append(", ").append(m.getString(MediaFormat.KEY_MIME)).append(' ').append(us / 1000).append(" ms").append(m.containsKey(MediaFormat.KEY_HEIGHT) ? " " + m.getInteger(MediaFormat.KEY_HEIGHT) + "p" : "");
+                    if (Math.abs(us - 2_000_000) > 250_000 || m.containsKey(MediaFormat.KEY_HEIGHT) && m.getInteger(MediaFormat.KEY_HEIGHT) > 184) throw new IOException("not what was asked for: " + is);
+                }
+            } finally { x.release(); }
+            says.putString("scene", "works: " + is);
+        } catch (Exception | LinkageError e) { says.putString("scene", "broken: " + android.util.Log.getStackTraceString(e)); }
     }
 
     private void serve(Socket s) throws IOException {

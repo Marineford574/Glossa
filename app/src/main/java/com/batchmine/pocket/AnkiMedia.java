@@ -64,13 +64,15 @@ final class AnkiMedia {
     static int ahead(Context c, long deck, int cards) throws IOException {
         int n = 0, failed = 0;
         java.util.Set<String> want = new java.util.LinkedHashSet<>();
-        for (AnkiDroid.Turn t : AnkiDroid.next(c, deck, cards, false)) { want.addAll(com.batchmine.pocket.core.AnkiCard.files(AnkiDroid.css(c, t))); want.addAll(t.media); }      // (the fonts of the designs too)
+        java.util.Set<Long> notes = new java.util.LinkedHashSet<>();
+        for (AnkiDroid.Turn t : AnkiDroid.next(c, deck, cards, false)) { notes.add(t.note); want.addAll(com.batchmine.pocket.core.AnkiCard.files(AnkiDroid.css(c, t))); want.addAll(t.media); }      // (the fonts of the designs too)
         for (String m : want) {
             if (Thread.currentThread().isInterrupted()) return n;
             if (has(m) || NONE.contains(m)) continue;
-            if (get(m) != null) { n++; failed = 0; } else if (!NONE.contains(m) && ++failed > 2) return n;        // the PC is off
+            if (get(m) != null) { n++; failed = 0; } else if (!NONE.contains(m) && ++failed > 2) break;        // the PC is off
         }
         tidy();
+        Scenes.ahead(c, notes);                                                // and the scenes they were made from
         return n;
     }
 

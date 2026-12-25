@@ -151,7 +151,7 @@ final class Chorus {
         match = null;
         result.removeAllViews();
         Subs.Cue c = lines.get(at);
-        where.setText("Line " + (at + 1) + " of " + lines.size() + " · " + Ui.time(c.start));
+        where.setText(lines.size() == 1 ? "" : "Line " + (at + 1) + " of " + lines.size() + (c.start > 0 ? " · " + Ui.time(c.start) : ""));
         seen = !memory;
         plays = 0;
         words();

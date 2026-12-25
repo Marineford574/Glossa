@@ -2741,6 +2741,7 @@ public final class MainActivity extends Activity {
                 (b, on) -> { app.prefs().edit().putBoolean("card_tray", on).apply(); show(); });
         Ui.switchRow(g, "Anki reviews: only Fail and Pass", "Off: Again, Hard, Good and Easy. For Anki, Fail is Again and Pass is Good.", app.prefs().getBoolean(AnkiReview.TWO, false),
                 (b, on) -> app.prefs().edit().putBoolean(AnkiReview.TWO, on).apply());
+        Ui.pickRow(g, "Scenes of your cards", Scenes.on() ? "Saved, " + Scenes.height() + "p" : "Off", v -> Scenes.settings(this));
         Ui.switchRow(g, "See a card before it is made", "Its picture, sound and texts, to correct first. Off: it is made at once, and Undo and Change show for a moment.", app.prefs().getBoolean(CardSheet.LOOK, false),
                 (b, on) -> app.prefs().edit().putBoolean(CardSheet.LOOK, on).apply());
         Ui.pickRow(g, "SubDL key (subtitle search on the phone)", app.prefs().getString("subdl_key", "").isEmpty() ? "not set" : "set", v -> {
