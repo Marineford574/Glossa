@@ -63,7 +63,9 @@ final class AnkiMedia {
     /** What the cards of DECK due today need, so they are complete on the way too. Returns how many files came. */
     static int ahead(Context c, long deck, int cards) throws IOException {
         int n = 0, failed = 0;
-        for (AnkiDroid.Turn t : AnkiDroid.next(c, deck, cards, false)) for (String m : t.media) {
+        java.util.Set<String> want = new java.util.LinkedHashSet<>();
+        for (AnkiDroid.Turn t : AnkiDroid.next(c, deck, cards, false)) { want.addAll(com.batchmine.pocket.core.AnkiCard.files(AnkiDroid.css(c, t))); want.addAll(t.media); }      // (the fonts of the designs too)
+        for (String m : want) {
             if (Thread.currentThread().isInterrupted()) return n;
             if (has(m) || NONE.contains(m)) continue;
             if (get(m) != null) { n++; failed = 0; } else if (!NONE.contains(m) && ++failed > 2) return n;        // the PC is off
