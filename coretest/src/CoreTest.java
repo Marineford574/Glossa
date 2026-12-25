@@ -82,6 +82,13 @@ public class CoreTest {
     m = mark("order", "hier liegt das Buch", "Das Buch liegt hier.");
     check("drill: the same words in another order may be right", !m.ok && m.maybe && !mark("order", "das Buch", "Das Buch liegt hier").maybe, m.note);
 
+    List<String> w = Arrays.asList("Ich sehe den Mann.", "Den Mann sehe ich.");
+    check("sentence: one of the right ones, whatever the capitals", Grade.sentence("de", "den mann sehe ich", w).ok && !Grade.sentence("de", "sehe ich den Mann", w).ok && !Grade.sentence("de", "", w).ok, "");
+    m = Grade.sentence("it", "e bello", Arrays.asList("È bello."));
+    check("sentence: right without the accent, but said", m.ok && m.note.contains("È bello"), m.note);
+    check("sentence: Latin and Greek in any order", Grade.sentence("la", "puella rosam amat", Arrays.asList("Puella amat rosam.")).ok && Grade.sentence("grc", "λεγει ο ανηρ", Arrays.asList("ὁ ἀνὴρ λέγει.")).ok, "");
+    check("sentence: the most like it is shown", Grade.nearest("Den Mann sehen ich", w).equals("Den Mann sehe ich."), "");
+
     Map<String, Double> h = new HashMap<>();
     check("session: nothing there", Plan.of(15, h).isEmpty(), "");
     h.put("review", 9.0); h.put("anki", 12.0); h.put("queue", 3.0); h.put("grammar", 4.0); h.put("read", 999.0); h.put("watch", 999.0);

@@ -103,6 +103,9 @@ folder is right), then commit and push.
 - **Search lines**: the PC's sentence search over all your videos and books; a video line plays from that second.
 - **Grammar**: the PC's grammar points come with each sync and are found in lines on the phone (word card, Words → Grammar, Wrap-up);
   Learning / Known and the points met go back to the PC's Grammar page.
+- **Grammar practice** (25 Dec 2026): Words → Grammar has the PC's practice: Five minutes, Say it yourself, Rewrite, Review, By ear, Word order, Verb patterns, Easy to
+  mix up, Placement check, What gives you trouble. The phone takes five days of it along (`GramPack`, `/api/pocket/grampack`), so all but the last two work with the PC off;
+  the answers wait on the phone with their time.
 - **Warm-up and Wrap-up** around an episode (Player menu → Study: Ask / Always / Off): the new words of the episode before it starts,
   words to mine + grammar + a quiz at its end.
 - **Same look per language**: a language with its own theme or accent on the PC looks that way on the phone too.

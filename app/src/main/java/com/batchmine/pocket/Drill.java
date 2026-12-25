@@ -29,14 +29,16 @@ import java.util.Map;
 
 /**
  * Short grammar drills (24 Dec 2026). The PC makes the questions from lines you have heard or read (/api/grammar/train); here they are asked one at a
- * time and marked on the phone (core/Grade). The last set of each point is kept, so it can be done again with the PC off. The answers of the reviews go
- * to the PC's schedule, at once or when it can be reached again.
+ * time and marked on the phone (core/Grade). With the PC off they come from the days taken along (GramPack), or from the last set of the point. The
+ * answers of the reviews go to the PC's schedule, at once or when it can be reached again. Since 25 Dec also: what a verb takes, sentences you make
+ * yourself (the PC's AI corrects them, without it you compare), pages between the questions (five minutes a day), and why your answer is wrong.
  */
 final class Drill {
     private static final Map<String, String> ASK = new LinkedHashMap<>();
     static {
         ASK.put("choose", "Which form fits?"); ASK.put("type", "Type what is missing"); ASK.put("listen", "Listen, then type what is missing"); ASK.put("order", "Put the words in order");
         ASK.put("cell", "Which form belongs in the empty cell?"); ASK.put("which", "Which grammar is this?"); ASK.put("check", "Which one is right?");
+        ASK.put("pair", "Which of the two is it?"); ASK.put("vpattern", "What does the verb take?"); ASK.put("make", "Say it yourself"); ASK.put("new", "New today"); ASK.put("how", "How to decide");
     }
 
     private final Activity a;
@@ -50,12 +52,24 @@ final class Drill {
     private LinearLayout stage, foot;
     private TextView count;
     private MediaPlayer mp;
-    private boolean hinted, over;
+    private boolean hinted, over, daily, off, hearing;     // daily: today's five minutes; off: the PC did not answer, so it is not asked again
+    private int asked;                                     // questions answered (the pages between them do not count)
+    private Dictate.Ears ears;
 
     private Drill(Activity a, String lang, String title, boolean reviews, List<Object> items, Runnable closed) {
         this.a = a; this.lang = lang; this.title = title; this.reviews = reviews; this.closed = closed;
         for (Object o : items) { Map<String, Object> it = Json.obj(o); if (ASK.containsKey(Json.str(it.get("kind"), ""))) { todo.add(it); again.add(false); } }
         first = todo.size();
+    }
+
+    static boolean knows(Map<String, Object> it) { return ASK.containsKey(Json.str(it.get("kind"), "")); }
+    private static boolean page(Map<String, Object> it) { return "new".equals(it.get("kind")) || "how".equals(it.get("kind")); }
+
+    /** These items, one after the other. DAILY: today's five minutes, done when the last one is. */
+    static void run(Activity a, String lang, String title, List<Object> items, boolean daily, Runnable closed) {
+        Drill x = new Drill(a, lang, title, false, items, closed);
+        x.daily = daily;
+        x.show();
     }
 
     // ---------------------------------------------------------------- getting the questions
@@ -74,13 +88,15 @@ final class Drill {
         String key = "drill_" + lang + "_" + (id.isEmpty() ? what : id);
         List<Object> kept = what.equals("reviews") ? new ArrayList<>() : Json.arr(PcMore.raw(key).get("items"));
         if (pc == null) {
-            if (kept.isEmpty()) Ui.alert(a, title, "The PC makes the questions from your own lines. Link it first (Settings → The PC).");
-            else new Drill(a, lang, title, false, quiet(kept), closed).show();
+            List<Object> here = here(lang, what, id, kept);
+            if (!here.isEmpty()) new Drill(a, lang, title, reviewing, here, closed).show();
+            else if (reviewing && GramPack.has(lang)) { Ui.alert(a, title, "No point is due now."); if (closed != null) closed.run(); }
+            else Ui.alert(a, title, "The PC makes the questions from your own lines. Link it first (Settings → The PC).");
             return;
         }
         Dialog wait = Ui.sheet(a, title, wait(a), false);
         app.bg(() -> {
-            send(pc, lang);
+            GramPack.send(pc, lang);
             Map<String, Object> got = null;
             String err = "";
             try {
@@ -95,8 +111,9 @@ final class Drill {
             app.post(() -> {
                 if (!wait.isShowing()) return;                                     // closed meanwhile: it was called off
                 Ui.dismiss(wait);
-                List<Object> items = r == null ? quiet(kept) : Json.arr(r.get("items"));
+                List<Object> items = r == null ? here(lang, what, id, kept) : Json.arr(r.get("items"));
                 if (items.isEmpty()) {
+                    if (r == null && reviewing && GramPack.has(lang)) { Ui.alert(a, title, "No point is due now, as far as the phone knows. The PC does not answer."); if (closed != null) closed.run(); return; }
                     Ui.alert(a, title, r == null ? why : !what.equals("reviews") ? "Nothing to practise with yet. Watch or read a little more, and the PC finds lines for it."
                             : Json.num(r.get("enrolled"), 0) > 0 ? "No point is due now." : "Set points to Learning: they come back here on a schedule.");
                     if (r != null && reviewing && closed != null) closed.run();             // (a step of a session: nothing to do is done)
@@ -108,7 +125,14 @@ final class Drill {
         });
     }
 
-    private static View wait(Activity a) {
+    /** What there is without the PC: the days taken along, else the last set. */
+    private static List<Object> here(String lang, String what, String id, List<Object> kept) {
+        if (what.equals("reviews")) return GramPack.reviews(lang, 10, false);
+        List<Object> l = GramPack.exercises(lang, id, id.isEmpty() ? what : "");
+        return l.size() >= 3 || kept.isEmpty() ? l : quiet(kept);
+    }
+
+    static View wait(Activity a) {
         LinearLayout l = Ui.col(a);
         l.setGravity(Gravity.CENTER);
         l.setPadding(Ui.dp(a, 24), Ui.dp(a, 30), Ui.dp(a, 24), Ui.dp(a, 40));
@@ -141,7 +165,7 @@ final class Drill {
         l.addView(foot);
         d = Ui.sheet(a, title, l, true);
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        d.setOnDismissListener(x -> { turn++; hush(); PcLink pc = App.get().pc(); if (pc != null) App.get().bg(() -> send(pc, lang)); if (closed != null) closed.run(); });
+        d.setOnDismissListener(x -> { turn++; hush(); PcLink pc = App.get().pc(); if (ears != null) ears.stop(); if (pc != null) App.get().bg(() -> GramPack.send(pc, lang)); if (closed != null) closed.run(); });
         draw();
     }
 
@@ -152,16 +176,28 @@ final class Drill {
         hush();
         stage.removeAllViews();
         foot.removeAllViews();
-        hinted = over = false;
+        if (hearing && ears != null) ears.stop();
+        hinted = over = hearing = false;
         if (at >= todo.size()) { end(); return; }
         Map<String, Object> it = todo.get(at);
         String kind = Json.str(it.get("kind"), ""), text = Json.str(it.get("text"), "");
         count.setText(again.get(at) ? "Once more" : (at + 1) + " of " + first);
-        Ui.add(stage, Ui.text(a, ASK.get(kind), 14, Ui.DIM), 14);
+        boolean make = kind.equals("make"), say = make && !"rewrite".equals(it.get("what"));
+        String en = Json.str(it.get("en"), ""), verb = Json.str(it.get("v"), "");
+        Ui.add(stage, Ui.text(a, say ? "Say it in " + com.batchmine.pocket.core.Lang.name(lang) : make ? Json.str(it.get("src"), "") : ASK.get(kind), 14, Ui.DIM), 14);
         List<String> want = strings(it.get("want"));
         switch (kind) {
+            case "new": fresh(it); break;
+            case "how": {
+                Ui.add(stage, line(Json.str(it.get("name"), "")), 12);
+                Ui.add(stage, Ui.text(a, rich(Json.str(it.get("how"), "")), 16, Ui.TEXT), 8);
+                foot.addView(Ui.primary(a, "Practise", v -> on()));
+                break;
+            }
+            case "make": Ui.add(stage, line(say ? Json.str(it.get("src"), "") : text), 18); make(it, want); break;
+            case "vpattern": Ui.add(stage, line(verb), 2); Ui.add(stage, Ui.text(a, en, 15, Ui.DIM), 18); options(it, want); break;
             case "check": Ui.add(stage, line(Json.str(it.get("q"), "")), 18); options(it, want); break;
-            case "which": {
+            case "pair": case "which": {
                 SpannableStringBuilder s = new SpannableStringBuilder(text);
                 bold(s, (int) Json.num(it.get("a"), 0), (int) Json.num(it.get("b"), 0));
                 Ui.add(stage, line(s), 18);
@@ -180,9 +216,162 @@ final class Drill {
                     hear(it);
                 }
                 Ui.add(stage, line(gapped(it, "____")), 18);
+                if (!verb.isEmpty()) Ui.add(stage, Ui.text(a, verb + (en.isEmpty() ? "" : ": " + en), 14, Ui.DIM), 10);
                 type(it, want);
         }
     }
+
+    // ---------------------------------------------------------------- pages between the questions
+    private void on() { at++; draw(); }
+
+    /** The new point of the day: what it is, then: learn it (its questions follow), I know it, not now. */
+    private void fresh(Map<String, Object> it) {
+        Map<String, Object> p = Json.obj(it.get("point"));
+        String id = Json.str(p.get("id"), "");
+        Ui.add(stage, line(Json.str(p.get("name"), "")), 8);
+        if (!Json.str(p.get("level"), "").isEmpty()) { LinearLayout r = Ui.row(a); r.addView(Kit.fact(a, Json.str(p.get("level"), ""), "level")); Ui.add(stage, r, 10); }
+        Ui.add(stage, Ui.text(a, rich(Json.str(p.get("explain"), "")), 16, Ui.TEXT), 12);
+        if (!Json.arr(p.get("table")).isEmpty()) Ui.add(stage, table(a, Json.arr(p.get("table")), Json.arr(p.get("marks")), -1, -1), 12);
+        List<String> notes = strings(p.get("notes")), bad = strings(p.get("mistakes"));
+        for (String n : notes.subList(0, Math.min(4, notes.size()))) Ui.add(stage, Ui.text(a, rich("•  " + n), 15, Ui.TEXT), 6);
+        if (!bad.isEmpty()) { SpannableStringBuilder s = new SpannableStringBuilder("Watch out: "); Ui.add(stage, Ui.text(a, s.append(rich(bad.get(0))), 15, Ui.TEXT), 8); }
+        if (!Json.str(p.get("example"), "").isEmpty()) Ui.add(stage, Ui.text(a, "e.g. " + Json.str(p.get("example"), ""), 15, Ui.DIM), 8);
+        LinearLayout row = Ui.row(a);
+        TextView know = Kit.textButton(a, "I know it", "I know this point", false, v -> { set(id, "known"); on(); }), not = Kit.textButton(a, "Not now", "Not now", false, v -> on());
+        row.addView(know, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        np.leftMargin = Ui.dp(a, 8);
+        row.addView(not, np);
+        Ui.add(foot, row, 8);
+        foot.addView(Ui.primary(a, "Learn it", v -> {
+            set(id, "learning");
+            int k = at;
+            for (Object o : Json.arr(it.get("items"))) if (knows(Json.obj(o)) && !"listen".equals(Json.obj(o).get("kind"))) { todo.add(++k, Json.obj(o)); again.add(k, false); first++; }
+            on();
+        }));
+    }
+
+    private void set(String id, String st) {
+        for (Grammar.Point p : Grammar.points(lang)) if (p.id.equals(id)) Grammar.setStatus(lang, p, st);
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("id", id); o.put("st", st);
+        GramPack.tell(lang, "/api/grammar/set", o);
+    }
+
+    // ---------------------------------------------------------------- a sentence you make yourself
+    private void make(Map<String, Object> it, List<String> want) {
+        EditText in = Ui.input(a, "", "rewrite".equals(it.get("what")) ? "The new sentence" : "Your sentence");
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        in.setSingleLine(false);
+        in.setMinLines(2);
+        in.setTextSize(18);
+        in.setHorizontallyScrolling(false);
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        in.setImeHintLocales(new android.os.LocaleList(java.util.Locale.forLanguageTag(com.batchmine.pocket.core.Lang.tag(lang))));
+        in.setRawInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        Ui.add(stage, in, 8);
+        TextView say = Ui.text(a, "", 14, Ui.DIM);
+        LinearLayout row = Ui.row(a);
+        int my = turn;
+        TextView[] mic = new TextView[1];
+        TextView go = Ui.primary(a, "Check", v -> { if (!hearing) check(it, want, in, say); });
+        in.setOnEditorActionListener((v, id, ev) -> { go.performClick(); return true; });
+        ears = ears == null ? Dictate.ears.get() : ears;
+        List<TextView> bs = new ArrayList<>();
+        if (ears != null) bs.add(mic[0] = Kit.textButton(a, "Speak", "Say the sentence", false, v -> {
+            if (over) return;
+            if (hearing) { ears.stop(); return; }
+            if (!Mic.may(a, "Speak", say::setText)) return;
+            hearing = true;
+            mic[0].setText("Stop");
+            say.setText("Say it now…");
+            Runnable end = () -> { hearing = false; mic[0].setText("Speak"); };
+            ears.listen(a, lang, (s, last) -> {
+                if (my != turn || over) return null;
+                in.setText(s);
+                in.setSelection(in.length());
+                if (last) { end.run(); say.setText(s.trim().isEmpty() ? "Nothing was heard. Try again." : "Look at what it heard, then tap Check."); }
+                return null;
+            }, why -> { if (my == turn && !over) { end.run(); say.setText(why); } });
+        }));
+        bs.add(Kit.textButton(a, "Hint", "Hint", false, v -> {
+            hinted = true;
+            String h = Json.str(it.get("hint"), ""), n = Json.str(Json.obj(it.get("point")).get("name"), "");
+            say.setText(h.isEmpty() ? n : n.isEmpty() ? h : h + " · " + n);
+        }));
+        bs.add(Kit.textButton(a, "I don't know", "I don't know", false, v -> { if (!hearing) checked(it, "", false, new LinkedHashMap<>()); }));
+        for (TextView b : bs) {
+            b.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (b != bs.get(0)) p.leftMargin = Ui.dp(a, 8);
+            row.addView(b, p);
+        }
+        stage.addView(say);
+        Ui.add(foot, row, 8);
+        foot.addView(go);
+    }
+
+    private void check(Map<String, Object> it, List<String> want, EditText in, TextView say) {
+        String mine = in.getText().toString().trim().replaceAll("\\s+", " ");
+        if (mine.isEmpty()) { Ui.toast(a, "Write or say the sentence first"); return; }
+        Grade.Mark m = Grade.sentence(lang, mine, want);
+        Map<String, Object> r = new LinkedHashMap<>();
+        if (m.ok) { if (!m.note.isEmpty()) r.put("notes", GramPack.one(m.note)); r.put("corrected", mine); checked(it, mine, true, r); return; }
+        PcLink pc = App.get().pc();
+        if (pc == null || off) { compare(it, want, mine, "Compare it yourself:"); return; }
+        int my = turn;
+        in.setEnabled(false);
+        foot.setVisibility(View.INVISIBLE);
+        say.setText("The PC looks at it…");
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("lang", lang); b.put("answer", mine); b.put("want", new ArrayList<Object>(want));
+        for (String k : new String[]{"what", "src", "text", "id"}) b.put(k, it.get(k));
+        App.get().bg(() -> {
+            Map<String, Object> got = null;
+            boolean gone = false;
+            try { got = pc.post("/api/grammar/make/check", b, 90000); }
+            catch (IOException e) { gone = true; }
+            Map<String, Object> x = got;
+            boolean away = gone;
+            App.get().post(() -> {
+                if (my != turn || over) return;
+                off |= away;
+                foot.setVisibility(View.VISIBLE);
+                say.setText("");
+                if (x == null || Json.bool(x.get("self"), false)) compare(it, want, mine, x == null ? "The PC does not answer. Compare it yourself:" : x.get("error") != null ? "The AI did not answer. Compare it yourself:" : "Compare it yourself:");
+                else checked(it, mine, Json.bool(x.get("ok"), false), x);
+            });
+        });
+    }
+
+    /** No AI to ask: the right sentence, and you say whether yours is right too. */
+    private void compare(Map<String, Object> it, List<String> want, String mine, String head) {
+        String near = Grade.nearest(mine, want);
+        Ui.add(stage, Ui.text(a, head, 14, Ui.DIM), 6);
+        Ui.add(stage, line(near), 6);
+        List<String> more = new ArrayList<>(want);
+        more.remove(near);
+        if (!more.isEmpty()) Ui.add(stage, Ui.text(a, "Also right: " + String.join(" · ", more), 14, Ui.DIM), 6);
+        foot.removeAllViews();
+        foot.setVisibility(View.VISIBLE);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("corrected", near);
+        Ui.add(foot, Kit.textButton(a, "Mine was wrong", "Mine was wrong", false, v -> { r.put("_shown", true); checked(it, mine, false, r); }), 8);
+        foot.addView(Ui.primary(a, "Mine is right too", v -> { r.put("corrected", mine); checked(it, mine, true, r); }));
+        down();
+    }
+
+    private void checked(Map<String, Object> it, String mine, boolean ok, Map<String, Object> r) {
+        Grade.Mark m = new Grade.Mark();
+        m.ok = ok;
+        if (Json.str(r.get("corrected"), "").isEmpty()) r.put("corrected", strings(it.get("want")).get(0));
+        said = r;
+        answered(it, m, mine, false);
+    }
+
+    private Map<String, Object> said = new LinkedHashMap<>();           // what came of the check of a sentence
+
+    private void down() { stage.post(() -> { if (stage.getParent() instanceof android.widget.ScrollView) ((android.widget.ScrollView) stage.getParent()).smoothScrollTo(0, stage.getHeight()); }); }
 
     private TextView line(CharSequence s) {
         TextView t = Ui.text(a, s, 22, Ui.TEXT);
@@ -349,14 +538,24 @@ final class Drill {
         if (im != null) im.hideSoftInputFromWindow(stage.getWindowToken(), 0);
         boolean second = again.get(at);
         List<String> want = strings(it.get("want"));
-        String kind = Json.str(it.get("kind"), "");
+        String kind = Json.str(it.get("kind"), ""), text = Json.str(it.get("text"), "");
+        boolean make = kind.equals("make");
         LinearLayout box = Ui.col(a);
         box.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 14));
         box.setBackground(Ui.round(Ui.mix(Ui.CARD, m.ok ? 0xFF3FB950 : 0xFFE5534B, 0.14f), Ui.dp(a, 16)));
         TextView say = Ui.text(a, m.ok ? "Right" : kind.equals("order") ? "The line goes like this" : "Not quite", 17, m.ok ? Ui.good() : Ui.TEXT);
         say.setTypeface(Ui.bold());
         box.addView(say);
-        if (!m.ok && !picked) {
+        if (make) {
+            String corr = Json.str(said.get("corrected"), "");
+            if (!m.ok && !mine.isEmpty()) box.addView(Ui.text(a, "You: " + mine, 14, Ui.DIM));
+            if (!corr.equals(mine) && !said.containsKey("_shown")) { TextView w = Ui.text(a, corr, 18, Ui.TEXT); w.setTypeface(Ui.medium()); w.setTextIsSelectable(true); box.addView(w); }
+            for (String n : strings(said.get("notes"))) { TextView t = Ui.text(a, rich(n), 15, Ui.TEXT); t.setPadding(0, Ui.dp(a, 6), 0, 0); box.addView(t); }
+            if (m.ok && Boolean.FALSE.equals(said.get("used"))) box.addView(Ui.text(a, "But without the grammar this is for: " + want.get(0), 14, Ui.DIM));
+            List<String> more = new ArrayList<>(want);
+            more.remove(corr); more.remove(mine);
+            if (!more.isEmpty() && !said.containsKey("_shown")) { TextView t = Ui.text(a, "Also right: " + String.join(" · ", more.subList(0, Math.min(3, more.size()))), 14, Ui.DIM); t.setPadding(0, Ui.dp(a, 6), 0, 0); box.addView(t); }
+        } else if (!m.ok && !picked) {
             if (!mine.isEmpty()) box.addView(Ui.text(a, "You: " + mine, 14, Ui.DIM));
             TextView w = Ui.text(a, String.join(" … ", want), 18, Ui.TEXT);
             w.setTypeface(Ui.medium());
@@ -364,6 +563,8 @@ final class Drill {
         }
         if (!m.note.isEmpty()) box.addView(Ui.text(a, m.note, 14, Ui.DIM));
         if (Json.arr(it.get("gaps")).size() > 0) { TextView t = Ui.text(a, gapped(it, null), 17, Ui.TEXT); t.setPadding(0, Ui.dp(a, 8), 0, 0); box.addView(t); }
+        if (kind.equals("vpattern")) { SpannableStringBuilder s = new SpannableStringBuilder(text); bold(s, (int) Json.num(it.get("a"), 0), (int) Json.num(it.get("b"), 0)); TextView t = Ui.text(a, s, 17, Ui.TEXT); t.setPadding(0, Ui.dp(a, 8), 0, 0); box.addView(t); }
+        if (!m.ok && !make && !mine.isEmpty()) why(it, mine, box);
         String why = Json.str(it.get("why"), "");
         if (!why.isEmpty()) { TextView t = Ui.text(a, rich(why), 15, Ui.TEXT); t.setPadding(0, Ui.dp(a, 8), 0, 0); box.addView(t); }
         Map<String, Object> pt = Json.obj(it.get("point"));
@@ -381,19 +582,65 @@ final class Drill {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bp.topMargin = Ui.dp(a, 14);
         stage.addView(box, bp);
-        stage.post(() -> { if (stage.getParent() instanceof android.widget.ScrollView) ((android.widget.ScrollView) stage.getParent()).smoothScrollTo(0, stage.getHeight()); });
+        down();
         foot.removeAllViews();
+        foot.setVisibility(View.VISIBLE);
         int[] grade = {m.ok ? hinted ? 2 : 3 : 1};
         if (!m.ok && !second && !mine.isEmpty() && !picked)                                 // the machine is strict: you may know better
-            Ui.add(foot, Kit.textButton(a, m.maybe ? "Mine is right too" : "I was right", "Count it as right", false, v -> { grade[0] = 3; next(it, 3, second); }), 8);
-        foot.addView(Ui.primary(a, "Next", v -> next(it, grade[0], second)));
+            Ui.add(foot, Kit.textButton(a, m.maybe ? "Mine is right too" : "I was right", "Count it as right", false, v -> next(it, 3, second, mine)), 8);
+        foot.addView(Ui.primary(a, "Next", v -> next(it, grade[0], second, mine)));
     }
 
-    private void next(Map<String, Object> it, int grade, boolean second) {
-        if (!second) {
-            if (grade > 1) right++; else { todo.add(it); again.add(true); }
-            if (reviews) review(it, grade);
+    /** One short reason about YOUR answer: the pack knows it for the forms, for the rest the PC is asked. */
+    private void why(Map<String, Object> it, String mine, LinearLayout box) {
+        TextView t = Ui.text(a, "", 15, Ui.TEXT);
+        t.setPadding(0, Ui.dp(a, 8), 0, 0);
+        t.setVisibility(View.GONE);
+        box.addView(t);
+        String known = Json.str(Json.obj(it.get("whys")).get(mine), "");
+        if (!known.isEmpty()) { because(t, known, false); return; }
+        PcLink pc = App.get().pc();
+        String kind = Json.str(it.get("kind"), "");
+        if (pc == null || off || kind.equals("check") && !Json.str(it.get("why"), "").isEmpty()) return;
+        Map<String, Object> b = new LinkedHashMap<>();
+        String text = Json.str(it.get("text"), Json.str(it.get("q"), ""));
+        b.put("lang", lang); b.put("id", Json.str(Json.obj(it.get("point")).get("id"), Json.str(it.get("id"), ""))); b.put("kind", kind); b.put("hint", Json.str(it.get("hint"), ""));
+        List<Object> want = new ArrayList<>(), got = new ArrayList<>();
+        if (kind.equals("pair") || kind.equals("which")) {
+            for (Object o : Json.arr(it.get("options"))) if (Json.arr(it.get("want")).contains(Json.obj(o).get("id"))) want.add(Json.obj(o).get("name"));
+            int x = (int) Json.num(it.get("a"), 0), y = (int) Json.num(it.get("b"), 0);
+            if (x >= 0 && x < y && y <= text.length()) text = text.substring(0, x) + "[" + text.substring(x, y) + "]" + text.substring(y);
         }
+        for (String s : mine.split(" … ", -1)) got.add(s);
+        b.put("text", text); b.put("want", want.isEmpty() ? it.get("want") : want); b.put("answer", got);
+        if (it.get("gaps") != null) b.put("gaps", it.get("gaps"));
+        if (it.get("v") != null) b.put("verb", it.get("v") + " (" + it.get("en") + ") " + Json.str(it.get("pat"), ""));
+        int my = turn;
+        App.get().bg(() -> {
+            try {
+                Map<String, Object> r = pc.post("/api/grammar/why", b, 60000);
+                String s = Json.str(r.get("why"), "");
+                if (!s.isEmpty()) App.get().post(() -> { if (my == turn) { because(t, s, Json.bool(r.get("also_right"), false)); down(); } });
+            } catch (IOException e) { App.get().post(() -> { if (!(e instanceof PcLink.Missing)) off = true; }); }          // no reason then: the rule stands there anyway
+        });
+    }
+
+    private static void because(TextView t, String s, boolean ok) {
+        SpannableStringBuilder b = new SpannableStringBuilder(ok ? "Yours can be right too: " : "Why not yours: ");
+        b.setSpan(new ForegroundColorSpan(Ui.DIM), 0, b.length(), 0);
+        t.setText(b.append(rich(s)));
+        t.setVisibility(View.VISIBLE);
+    }
+
+    private void next(Map<String, Object> it, int grade, boolean second, String mine) {
+        if (!second) {
+            asked++;
+            if (grade > 1) right++; else { todo.add(it); again.add(true); }
+            boolean make = "make".equals(it.get("kind"));
+            if (make && grade > 1) said.put("corrected", mine);
+            if (make || it.get("vid") != null || reviews || Json.bool(it.get("_rev"), false)) GramPack.answered(lang, it, grade, mine, said);
+        }
+        said = new LinkedHashMap<>();
         at++;
         draw();
     }
@@ -401,48 +648,30 @@ final class Drill {
     private void end() {
         count.setText("");
         stage.setGravity(Gravity.CENTER);
-        TextView t = Ui.text(a, right + " of " + first, 40, Ui.ACCENT);
+        int row = daily ? GramPack.done(lang) : 0;
+        TextView t = Ui.text(a, daily && asked == 0 ? "Done" : right + " of " + asked, 40, Ui.ACCENT);
         t.setTypeface(Ui.bold());
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, Ui.dp(a, 60), 0, 0);
         stage.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView h = Ui.text(a, "right the first time." + (reviews ? " Each point comes back on its own day: sooner after a mistake, later when you were right." : ""), 16, Ui.TEXT);
+        TextView h = Ui.text(a, daily ? (asked == 0 ? "" : "right the first time. ") + "That was today's grammar" + (row > 1 ? ", " + row + " days in a row." : ". The next one is ready tomorrow.") : "right the first time." + (reviews ? " Each point comes back on its own day: sooner after a mistake, later when you were right." : ""), 16, Ui.TEXT);
         h.setGravity(Gravity.CENTER);
         stage.addView(h, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         foot.addView(Ui.primary(a, "Done", v -> d.dismiss()));
     }
 
-    // ---------------------------------------------------------------- the reviews' answers: kept until the PC has them
-    private void review(Map<String, Object> it, int grade) {
-        Map<String, Object> o = new LinkedHashMap<>();
-        o.put("lang", lang); o.put("id", Json.str(Json.obj(it.get("point")).get("id"), "")); o.put("grade", (double) grade); o.put("key", Json.str(it.get("key"), ""));
-        synchronized (Drill.class) {
-            List<Object> out = new ArrayList<>(Json.arr(Json.parse(App.get().prefs().getString("grammar_rev_" + lang, "[]"))));
-            out.add(o);
-            App.get().prefs().edit().putString("grammar_rev_" + lang, Json.write(out)).apply();
-        }
-    }
-
-    /** What was answered goes to the PC (not on the screen's thread). */
-    static synchronized void send(PcLink pc, String lang) {
-        List<Object> out = new ArrayList<>(Json.arr(Json.parse(App.get().prefs().getString("grammar_rev_" + lang, "[]"))));
-        int n = 0;
-        try { for (Object o : out) { pc.post("/api/grammar/review", Json.obj(o), 20000); n++; } }
-        catch (IOException e) { android.util.Log.w("Glossa", "grammar reviews wait for the PC", e); }
-        if (n > 0) App.get().prefs().edit().putString("grammar_rev_" + lang, Json.write(new ArrayList<>(out.subList(n, out.size())))).apply();
-    }
-
     // ---------------------------------------------------------------- the sound of a line
     private void hear(Map<String, Object> it) {
         PcLink pc = App.get().pc();
-        Map<String, Object> l = Json.obj(it.get("line"));
-        String path = Json.str(l.get("path"), "");
+        File kept = GramPack.sound(lang, it);
+        if (kept.isFile()) { play(kept); return; }
+        String path = GramPack.audio(it);
         if (pc == null || path.isEmpty()) return;
         int my = turn;
         App.get().bg(() -> {
             File f = new File(a.getCacheDir(), "drill_" + my + ".ogg");
             try {
-                if (!f.isFile()) pc.download("/api/grammar/audio?path=" + PcLink.enc(path) + "&at=" + Json.num(l.get("t"), 0) + (l.get("e") == null ? "" : "&to=" + Json.num(l.get("e"), 0)), f, null);
+                if (!f.isFile()) pc.download(path, f, null);
                 App.get().post(() -> { if (my == turn) play(f); });
             } catch (IOException e) { App.get().post(() -> { if (my == turn) Ui.toast(a, "No sound: " + MainActivity.explain(e)); }); }
         });

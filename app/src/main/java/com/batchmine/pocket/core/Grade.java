@@ -33,6 +33,31 @@ public final class Grade {
         return 2.0 * n[a.length()][b.length()] / (a.length() + b.length());
     }
 
+    /** A whole sentence you made (as the PC does, glossa_grammake.py): one of WANT, without capitals, punctuation and accents. Latin and Greek: in any order. */
+    public static Mark sentence(String lang, String answer, List<String> want) {
+        Mark m = new Mark();
+        for (String w : want) {
+            String x = fold(answer), y = fold(w);
+            boolean free = lang.equals("la") || lang.equals("grc");
+            if (x.isEmpty() || !(x.equals(y) || free && sorted(x).equals(sorted(y)))) continue;
+            m.ok = true;
+            if (norm(answer).equals(norm(w)) || free && sorted(norm(answer)).equals(sorted(norm(w)))) { m.close = false; m.note = ""; return m; }
+            m.close = true;
+            if (m.note.isEmpty()) m.note = "Mind the accents: " + w;
+        }
+        return m;
+    }
+
+    private static String sorted(String s) { String[] p = s.split(" "); java.util.Arrays.sort(p); return String.join(" ", p); }
+
+    /** The one of WANT that is most like the answer. */
+    public static String nearest(String answer, List<String> want) {
+        String best = want.isEmpty() ? "" : want.get(0);
+        double most = -1;
+        for (String w : want) { double n = near(fold(answer), fold(w)); if (n > most) { most = n; best = w; } }
+        return best;
+    }
+
     private static String at(List<String> l, int i) { return i < l.size() && l.get(i) != null ? l.get(i) : ""; }
 
     /** ANSWER and WANT: one entry per gap; for "order" the whole sentence. */

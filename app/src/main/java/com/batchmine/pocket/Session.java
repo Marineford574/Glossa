@@ -52,6 +52,7 @@ final class Session {
 
     // ---------------------------------------------------------------- Home
     static void add(MainActivity a, LinearLayout page) {
+        GramPack.ask(App.get().lang(), GramPack.FRESH, null);                      // a few days of grammar, for when the PC is off
         LinearLayout slot = Ui.col(a);
         page.addView(slot);
         draw(a, slot);
@@ -145,7 +146,7 @@ final class Session {
         if (lines > 0) h.put("review", (double) Review.minutes(lines));
         if (w[1] > 0) h.put("anki", (double) w[1]);
         if (w[0] > 0) h.put("queue", Math.max(1, w[0] / 12.0));
-        if (App.get().pc() != null) for (Grammar.Point p : Grammar.points(lang)) if (Grammar.status(lang, p).equals("learning")) { h.put("grammar", 4.0); break; }
+        if (App.get().pc() != null || GramPack.has(lang)) for (Grammar.Point p : Grammar.points(lang)) if (Grammar.status(lang, p).equals("learning")) { h.put("grammar", 4.0); break; }
         if (last(a, true) != null) h.put("read", 999.0);
         if (last(a, false) != null) h.put("watch", 999.0);
         return h;
