@@ -117,6 +117,12 @@ public final class App extends Application {
 
     public WordStore store() { return store(lang()); }
 
+    /** Before a backup: what was done since the last sync goes into the word files themselves. */
+    public synchronized void settleStores() {
+        String[] fs = dir("words").list();
+        if (fs != null) for (String f : fs) if (f.matches("words_[a-z]{2,8}\\.log")) store(f.substring(6, f.length() - 4)).settle();
+    }
+
     /** After a restore: the word files are read again from disk. */
     public synchronized void forgetStores() { stores.clear(); }
 

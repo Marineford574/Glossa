@@ -3324,6 +3324,7 @@ public final class MainActivity extends Activity {
     private void makeBackup(Uri to) {
         app.bg(() -> {
             try (java.io.OutputStream o = getContentResolver().openOutputStream(to)) {
+                app.settleStores();
                 int n = com.batchmine.pocket.core.Backup.write(o, app.prefs().getAll(), AutoBackup.folders());
                 app.post(() -> Ui.alert(this, "Backup saved", n + " files and all settings are in the backup."));
             } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "The backup was not saved", ex.toString())); }
