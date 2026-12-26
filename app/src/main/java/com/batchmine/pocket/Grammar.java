@@ -182,6 +182,7 @@ final class Grammar {
         LinearLayout idea = Ui.col(a);
         Ui.add(l, idea, 8);
         Ui.add(l, GramDeep.media(a, lang, p.id, p.name), 12);
+        if (App.get().pc() != null || !PcMore.raw("refp_" + lang + "_" + p.id).isEmpty()) Ui.add(l, GramBooks.point(a, lang, p.id), 6);
         l.addView(table);
         l.addView(more);
         Dialog[] d = new Dialog[1];
@@ -308,6 +309,7 @@ final class Grammar {
         ts.add(Kit.tool(a, R.drawable.ic_q_states, "Easy to mix up", "pairs, how to decide, questions", null, v -> GramDay.pairs(a, lang)));
         ts.add(Kit.tool(a, R.drawable.ic_mn_check, "Placement check", "find out which grammar you know already", null, v -> GramDay.placement(a, lang)));
         ts.add(Kit.tool(a, R.drawable.ic_q_chart, "What gives you trouble", "which points you miss most", null, v -> GramDay.trouble(a, lang)));
+        if (App.get().pc() != null || !Json.arr(PcMore.raw("refbooks_" + lang).get("books")).isEmpty()) ts.add(Kit.tool(a, R.drawable.ic_nav_book, "Your grammar books", "the pages of the PDFs on your PC", null, v -> GramBooks.books(a, lang)));
         Ui.add(l, Kit.tools(a, 3, ts), 14);
         l.addView(Kit.chips(a, new String[]{"All", "Learning", "Known", "New"}, filter, i -> { filter = i; Ui.dismiss(d[0]); page(a); }));
         l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 12)));
