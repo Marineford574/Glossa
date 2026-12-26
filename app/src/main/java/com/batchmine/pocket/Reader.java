@@ -62,7 +62,6 @@ public final class Reader extends Activity {
     private android.widget.ImageView mangaImg;      // a manga from the PC: the page's picture above the text of its bubbles
     private int mangaShown = -1;
     private Runnable recolour;                // colours the words of the open page again without first showing it plain (after a card / known)
-    private android.widget.ImageView fsTop;
     private SharedPreferences sp;
     private TextToSpeech tts;
     private boolean speaking;

@@ -1,7 +1,6 @@
 package com.batchmine.pocket;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.graphics.Rect;
 import android.text.Layout;
 import android.text.Spannable;
@@ -126,7 +125,6 @@ final class Pad {
 
     // ---------------------------------------------------------------- the events
 
-    static Dialog.OnKeyListener capture;                                        // set while the settings wait for a button
     private static long lastRepeat;
 
     /** Call from dispatchKeyEvent. CTX: "player", "reader" or "app". True when the event was used. */

@@ -1170,8 +1170,6 @@ public final class MainActivity extends Activity {
         Guide.on(d[0], "reviewlines");
     }
 
-    private File coverFile(String id) { return new File(app.dir("books"), id + ".jpg"); }
-
     /** A book's cover (Covers): its own picture, the PC's, or a drawn one. */
     View bookCover(String id, String title, int wDp, int hDp) { return Covers.of(this, id, title, "", wDp, hDp); }
 

@@ -37,7 +37,7 @@ public final class Player extends Activity implements Guide.Host {
     private Colourer col;
     private int shown = -2;
     private final Handler h = new Handler();
-    private boolean dragging, pausedForWord;
+    private boolean dragging;
     private double loopUntil = -1, loopFrom = -1;
     private String lang;
     private float speed = 1f;
