@@ -139,6 +139,7 @@ final class GuideDemo {
                 .putString("hl_ph1", "[{\"c\":0,\"text\":\"Das Fenster ist offen.\",\"title\":\"Der Spaziergang\",\"note\":\"\"}]").putString("refpr_hb", "3").putString("bm_pc00000000000b", "[{\"id\":\"b1\",\"c\":0,\"p\":2,\"label\":\"Ich sehe den Mann\",\"t\":1}]").commit();
         Lists.create("Abend", new ArrayList<>(Arrays.asList("Urlaub.mp4")));
         Later.add(sound("Kurzes Stueck"), false);
+        FromReadEraTest.backup(new File(app.dir("readera"), "backup.bak"), 0);
         anki();
         PcBar.reach = PcBar.HERE;
     }
@@ -224,7 +225,7 @@ final class GuideDemo {
         forget(Grammar.class, "CACHE"); forget(GramPack.class, "ASKED");
         PcMore.ytForgetForTest();
         ReadLib.reset(); WatchLib.reset(); PcPods.forgetForTest();
-        for (String d : new String[]{"books", "pclists", "ankimedia", "scenes"}) { File[] fs = app.dir(d).listFiles(); if (fs != null) for (File f : fs) assertTrue(f.delete()); }
+        for (String d : new String[]{"books", "pclists", "ankimedia", "scenes", "readera"}) { File[] fs = app.dir(d).listFiles(); if (fs != null) for (File f : fs) assertTrue(f.delete()); }
         File[] fs = app.videoDir().listFiles();
         if (fs != null) for (File f : fs) assertTrue(f.delete());
         app.store("de").markUnknown(new HashSet<>(app.store("de").knownWords()));

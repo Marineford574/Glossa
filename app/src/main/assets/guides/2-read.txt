@@ -476,3 +476,32 @@ at: Copy it to the phone ; Play it from the PC now
 ## Without it
 at: The phone's voice
 - The phone's voice :: The phone reads the text aloud, sentence by sentence.
+
+# readera = Books from ReadEra
+group: Read
+on: sheet:Books from ReadEra
+open: Read > Add a book > From ReadEra*
+how: Read → Add a book → From ReadEra → choose the backup
+
+## Two things are needed
+at: Backup of *
+The backup of ReadEra says how far you were in each book, and has your quotes, bookmarks and collections. The books themselves come from their folder on the phone.
+- Take a newer backup :: Later, to add what is new. Nothing comes in twice.
+
+## Languages
+at: Languages+
+Tap the ones you want. Each book goes to the language its text is in, whatever its name says.
+
+## Which books
+at: Only books you have used .. Collections
+- Only books you have used :: Leaves out those you never opened.
+- ?Look into books that do not say their language :: Opens each one to see. With many PDFs this takes long.
+- ?Collections :: Only the books of some collections. In Glossa they become tags.
+
+## Their folder
+at: Where the books are+
+Choose the folder ReadEra uses. Glossa only reads there: nothing is moved or changed.
+
+## Bring them in
+at: Bring in *
+It goes on in the background. When it is done, this page says what came in and what did not.

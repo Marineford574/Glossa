@@ -1,5 +1,6 @@
 package com.batchmine.pocket.core;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +42,26 @@ public final class WhichLang {
         put("uk", "іїєґ", "і в не на я що він з як це по але вона його за від із у ж ви так ми був була би якщо вони ти мені та");
         put("bg", "ъ", "и в не на аз че той с как това по но тя го за от из у ще вие така ние беше е са да се ли ти съм си");
         put("sr", "ђјљњћџ", "и у не на ја да он са као то по али она га за од из је су се ви тако ми био била би ако они ти сам");
+    }
+
+    /** Every language it can tell. */
+    public static List<String> all() { List<String> l = new ArrayList<>(SMALL.keySet()); l.addAll(Arrays.asList("el", "grc", "ja")); return l; }
+
+    private static final List<String> ENGLISH_TOO = Arrays.asList("in war an die am is as me no on to so was hat du de".split(" "));      // "Cooking in War" is not German
+
+    /** The language of a short line such as a title, only when nothing speaks against it: two small words of one language and more than of any other. "" otherwise. */
+    public static String sure(String line) {
+        String l = of(line, all(), "-");
+        if (l.isEmpty() || !SMALL.containsKey(l)) return l;
+        int top = 0, next = 0;
+        List<String> ws = new ArrayList<>();
+        for (Matcher m = WORD.matcher(line.toLowerCase(Locale.ROOT)); m.find(); ) ws.add(m.group());
+        for (Map.Entry<String, Set<String>> e : SMALL.entrySet()) {
+            int n = 0;
+            for (String w : ws) if (w.length() > 1 && e.getValue().contains(w) && (e.getKey().equals("en") || !ENGLISH_TOO.contains(w))) n++;
+            if (e.getKey().equals(l)) top = n; else next = Math.max(next, n);
+        }
+        return top >= 2 && top > next ? l : "";
     }
 
     /** One of MINE, or "" when the text does not say (NOW is then the better guess). */

@@ -41,7 +41,7 @@ import java.util.Map;
 
 /** The main screen: Home (continue, shelves), Books, Videos, Words and Settings, with the language and the sync button on top. */
 public final class MainActivity extends Activity {
-    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17;
+    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17, REQ_READERA = 18, REQ_REFOLDER = 19;
     private App app;
     private FrameLayout body;
     private TextView status, pageTitle;
@@ -3137,7 +3137,9 @@ public final class MainActivity extends Activity {
     // ================================================================ picking files
 
     // ================================================================ folders (with subfolders)
-    private void pickFolder(int req) {
+    void pickReadEra() { pick(REQ_READERA, new String[]{"*/*"}, false); }
+
+    void pickFolder(int req) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         startActivityForResult(i, req);
@@ -3309,6 +3311,13 @@ public final class MainActivity extends Activity {
             if (req == REQ_VFOLDER) addVideoFolder(tree, true); else addBookFolder(tree, true);
             return;
         }
+        if (req == REQ_READERA && data.getData() != null) { FromReadEra.open(this, data.getData()); return; }
+        if (req == REQ_REFOLDER && data.getData() != null) {
+            Uri tree = data.getData();
+            try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (RuntimeException ignored) { /* not persistable: works this once */ }
+            FromReadEra.folder(this, tree);
+            return;
+        }
         List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) { ClipData cd = data.getClipData(); for (int i = 0; i < cd.getItemCount(); i++) uris.add(cd.getItemAt(i).getUri()); }
         else if (data.getData() != null) uris.add(data.getData());
@@ -3368,6 +3377,7 @@ public final class MainActivity extends Activity {
                 String id = BookAdd.from(this, u, as, lang);
                 app.post(() -> { show(); startActivity(new Intent(this, Reader.class).putExtra("id", id)); });
             } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
+            catch (com.batchmine.pocket.core.ReadEra.IsOne e) { app.post(() -> FromReadEra.open(this, u)); }
             catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", explain(e))); }
         });
     }
@@ -3473,7 +3483,8 @@ public final class MainActivity extends Activity {
                 app.forgetStores();
                 Review.forget();
                 app.post(() -> { Ui.alert(this, "Restored", r.prefs.size() + " settings and " + r.files + " files came back. Close the app and open it again to see everything."); show(); });
-            } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "Could not restore", ex.toString())); }
+            } catch (com.batchmine.pocket.core.ReadEra.IsOne ex) { app.post(() -> FromReadEra.open(this, from)); }
+            catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "Could not restore", ex.toString())); }
         });
     }
 
@@ -3548,6 +3559,7 @@ public final class MainActivity extends Activity {
                 String title = Book.read(new File(app.dir("books"), id + ".json")).title;
                 app.post(() -> { Ui.toast(this, "“" + title + "” added"); show(); });
             } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
+            catch (com.batchmine.pocket.core.ReadEra.IsOne e) { app.post(() -> FromReadEra.open(this, u)); }
             catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", explain(e))); }
         });
     }

@@ -45,7 +45,10 @@ final class BookAdd {
     }
 
     /** Reads the file at U into the books, off the screen's thread; its cover, author, year and description are kept too. Returns the book's id. */
-    static String from(Context c, Uri u, String name, String lang) throws IOException {
+    static String from(Context c, Uri u, String name, String lang) throws IOException { return from(c, u, name, lang, b -> lang); }
+
+    /** The same, but LANGOF says the language from the text; null: the book is not wanted, and nothing is kept (null comes back). LANG is the likely one. */
+    static String from(Context c, Uri u, String name, String lang, java.util.function.Function<Book, String> langOf) throws IOException {
         File f = new File(App.get().getCacheDir(), "book" + UUID.randomUUID());
         try {
             try (InputStream in = c.getContentResolver().openInputStream(u); FileOutputStream out = new FileOutputStream(f)) {
@@ -54,7 +57,9 @@ final class BookAdd {
                 for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
             }
             if (f.length() == 0) throw new IOException("The file is empty.");
-            return put(open(f, name, lang), lang);
+            BookFile b = open(f, name, lang);
+            String l = langOf.apply(b.book);
+            return l == null ? null : put(b, l);
         } catch (OutOfMemoryError e) { throw new IOException("The book is too big for the memory of the phone."); }
         finally { f.delete(); }
     }

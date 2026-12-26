@@ -113,13 +113,15 @@ final class ReadLib {
         b.tags = Meta.list(m, "tags");
         b.stars = (int) Json.num(m.get("rating"), 0);
         b.year = BookSort.year(Json.str(m.get("aired"), ""));
+        b.series = Json.str(m.get("series"), "");
     }
 
     private static void fromPc(B b, Map<String, Object> of, Map<String, Object> series, Map<String, String> shelves) {
         if (b.doc.isEmpty()) return;
         b.audio = Json.bool(b.doc.get("audio"), false);
         b.kind = Json.bool(b.doc.get("manga"), false) ? "manga" : Json.str(b.doc.get("kind"), "book");
-        b.series = Json.str(Json.obj(series.get(b.key())).get("name"), "");
+        String sr = Json.str(Json.obj(series.get(b.key())).get("name"), "");
+        if (!sr.isEmpty()) b.series = sr;
         for (Object o : Json.arr(of.get(b.key()))) { String n = shelves.get(Json.str(o, "")); if (n != null && !n.isEmpty()) b.shelves.add(n); }
     }
 
@@ -576,8 +578,8 @@ final class ReadLib {
     /** Every way to get a book, in one place. */
     static void add(MainActivity a) {
         Ui.choose(a, "Add a book", new String[]{"Open a file\nEPUB, MOBI, AZW3, PDF, FB2, Word, ODT, RTF, web page or text", "Add a folder\nEvery book in it, now and when new ones come", "Read photos of pages\nTaken now or before: their text becomes a book",
-                "Find one for your level\nReaders & classics: free books, sorted by how much you know"}, -1, i -> {
-            if (i == 0) a.pickBook(); else if (i == 1) a.foldersMenu("book"); else if (i == 2) a.pickPhotos(); else a.toReaders();
+                "From ReadEra\nIts backup file: your books, places, quotes and collections", "Find one for your level\nReaders & classics: free books, sorted by how much you know"}, -1, i -> {
+            if (i == 0) a.pickBook(); else if (i == 1) a.foldersMenu("book"); else if (i == 2) a.pickPhotos(); else if (i == 3) FromReadEra.start(a); else a.toReaders();
         });
     }
 
@@ -646,7 +648,14 @@ final class ReadLib {
         if (!tags.isEmpty()) {
             List<String> ts = new ArrayList<>(tags.keySet());
             ts.sort((x, y) -> tags.get(y) - tags.get(x));
-            chips(a, l, "Tag", with("Any", ts.subList(0, Math.min(30, ts.size()))), tag, k -> { tag = k; again.run(); });
+            List<String> top = new ArrayList<>(ts.subList(0, Math.min(30, ts.size())));
+            if (!tag.isEmpty() && ts.contains(tag) && !top.contains(tag)) top.add(0, tag);
+            chips(a, l, "Tag", with("Any", top), tag, k -> { tag = k; again.run(); });
+            if (ts.size() > 30) {
+                String[] every = tags.keySet().toArray(new String[0]), rows = new String[every.length];
+                for (int i = 0; i < every.length; i++) rows[i] = every[i] + "  (" + tags.get(every[i]) + ")";
+                l.addView(Ui.flat(a, "All " + every.length + " tags", v -> Ui.choose(a, "Tags", rows, -1, i -> { tag = every[i]; again.run(); })));
+            }
         }
         if (l.getChildCount() == 0) l.addView(Ui.hint(a, "Nothing to filter by yet: give your books a level or tags on their page."));
         int n = found(all).size();
