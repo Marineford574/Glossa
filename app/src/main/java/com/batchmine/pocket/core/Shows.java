@@ -15,7 +15,7 @@ public final class Shows {
     public static final class Ep {
         public final String show;       // "" = not part of a series (a film)
         public final int season, episode;
-        Ep(String show, int season, int episode) { this.show = show; this.season = season; this.episode = episode; }
+        public Ep(String show, int season, int episode) { this.show = show; this.season = season; this.episode = episode; }
         /** The same episode with a show name (and season) taken from its folder, where the file name has none. */
         public Ep with(String showName, int seasonNo) {
             return new Ep(show.isEmpty() && showName != null ? showName : show, season <= 0 && seasonNo > 0 ? seasonNo : season, episode);

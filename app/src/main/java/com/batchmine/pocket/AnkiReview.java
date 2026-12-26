@@ -453,7 +453,7 @@ public final class AnkiReview extends Activity {
             t.setTypeface(Ui.medium());
             b.addView(t);
             b.addView(w);
-            for (TextView x : new TextView[]{t, w}) { x.setGravity(Gravity.CENTER); x.setSingleLine(true); }
+            for (TextView x : new TextView[]{t, w}) { x.setGravity(Gravity.CENTER); Ui.oneLine(x); }
             b.setContentDescription(name + ", " + w.getText());
             b.setOnClickListener(v -> answer(how));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

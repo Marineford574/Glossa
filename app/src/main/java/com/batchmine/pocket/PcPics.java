@@ -20,6 +20,10 @@ import java.util.concurrent.Executors;
 final class PcPics {
     private PcPics() { }
 
+    /** The names the PC has for the pictures of a series: "tall:SID.V" is asked for as its "poster". */
+    static final java.util.Map<String, String> KINDS = new java.util.HashMap<>();
+    static { KINDS.put("tall", "poster"); KINDS.put("wide", "banner"); KINDS.put("card", "card"); }
+
     private static final ExecutorService WORK = Executors.newFixedThreadPool(2);
     private static final android.util.LruCache<String, Bitmap> MEM = new android.util.LruCache<>(60);
     private static final Set<String> NONE = Collections.newSetFromMap(new ConcurrentHashMap<>());      // asked in this run, nothing there
@@ -45,17 +49,12 @@ final class PcPics {
         });
     }
 
-    /** The pictures of what was watched: they are not kept any more, only shown (from the cache, which Android empties). */
-    private static final Set<String> WATCHED = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final ExecutorService KEEP = Executors.newSingleThreadExecutor();
     private static String kept = "";
     private static long tried;
 
     static File file(App app, String w) {
-        File dir = WATCHED.contains(w) ? new File(app.getCacheDir(), "pcpics") : app.dir("pcpics");
-        //noinspection ResultOfMethodCallIgnored
-        dir.mkdirs();
-        return new File(dir, name(w));
+        return new File(app.dir("pcpics"), name(w));
     }
 
     private static String name(String w) { return w.replace(':', '_').replaceAll("[^\\w.-]", "") + ".jpg"; }
@@ -92,7 +91,8 @@ final class PcPics {
             } finally { part.delete(); }
             return;
         }
-        try { pc.download("/api/pocket/" + w.substring(0, w.indexOf(':')) + "?id=" + PcLink.enc(w.substring(w.indexOf(':') + 1)), f, null); }
+        String kind = w.substring(0, w.indexOf(':')), id = w.substring(w.indexOf(':') + 1);
+        try { pc.download(KINDS.containsKey(kind) ? "/api/pocket/cover?id=" + PcLink.enc(id.replaceFirst("\\..*", "")) + "&kind=" + KINDS.get(kind) : "/api/pocket/" + kind + "?id=" + PcLink.enc(id), f, null); }
         catch (IOException e) {
             if (!String.valueOf(e.getMessage()).contains("answered 4")) throw e;
             String img = w.startsWith("podcover:") ? PodFeeds.image(w.substring(9)) : "";           // (the PC does not follow it yet)
@@ -101,38 +101,63 @@ final class PcPics {
         }
     }
 
-    /** Keeps the pictures of the PC's videos on the phone, so they show with the PC off (22 Dec 2026): the cover of every series not finished, and
-     *  the next episodes (more of them for a series you are in). Those of what was watched, here or on the PC, are deleted. GET: may download now. */
+    /** Keeps the pictures of the PC's videos on the phone, so that they show with the PC off (22 Dec 2026): the covers of every series, every episode of
+     *  a series you have begun, and the next two of the others. They stay until the video or the series is gone on the PC (27 Dec 2026; before, they
+     *  went when it was watched). GET: may download now. */
     static void keep(String lang, java.util.List<PcVideos.Series> all, boolean get) {
-        java.util.List<String> want = new java.util.ArrayList<>(), gone = new java.util.ArrayList<>();
+        java.util.Set<String> want = new java.util.LinkedHashSet<>();
+        for (PcVideos.Series s : all) for (PcVideos.Item i : s.eps) if (i.place != null) want.addAll(i.place.season.pics("tall", "wide", "card")); else if (!i.sid.isEmpty()) want.add("cover:" + i.sid);
         for (PcVideos.Series s : all) {
-            PcVideos.Item n = s.next();
-            boolean finished = s.done() == s.eps.size();
-            if (!n.sid.isEmpty()) (finished ? gone : want).add("cover:" + n.sid);
-            for (PcVideos.Item i : s.eps) if (i.done) gone.add("poster:" + i.id);
-            int max = s.touched() > 0 ? 24 : 2;
-            for (int k = Math.max(0, s.eps.indexOf(n)); k < s.eps.size() && max > 0; k++) if (!s.eps.get(k).done) { want.add("poster:" + s.eps.get(k).id); max--; }
+            boolean begun = s.touched() > 0 || s.done() > 0;
+            int from = Math.max(0, s.eps.indexOf(s.next()));
+            for (int k = 0; k < s.eps.size(); k++) if (begun || k >= from && k < from + 2) want.add("poster:" + s.eps.get(k).id);
         }
-        String now = lang + want.hashCode() + "|" + gone.hashCode() + get;
+        String now = lang + want.hashCode() + get;
         if (now.equals(kept) || System.currentTimeMillis() - tried < 60000 && kept.isEmpty()) return;
         kept = now;
         tried = System.currentTimeMillis();
-        WATCHED.addAll(gone);
-        WATCHED.removeAll(want);
+        if (!get) return;
         App app = App.get();
         KEEP.execute(() -> {
-            File dir = app.dir("pcpics");
-            for (String w : gone) //noinspection ResultOfMethodCallIgnored
-                new File(dir, name(w)).delete();
-            if (!get) return;
             int failed = 0;
             for (String w : want) {
                 File f = file(app, w);
-                if (f.isFile() || WATCHED.contains(w)) continue;
-                try { fetch(app, w, f); }
+                if (f.isFile()) continue;
+                try { fetch(app, w, f); if (KINDS.containsKey(w.substring(0, w.indexOf(':')))) older(app, w); }
                 catch (IOException | RuntimeException e) { if (++failed == 3) { app.post(() -> kept = ""); return; } }       // the PC went away: on from here the next time
             }
         });
+    }
+
+    /** W is there: the pictures it takes the place of go. */
+    private static void older(App app, String w) {
+        String now = name(w), of = now.substring(0, now.indexOf('.') + 1);
+        File[] fs = app.dir("pcpics").listFiles((d, n) -> n.startsWith(of) && !n.equals(now));
+        if (fs != null && file(app, w).isFile()) for (File f : fs) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+    }
+
+    /** The PC's list was HAD and is NOW: the pictures of what is no longer in it go. When most of it is gone (a disk that is not connected) they stay. */
+    static void drop(java.util.List<Object> had, java.util.List<Object> now) {
+        Set<String> gone = ids(had);
+        int all = gone.size();
+        gone.removeAll(ids(now));
+        if (gone.isEmpty() || gone.size() * 2 > all) return;
+        App app = App.get();
+        KEEP.execute(() -> {
+            File[] fs = app.dir("pcpics").listFiles();
+            if (fs != null) for (File f : fs) {
+                int k = f.getName().indexOf('_');
+                if (k > 0 && f.getName().substring(0, k).matches("poster|cover|tall|wide|card") && gone.contains(f.getName().substring(k + 1).replaceFirst("\\..*", ""))) //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+            }
+        });
+    }
+
+    private static Set<String> ids(java.util.List<Object> list) {
+        Set<String> out = new java.util.HashSet<>();
+        for (Object o : list) for (String k : new String[]{"id", "sid"}) { String s = com.batchmine.pocket.core.Json.str(com.batchmine.pocket.core.Json.obj(o).get(k), ""); if (!s.isEmpty()) out.add(s); }
+        return out;
     }
 
     /** The picture W, fetched if it must be (not on the screen's thread); null: there is none. */

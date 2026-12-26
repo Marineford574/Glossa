@@ -16,10 +16,11 @@ public final class SeriesSort {
         public List<String> tags = new ArrayList<>();
         public int known = -1, year, stars, cards, eps, done, copies;
         public long last, size;                     // ms; bytes
+        public boolean completed;                   // marked so on the PC
         public boolean begun;                       // an episode was watched or left in the middle
 
         public int left() { return Math.max(0, eps - done); }
-        public boolean finished() { return eps > 0 && done >= eps; }
+        public boolean finished() { return completed || eps > 0 && done >= eps; }
     }
 
     public static final String[][] SORTS = {{"smart", "Smart: watch next"}, {"recent", "Recently watched"}, {"mine", "Your rating"}, {"easy", "Easiest first"}, {"hard", "Hardest first"},

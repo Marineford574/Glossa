@@ -239,7 +239,7 @@ final class DayCal {
             if (x != null && x.all() >= 60) {
                 TextView m = Ui.text(a, brief(x.all()), 10, Ui.mix(fill, ink, 0.85f));
                 m.setGravity(Gravity.CENTER);
-                m.setSingleLine(true);
+                Ui.oneLine(m);
                 c.addView(m);
             }
             FrameLayout f = new FrameLayout(a);
@@ -334,7 +334,7 @@ final class DayCal {
             Ui.add(under, g, 8);
         }
 
-        private TextView time(int sec) { TextView t = Ui.text(a, MainActivity.hm(sec), 13, Ui.DIM); t.setSingleLine(true); return t; }
+        private TextView time(int sec) { TextView t = Ui.text(a, MainActivity.hm(sec), 13, Ui.DIM); Ui.oneLine(t); return t; }
 
         private Map<String, String> books;
 
