@@ -23,6 +23,7 @@ import java.util.zip.ZipInputStream;
  */
 public final class Book {
     public String id = "", title = "", lang = "", source = "";
+    private boolean named;                 // Toc went over the names of the chapters
     public boolean manga;                  // a comic from the PC: one chapter per page, the page's picture in <id>.pdf next to the book
     public final List<Chapter> chapters = new ArrayList<>();
 
@@ -30,6 +31,9 @@ public final class Book {
         public String title;
         public int page;                   // manga: the page of the PDF (1 …), 0 = none
         public final List<String> paras = new ArrayList<>();
+        public final List<String> over = new ArrayList<>();      // the parts and books that begin here: "ZWEITER TEIL: …" (Toc)
+        public boolean gap;                // the chapters are counted from one again here, and the book does not say why
+        public String raw;                 // the title as the book's own list has it, null = the same
         public Chapter(String title) { this.title = title; }
     }
 
@@ -40,12 +44,16 @@ public final class Book {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", id); m.put("title", title); m.put("lang", lang); m.put("source", source);
         if (manga) m.put("manga", true);
+        if (named) m.put("toc", 1);
         List<Object> cs = new ArrayList<>();
         for (Chapter c : chapters) {
             Map<String, Object> cm = new LinkedHashMap<>();
             cm.put("title", c.title);
             cm.put("paras", new ArrayList<Object>(c.paras));
             if (c.page > 0) cm.put("page", c.page);
+            if (!c.over.isEmpty()) cm.put("over", new ArrayList<Object>(c.over));
+            if (c.gap) cm.put("gap", true);
+            if (c.raw != null && !c.raw.equals(c.title)) cm.put("raw", c.raw);
             cs.add(cm);
         }
         m.put("chapters", cs);
@@ -57,11 +65,15 @@ public final class Book {
         b.id = Json.str(m.get("id"), ""); b.title = Json.str(m.get("title"), ""); b.lang = Json.str(m.get("lang"), "");
         b.source = Json.str(m.get("source"), "");
         b.manga = Boolean.TRUE.equals(m.get("manga"));
+        b.named = Json.num(m.get("toc"), 0) >= 1;
         for (Object c : Json.arr(m.get("chapters"))) {
             Map<String, Object> cm = Json.obj(c);
             Chapter ch = new Chapter(Json.str(cm.get("title"), ""));
             for (Object p : Json.arr(cm.get("paras"))) ch.paras.add(Json.str(p, "").replace('\u2028', '\n'));      // a poem from the PC: its line ends
             ch.page = (int) Json.num(cm.get("page"), 0);
+            for (Object o : Json.arr(cm.get("over"))) ch.over.add(Json.str(o, ""));
+            ch.gap = Boolean.TRUE.equals(cm.get("gap"));
+            ch.raw = Json.str(cm.get("raw"), ch.title);
             if (!ch.paras.isEmpty() || ch.page > 0) b.chapters.add(ch);         // a manga page without text is still a page
         }
         return b;
@@ -69,8 +81,26 @@ public final class Book {
 
     public void write(File f) throws IOException { Files.write(f.toPath(), Json.write(toJson()).getBytes(StandardCharsets.UTF_8)); }
 
+    /** Reads a stored book. One from before 26 Dec 2026, or fresh from the PC, gets the full names of its chapters first, and is stored with them. */
     public static Book read(File f) throws IOException {
-        return fromJson(Json.obj(Json.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8))));
+        Book b = fromJson(Json.obj(Json.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8))));
+        if (b.named || b.manga) return b;
+        b.names();
+        File t = File.createTempFile("toc", ".part", f.getParentFile());
+        try {
+            long at = f.lastModified(), size = f.length();
+            b.write(t);
+            t.setLastModified(at);                                          // the library sorts by it
+            if (f.lastModified() == at && f.length() == size) Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) { /* no room: it is done again next time */ }
+        finally { t.delete(); }
+        return b;
+    }
+
+    /** Gives the chapters their full names, by the text and the language of the book. */
+    public void names() {
+        try { Toc.improve(this); } catch (RuntimeException e) { /* the names stay as they are */ }
+        named = true;
     }
 
     // ---------------------------------------------------------------- plain text
@@ -89,9 +119,13 @@ public final class Book {
         for (String bl : blocks) {
             String p = bl.replaceAll("\\s*\\n\\s*", " ").replaceAll("\\s+", " ").trim();
             if (p.isEmpty()) continue;
-            if (p.length() < 70 && HEADING.matcher(p).matches()) {
+            if (p.length() < 100 && p.matches("_[^_]+_")) p = p.substring(1, p.length() - 1).trim();       // Project Gutenberg's way to write italics
+            if (p.length() < 70 && (HEADING.matcher(p).matches() || Toc.isHeading(p))) {
+                List<String> over = new ArrayList<>();
                 if (!cur.paras.isEmpty()) b.chapters.add(cur);
+                else if (Toc.isPart(cur.title) && !Toc.isPart(p)) { over.addAll(cur.over); over.add(cur.title); }      // "Zweiter Teil", then "Erstes Kapitel"
                 cur = new Chapter(p);
+                cur.over.addAll(over);
                 continue;
             }
             cur.paras.add(p);
@@ -136,7 +170,7 @@ public final class Book {
             }
         }
         String container = str(files.get("META-INF/container.xml"));
-        Matcher rm = Pattern.compile("full-path\\s*=\\s*\"([^\"]+)\"").matcher(container);
+        Matcher rm = Pattern.compile("full-path\\s*=\\s*[\"']([^\"']+)[\"']").matcher(container);
         if (!rm.find()) throw new IOException("not an EPUB (no META-INF/container.xml)");
         String opfPath = rm.group(1);
         String opf = str(files.get(opfPath));
@@ -149,7 +183,7 @@ public final class Book {
         if (lm.find()) b.lang = text(lm.group(1)).toLowerCase().split("[-_]")[0];
         Map<String, String> hrefById = new HashMap<>();
         String ncxHref = null, navHref = null;
-        Matcher im = Pattern.compile("<item\\b[^>]*>").matcher(opf);
+        Matcher im = Pattern.compile("<(?:\\w+:)?item\\b[^>]*>").matcher(opf);
         while (im.find()) {
             String tag = im.group();
             String id = attr(tag, "id"), href = attr(tag, "href"), mt = attr(tag, "media-type"), props = attr(tag, "properties");
@@ -157,38 +191,17 @@ public final class Book {
             href = resolve(base, urlDecode(href));
             hrefById.put(id, href);
             if ("application/x-dtbncx+xml".equals(mt)) ncxHref = href;
-            if (props != null && props.contains("nav")) navHref = href;
+            if (props != null && (" " + props + " ").contains(" nav ")) navHref = href;
         }
-        Map<String, String> tocTitles = new LinkedHashMap<>();     // file -> first title pointing at it
-        if (navHref != null && files.containsKey(navHref)) {
-            String nav = str(files.get(navHref));
-            String nb = navHref.contains("/") ? navHref.substring(0, navHref.lastIndexOf('/') + 1) : "";
-            Matcher am = Pattern.compile("<a\\b[^>]*href\\s*=\\s*\"([^\"#]*)[^\"]*\"[^>]*>([\\s\\S]*?)</a>").matcher(nav);
-            while (am.find()) tocTitles.putIfAbsent(resolve(nb, urlDecode(am.group(1))), text(am.group(2)));
-        } else if (ncxHref != null && files.containsKey(ncxHref)) {
-            String ncx = str(files.get(ncxHref));
-            String nb = ncxHref.contains("/") ? ncxHref.substring(0, ncxHref.lastIndexOf('/') + 1) : "";
-            Matcher np = Pattern.compile("<navLabel>\\s*<text>([\\s\\S]*?)</text>\\s*</navLabel>\\s*<content\\s+src\\s*=\\s*\"([^\"#]*)").matcher(ncx);
-            while (np.find()) tocTitles.putIfAbsent(resolve(nb, urlDecode(np.group(2))), text(np.group(1)));
-        }
-        Matcher sm = Pattern.compile("<itemref\\b[^>]*idref\\s*=\\s*\"([^\"]+)\"").matcher(opf);
-        int n = 0;
+        List<Epub.Entry> toc = navHref != null && files.containsKey(navHref) ? Epub.nav(str(files.get(navHref)), folder(navHref)) : new ArrayList<>();
+        if (toc.isEmpty() && ncxHref != null && files.containsKey(ncxHref)) toc = Epub.ncx(str(files.get(ncxHref)), folder(ncxHref));
+        List<String> order = new ArrayList<>();
+        Matcher sm = Pattern.compile("<(?:\\w+:)?itemref\\b[^>]*>").matcher(opf);
         while (sm.find()) {
-            String href = hrefById.get(sm.group(1));
-            if (href == null || !files.containsKey(href) || href.equals(navHref)) continue;
-            List<String> paras = htmlParas(str(files.get(href)));
-            if (paras.isEmpty()) continue;
-            n++;
-            String title = tocTitles.get(href);
-            if (title == null || title.isEmpty()) {
-                Matcher hm = Pattern.compile("<h[1-3][^>]*>([\\s\\S]*?)</h[1-3]>", Pattern.CASE_INSENSITIVE).matcher(str(files.get(href)));
-                title = hm.find() ? text(hm.group(1)) : "";
-            }
-            if (title.isEmpty()) title = b.title + " · " + n;
-            Chapter c = new Chapter(title.length() > 120 ? title.substring(0, 120) + "…" : title);
-            c.paras.addAll(paras);
-            b.chapters.add(c);
+            String href = hrefById.get(attr(sm.group(), "idref"));
+            if (href != null && files.containsKey(href) && !href.equals(navHref) && !order.contains(href)) order.add(href);
         }
+        Epub.chapters(b, order, h -> str(files.get(h)), toc);
         if (b.chapters.isEmpty()) throw new IOException("no text found in the EPUB");
         return b;
     }
@@ -196,17 +209,21 @@ public final class Book {
     /** The text blocks of an XHTML chapter: paragraphs, headings, list items, quotes. */
     static List<String> htmlParas(String html) {
         List<String> out = new ArrayList<>();
-        Matcher body = Pattern.compile("<body[^>]*>([\\s\\S]*)</body>", Pattern.CASE_INSENSITIVE).matcher(html);
-        String s = body.find() ? body.group(1) : html;
-        s = s.replaceAll("(?is)<(script|style|head)[^>]*>.*?</\\1>", " ")
-             .replaceAll("(?is)<rt[^>]*>.*?</rt>", "")
-             .replaceAll("(?i)<br\\s*/?>", "\n")
-             .replaceAll("(?i)</?(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt|figcaption|pre|mbp:pagebreak)\\b[^>]*>", "\n\n");
-        for (String block : s.split("\\n\\s*\\n")) {
+        for (String block : blocks(html)) {
             String t = text(block);
             if (!t.isEmpty()) out.add(t);
         }
         return out;
+    }
+
+    static String[] blocks(String html) {
+        Matcher body = Pattern.compile("<body[^>]*>([\\s\\S]*)</body>", Pattern.CASE_INSENSITIVE).matcher(html);
+        String s = body.find() ? body.group(1) : html;
+        return s.replaceAll("(?is)<(script|style|head)[^>]*>.*?</\\1>", " ")
+             .replaceAll("(?is)<rt[^>]*>.*?</rt>", "")
+             .replaceAll("(?i)<br\\s*/?>", "\n")
+             .replaceAll("(?i)</?(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt|figcaption|pre|mbp:pagebreak)\\b[^>]*>", "\n\n")
+             .split("\\n\\s*\\n");
     }
 
     static String text(String html) {
@@ -227,12 +244,14 @@ public final class Book {
         return b.toString().replaceAll("\\s+", " ").trim();
     }
 
-    private static String attr(String tag, String name) {
-        Matcher m = Pattern.compile("\\b" + name + "\\s*=\\s*\"([^\"]*)\"").matcher(tag);
-        return m.find() ? m.group(1) : null;
+    static String attr(String tag, String name) {
+        Matcher m = Pattern.compile("(?<![\\w:-])" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')").matcher(tag);
+        return !m.find() ? null : m.group(1) != null ? m.group(1) : m.group(2);
     }
 
-    private static String resolve(String base, String href) {
+    private static String folder(String href) { return href.contains("/") ? href.substring(0, href.lastIndexOf('/') + 1) : ""; }
+
+    static String resolve(String base, String href) {
         String p = href.startsWith("/") ? href.substring(1) : base + href;
         List<String> parts = new ArrayList<>();
         for (String s : p.split("/")) {
@@ -242,7 +261,7 @@ public final class Book {
         return String.join("/", parts);
     }
 
-    private static String urlDecode(String s) {
+    static String urlDecode(String s) {
         try { return java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8"); } catch (Exception e) { return s; }
     }
 

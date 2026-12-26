@@ -8,6 +8,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -399,12 +400,14 @@ final class Kindle implements AutoCloseable {
 
     private static int place(String digits) { return (int) Math.min(Integer.MAX_VALUE, Long.parseLong(digits.length() > 18 ? digits.substring(0, 18) : digits)); }
 
-    /** The place P, moved to the start of the tag it is in; the first name for a place stays. */
+    /** The place P, moved to the start of the tag it is in. Several names for one place (a part, and its first chapter) are kept with AND between them. */
     private static void put(TreeMap<Integer, String> to, byte[] raw, int p, String t) {
         int lt = p, k = 0;
         while (lt > 0 && raw[lt] != '<' && raw[lt] != '>' && k++ < 2000) lt--;
-        to.putIfAbsent(raw[lt] == '<' ? lt : p, t);
+        to.merge(raw[lt] == '<' ? lt : p, t, (a, b) -> a.isEmpty() ? b : a + AND + b);
     }
+
+    private static final String AND = "\u0001";
 
     private static void pageBreaks(byte[] raw, TreeMap<Integer, String> cuts) {
         cuts.put(0, "");
@@ -434,14 +437,19 @@ final class Kindle implements AutoCloseable {
         }
         if (!cuts.containsKey(0)) cuts.put(0, "");
         List<Integer> from = new ArrayList<>(cuts.keySet());
+        String before = "";                                                        // parts whose page is only a picture: they stand over the next chapter
         for (int i = 0; i < from.size(); i++) {
             int a = from.get(i), z = i + 1 < from.size() ? from.get(i + 1) : raw.length;
             String html = WRAP.matcher(new String(raw, a, z - a, cs)).replaceAll("<p>"), t = cuts.get(a);       // (a chapter can reach over the end of a page)
             List<String> ps = Book.htmlParas(html);
+            if (ps.isEmpty() && !t.isEmpty()) before += t + AND;
             if (ps.isEmpty() || t.isEmpty() && links(html)) continue;
             if (t.isEmpty()) { Matcher m = HEAD.matcher(html); t = m.find() ? Book.text(m.group(1)) : ""; }
             if (t.isEmpty()) t = from.size() < 3 ? title : title + " · " + (b.chapters.size() + 1);
-            Book.Chapter c = new Book.Chapter(t.length() > 120 ? t.substring(0, 120) + "…" : t);
+            Book.Chapter c = new Book.Chapter("");
+            List<String> names = Arrays.asList((before + t).split(AND));
+            Toc.name(c, names, Collections.nCopies(names.size(), 1));
+            before = "";
             c.paras.addAll(ps);
             b.chapters.add(c);
         }

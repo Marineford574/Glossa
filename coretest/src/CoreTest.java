@@ -604,6 +604,7 @@ public class CoreTest {
         cardSource();
     onTv();
     BooksTest.run();
+    TocTest.run();
     System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
     System.exit(fails == 0 ? 0 : 1);
   }

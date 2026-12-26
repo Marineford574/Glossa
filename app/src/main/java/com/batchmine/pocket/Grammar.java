@@ -67,6 +67,13 @@ final class Grammar {
         });
     }
 
+    /** RE with \\w for any letter: Java needs a flag for that, and Android, where it is always so, refuses the flag (until 26 Dec 2026 no point was found in a text on a phone). */
+    static Pattern words(String re) {
+        int f = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+        try { return Pattern.compile(re, f | Pattern.UNICODE_CHARACTER_CLASS); }
+        catch (IllegalArgumentException e) { return Pattern.compile(re, f); }
+    }
+
     /** The points of a language (as the last sync brought them), with your status here laid over the PC's. */
     static List<Point> points(String lang) {
         List<Point> c = CACHE.get(lang);
@@ -81,7 +88,7 @@ final class Grammar {
             p.n = (int) Json.num(m.get("n"), 0);
             String re = Json.str(m.get("re"), "");
             if (!re.isEmpty()) {
-                try { p.re = Pattern.compile(re, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS); }
+                try { p.re = words(re); }
                 catch (RuntimeException ignored) { /* a pattern Java cannot read: the point is listed, never found */ }
             }
             for (Object e : Json.arr(m.get("ex"))) { Map<String, Object> em = Json.obj(e); p.ex.add(new String[]{Json.str(em.get("text"), ""), Json.str(em.get("title"), "")}); }

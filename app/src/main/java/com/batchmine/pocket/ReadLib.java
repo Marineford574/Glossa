@@ -16,6 +16,7 @@ import com.batchmine.pocket.core.BookSort;
 import com.batchmine.pocket.core.Json;
 import com.batchmine.pocket.core.Meta;
 import com.batchmine.pocket.core.Rating;
+import com.batchmine.pocket.core.WordCount;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -693,6 +694,8 @@ final class ReadLib {
         LinearLayout nums = Ui.col(a);
         Kit.add(l, nums);
         numbers(a, nums, me, null);
+        LinearLayout wbox = Ui.col(a);
+        Kit.add(l, wbox);
         LinearLayout info = Kit.card(a, null);
         info.addView(Details.block(a, Details.bookKey(b.id), "book", b.title, b.chapters + " chapters", a::changed, false));
         Kit.add(l, info);
@@ -702,9 +705,8 @@ final class ReadLib {
             try {
                 Book full = Book.read(bk.file);
                 List<Rating.Row> rows = a.rateRows(bk, full);
-                List<String> names = new ArrayList<>();
-                for (Book.Chapter c : full.chapters) names.add(c.title);
-                App.get().post(() -> { if (a.isFinishing()) return; numbers(a, nums, me, rows.get(0)); chapters(a, ch, bk, names, rows, me.begun() ? pos[0] : -1); });
+                WordCount wc = Contents.count(full, bk.lang.isEmpty() ? App.get().lang() : bk.lang);
+                App.get().post(() -> { if (a.isFinishing()) return; numbers(a, nums, me, rows.get(0)); words(a, wbox, me, wc, pos); chapters(a, ch, bk, full, rows, wc, me.begun() ? pos[0] : -1); });
             } catch (IOException | RuntimeException e) { /* a book that cannot be read has no chapters to show */ }
         });
         page.addView(l);
@@ -724,15 +726,28 @@ final class ReadLib {
         box.addView(Kit.tiles(a, ts.toArray(new View[0])));
     }
 
-    /** The chapters around the one you are in; all of them in the Contents. */
-    private static void chapters(MainActivity a, LinearLayout box, MainActivity.BookInfo bk, List<String> names, List<Rating.Row> rows, int now) {
+    /** How many words of the language the book has and how many are read; what is in another language (an English introduction, notes) is left out, and said. */
+    private static void words(MainActivity a, LinearLayout box, B b, WordCount w, int[] pos) {
         box.removeAllViews();
-        int from = names.size() <= 8 ? 0 : Math.max(0, Math.min(names.size() - 8, now - 1)), to = Math.min(names.size(), from + 8);
-        Ui.add(box, Kit.sectionHead(a, "Chapters", names.size() > 8 ? "All " + names.size() : null, v -> a.bookContents(bk)), 6);
+        if (w.total == 0) return;
+        int read = b.put == 1 || b.read > 0.995f ? w.total : b.begun() ? w.read(pos[0], pos[1]) : 0;
+        box.addView(Kit.tiles(a, Kit.stat(a, WordCount.say(read), read == 1 ? "word read" : "words read", false, null), Kit.stat(a, WordCount.say(w.total), "words in the book", false, null)));
+        if (w.other < 20) return;
+        TextView h = Ui.text(a, Contents.say(w.other) + " in other languages (introduction, notes …) are not counted.", 12.5f, Ui.DIM);
+        h.setPadding(Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4), 0);
+        box.addView(h);
+    }
+
+    /** The chapters around the one you are in; all of them in the Contents. */
+    private static void chapters(MainActivity a, LinearLayout box, MainActivity.BookInfo bk, Book book, List<Rating.Row> rows, WordCount wc, int now) {
+        box.removeAllViews();
+        int n0 = book.chapters.size(), from = n0 <= 8 ? 0 : Math.max(0, Math.min(n0 - 8, now - 1)), to = Math.min(n0, from + 8);
+        Ui.add(box, Kit.sectionHead(a, "Chapters", n0 > 8 ? "All " + n0 : null, v -> a.bookContents(bk)), 6);
         LinearLayout g = Kit.card(a, null);
         g.setPadding(Ui.dp(a, 6), Ui.dp(a, 4), Ui.dp(a, 6), Ui.dp(a, 4));
         for (int i = from; i < to; i++) {
             final int k = i;
+            Contents.headings(a, g, book, i, v -> a.openAt(bk, k));
             LinearLayout r = Ui.row(a);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setMinimumHeight(Ui.dp(a, 48));
@@ -741,10 +756,13 @@ final class ReadLib {
             TextView n = Ui.text(a, i < now ? "✓" : String.valueOf(i + 1), 13, i == now ? Ui.onTonal() : Ui.DIM);
             n.setMinWidth(Ui.dp(a, 28));
             r.addView(n);
-            TextView t = Ui.text(a, names.get(i), 14.5f, i == now ? Ui.onTonal() : i < now ? Ui.DIM : Ui.TEXT);
+            LinearLayout tw = Ui.col(a);
+            TextView t = Ui.text(a, book.chapters.get(i).title, 14.5f, i == now ? Ui.onTonal() : i < now ? Ui.DIM : Ui.TEXT);
             t.setMaxLines(2);
             t.setEllipsize(TextUtils.TruncateAt.END);
-            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            tw.addView(t);
+            if (!Contents.words(wc, i).isEmpty()) tw.addView(Ui.text(a, Contents.words(wc, i), 12, i == now ? Ui.onTonal() : Ui.DIM));
+            r.addView(tw, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             Rating.Row x = i + 1 < rows.size() ? rows.get(i + 1) : null;
             if (x != null && x.words > 0 && sp().getBoolean("rate_words", true)) {
                 TextView p = pill(a, x.wordsPct(), false);
