@@ -31,17 +31,55 @@ final class PcVideos {
         File here;                                    // its file on the phone (a copy, or the small link of a streamed one), or null
         boolean copy;                                 // it plays without the PC
 
-        Item(Map<String, Object> raw) {
-            this.raw = raw;
-            id = Json.str(raw.get("id"), ""); name = Json.str(raw.get("name"), "?"); title = Json.str(raw.get("title"), ""); sid = Json.str(raw.get("sid"), "");
-            ep = Shows.of(name);
-            size = (long) Json.num(raw.get("size"), 0);
+        Item(Known k) {
+            raw = k.raw; id = k.id; name = k.name; title = k.title; sid = k.sid; ep = k.ep; size = k.size;
         }
 
         String label() { return ep.episode >= 0 ? ep.longLabel().replace("Season ", "S").replace(" · Episode ", " · Ep ") : title.isEmpty() ? Shows.pretty(name) : title; }
         String subject() { return ep.episode >= 0 && !title.isEmpty() ? label() + " · " + title : label(); }
         int subs() { return Json.arr(raw.get("subs")).size(); }
         String job() { return Stream.jobId(raw); }
+    }
+
+    /** What does not change about a video of the PC's list: worked out once for a list and not each time a page is drawn (26 Dec 2026). */
+    private static final class Known {
+        final Map<String, Object> raw;
+        final String id, name, title, sid, safe, key, show;
+        final Shows.Ep ep;
+        final long size;
+
+        Known(Map<String, Object> raw) {
+            this.raw = raw;
+            id = Json.str(raw.get("id"), ""); name = Json.str(raw.get("name"), "?"); title = Json.str(raw.get("title"), ""); sid = Json.str(raw.get("sid"), "");
+            ep = Shows.of(name);
+            size = (long) Json.num(raw.get("size"), 0);
+            safe = Stream.safe(Json.str(raw.get("name"), "")).toLowerCase(Locale.ROOT);
+            String s = Json.str(raw.get("show"), ""), dir = Json.str(raw.get("series"), "");
+            show = !s.isEmpty() ? s : !ep.show.isEmpty() ? ep.show : !dir.isEmpty() ? Shows.pretty(dir) : Shows.pretty(name);
+            key = !sid.isEmpty() ? sid : Shows.key(show);
+        }
+    }
+
+    /** A list of the PC with what is known of its videos, those of a series in their order. */
+    private static final class Listed {
+        final List<Object> raw;
+        final List<Known> videos = new ArrayList<>();
+        final java.util.Set<String> ids = new java.util.HashSet<>();
+        final Map<String, Integer> names = new HashMap<>();
+        /** The name of a series is that of its first video as the PC lists them. */
+        final Map<String, String> shows = new LinkedHashMap<>();
+
+        Listed(List<Object> raw) {
+            this.raw = raw;
+            for (Object o : raw) {
+                Known k = new Known(Json.obj(o));
+                videos.add(k);
+                ids.add(k.id);
+                names.merge(k.safe, 1, Integer::sum);
+                shows.putIfAbsent(k.key, k.show);
+            }
+            videos.sort((a, b) -> a.ep.order() != b.ep.order() ? Long.compare(a.ep.order(), b.ep.order()) : a.name.compareToIgnoreCase(b.name));
+        }
     }
 
     static final class Series {
@@ -76,7 +114,7 @@ final class PcVideos {
         String[] pictures() { Item n = next(); return n.sid.isEmpty() ? new String[]{"poster:" + n.id} : new String[]{"cover:" + n.sid, "poster:" + n.id}; }
     }
 
-    private static final Map<String, List<Object>> RAW = new HashMap<>();
+    private static final Map<String, Listed> LISTS = new HashMap<>();
     static final Map<String, Long> ASKED = new HashMap<>();
     private static boolean busy;
     /** The PC did not answer the last time it was asked. */
@@ -84,28 +122,28 @@ final class PcVideos {
 
     private static File file(String lang) { return new File(App.get().dir("pclists"), "videos_" + lang + ".json"); }
 
-    private static List<Object> raw(String lang) {
-        List<Object> l = RAW.get(lang);
-        if (l == null) {
-            try { l = Json.arr(Json.parse(new String(Files.readAllBytes(file(lang).toPath()), StandardCharsets.UTF_8))); }
-            catch (IOException | RuntimeException e) { l = new ArrayList<>(); }
-            RAW.put(lang, l);
+    private static Listed listed(String lang) {
+        synchronized (LISTS) {
+            Listed l = LISTS.get(lang);
+            if (l == null) {
+                List<Object> raw;
+                try { raw = Json.arr(Json.parse(new String(Files.readAllBytes(file(lang).toPath()), StandardCharsets.UTF_8))); }
+                catch (IOException | RuntimeException e) { raw = new ArrayList<>(); }
+                LISTS.put(lang, l = new Listed(raw));
+            }
+            return l;
         }
-        return l;
     }
 
     /** Whether ID is in the list the PC gave (true as well when it has not answered: nothing is known then). */
     static boolean has(String lang, String id) {
         if (offline || !asked(lang)) return true;
-        for (Object o : raw(lang)) if (id.equals(Json.obj(o).get("id"))) return true;
-        return false;
+        return listed(lang).ids.contains(id);
     }
 
     /** Whether several videos of the PC's list are called NAME ("01.mkv" of two series). */
     static boolean twice(String lang, String name) {
-        int n = 0;
-        for (Object o : raw(lang)) if (Stream.safe(Json.str(Json.obj(o).get("name"), "")).equalsIgnoreCase(name)) n++;
-        return n > 1;
+        return listed(lang).names.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
     }
 
     static boolean asked(String lang) { return ASKED.containsKey(lang); }
@@ -120,18 +158,23 @@ final class PcVideos {
         app.bg(() -> {
             List<Object> got = null;
             try { got = Json.arr(pc.get("/api/pocket/videos?lang=" + PcLink.enc(lang), 60000).get("videos")); } catch (IOException ignored) { }
-            String js = got == null ? "" : Json.write(got);
-            List<Object> l = got;
-            app.post(() -> {
-                boolean first = !ASKED.containsKey(lang), was = offline;
-                busy = false;
-                offline = l == null;
-                ASKED.put(lang, System.currentTimeMillis());
-                boolean other = l != null && !js.equals(Json.write(raw(lang)));
-                if (other) {
-                    RAW.put(lang, l);
-                    app.bg(() -> { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's video list was not kept", e); } });
+            // Compared, taken apart and kept here, off the screen's thread: the list of a big library is a megabyte.
+            Listed is = null;
+            if (got != null) {
+                String js = Json.write(got);
+                if (!js.equals(Json.write(listed(lang).raw))) {
+                    is = new Listed(got);
+                    try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's video list was not kept", e); }
                 }
+            }
+            Listed l = is;
+            boolean none = got == null;
+            app.post(() -> {
+                boolean first = !ASKED.containsKey(lang), was = offline, other = l != null;
+                busy = false;
+                offline = none;
+                ASKED.put(lang, System.currentTimeMillis());
+                if (other) synchronized (LISTS) { LISTS.put(lang, l); }
                 if (first || other || now || was != offline) changed.run();
             });
         });
@@ -142,28 +185,28 @@ final class PcVideos {
     static List<Series> series(String lang) {
         App app = App.get();
         android.content.SharedPreferences sp = app.prefs();
+        Listed l = listed(lang);
         // by the PC's id; one without an id, or with one the PC does not list any more (the file was moved there), by its name
         Map<String, File> here = new HashMap<>(), named = new HashMap<>();
-        java.util.Set<String> ids = new java.util.HashSet<>();
-        Map<String, Integer> names = new HashMap<>();
-        for (Object o : raw(lang)) { Map<String, Object> m = Json.obj(o); ids.add(Json.str(m.get("id"), "")); names.merge(Stream.safe(Json.str(m.get("name"), "")).toLowerCase(Locale.ROOT), 1, Integer::sum); }
         for (File f : Vids.all()) {
-            String id = Vids.idOf(f), k = ids.contains(id) ? id : Player.videoName(f).toLowerCase(Locale.ROOT);
-            Map<String, File> to = ids.contains(id) ? here : named;
+            String id = Vids.idOf(f);
+            boolean known = l.ids.contains(id);
+            String k = known ? id : Player.videoName(f).toLowerCase(Locale.ROOT);
+            Map<String, File> to = known ? here : named;
             File h = to.get(k);
             if (h == null || Stream.isStream(h)) to.put(k, f);
         }
         Map<String, Series> by = new LinkedHashMap<>();
-        for (Object o : raw(lang)) {
-            Item i = new Item(Json.obj(o));
+        for (Map.Entry<String, String> s : l.shows.entrySet()) by.put(s.getKey(), new Series(s.getKey(), s.getValue()));
+        for (Known v : l.videos) {
+            Item i = new Item(v);
             i.pos = Json.num(i.raw.get("pos"), 0);
             i.done = Json.bool(i.raw.get("done"), false);
             i.touched = Math.max((long) Json.num(i.raw.get("t"), 0), (long) (Json.num(i.raw.get("last"), 0) * 1000));
             i.here = here.get(i.id);
             if (i.here == null) {
-                String k = Stream.safe(i.name).toLowerCase(Locale.ROOT);
-                File f = named.get(k);
-                if (f != null && (names.getOrDefault(k, 1) == 1 || !Vids.isLink(f) && f.length() == i.size)) i.here = f;
+                File f = named.get(v.safe);
+                if (f != null && (l.names.getOrDefault(v.safe, 1) == 1 || !Vids.isLink(f) && f.length() == i.size)) i.here = f;
             }
             if (i.here != null) {
                 i.copy = !Stream.isStream(i.here);
@@ -172,13 +215,9 @@ final class PcVideos {
                 if (t > (long) Json.num(i.raw.get("t"), 0)) { i.pos = sp.getFloat("vpos_" + n, 0); i.touched = Math.max(i.touched, t); i.done = sp.getBoolean("vdone_" + n, i.done); }
                 else if (sp.getBoolean("vdone_" + n, false)) i.done = true;
             }
-            String show = Json.str(i.raw.get("show"), ""), dir = Json.str(i.raw.get("series"), "");
-            String name = !show.isEmpty() ? show : !i.ep.show.isEmpty() ? i.ep.show : !dir.isEmpty() ? Shows.pretty(dir) : Shows.pretty(i.name);
-            String key = !i.sid.isEmpty() ? i.sid : Shows.key(name);
-            by.computeIfAbsent(key, k -> new Series(k, name)).eps.add(i);
+            by.get(v.key).eps.add(i);
         }
         List<Series> out = new ArrayList<>(by.values());
-        for (Series s : out) s.eps.sort((a, b) -> a.ep.order() != b.ep.order() ? Long.compare(a.ep.order(), b.ep.order()) : a.name.compareToIgnoreCase(b.name));
         out.sort((a, b) -> a.touched() != b.touched() ? Long.compare(b.touched(), a.touched()) : a.name.compareToIgnoreCase(b.name));
         return out;
     }
