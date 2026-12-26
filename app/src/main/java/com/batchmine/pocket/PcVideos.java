@@ -94,6 +94,17 @@ final class PcVideos {
         return l;
     }
 
+    /** The PC's list of LANG as it was kept. */
+    static List<Object> list(String lang) { return raw(lang); }
+
+    /** Asks the PC for its list of LANG now, off the screen's thread. */
+    static List<Object> fetch(PcLink pc, String lang) throws IOException {
+        List<Object> l = Json.arr(pc.get("/api/pocket/videos?lang=" + PcLink.enc(lang), 60000).get("videos"));
+        Files.write(file(lang).toPath(), Json.write(l).getBytes(StandardCharsets.UTF_8));
+        App.get().post(() -> { RAW.put(lang, l); ASKED.put(lang, System.currentTimeMillis()); });
+        return l;
+    }
+
     /** Whether a video of the list has no lines yet. */
     static boolean bare(String lang) {
         for (Object o : raw(lang)) if (Json.arr(Json.obj(o).get("subs")).isEmpty()) return true;

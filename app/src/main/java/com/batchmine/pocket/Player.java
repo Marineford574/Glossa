@@ -1438,6 +1438,7 @@ public final class Player extends Activity {
         m.head("Picture");
         m.item(R.drawable.ic_pl_tv, video.onTv() ? "On " + Tv.now.name() + "…" : "Play on the TV…", video.onTv() ? null : "The phone keeps the lines and is the remote control", null, this::tv);
         if (queue != null && queue.length > 0) m.item(R.drawable.ic_pl_next, "Next episode", null, null, this::playNextInQueue);
+        if (many || app.pc() != null) m.item(R.drawable.ic_mn_globe, "In another language…", "The other dub of this episode, at the same line", null, this::otherDub);
         if (many) m.item(R.drawable.ic_mn_clock, "Subtitle timing…", null, delay == 0 ? "on time" : String.format(Locale.ROOT, "%+.1f s", delay), this::delayDialog);
         m.item(R.drawable.ic_pl_fs, "Turn the picture", null, null, () -> action("rotate"));
         if (android.os.Build.VERSION.SDK_INT >= 26) m.item(R.drawable.ic_mn_pip, "Small window on top of other apps", null, null, this::smallWindow);
@@ -1871,7 +1872,20 @@ public final class Player extends Activity {
     private android.media.MediaMetadataRetriever scrubR;
     private final java.util.concurrent.ExecutorService scrubEx = java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    private String showKey() { String sh = epOf(file).show; return sh.isEmpty() ? "" : com.batchmine.pocket.core.Shows.key(sh); }
+    /** This episode goes on somewhere else (its other dub): no headphone mode takes over. */
+    void sayGoodbye() { if (video != null) video.pause(); }
+
+    private void otherDub() {
+        double now = video.getCurrentPosition() / 1000.0;
+        int k = main.isEmpty() ? -1 : Subs.around(main, now - delay);
+        if (k >= 0 && k < main.size() && Math.abs(main.get(k).start + delay - now) < 30) now = Math.max(0, main.get(k).start + delay - 0.2);      // the line you are on, from its start
+        List<String> tracks = new ArrayList<>();
+        for (Exo.Sound s : video.exo.sounds()) if (s.plays) tracks.add(s.lang);
+        video.pause();
+        DubSwitch.show(this, file, lang, tracks.size() > 1 ? tracks : new ArrayList<>(), now);
+    }
+
+    String showKey() { String sh = epOf(file).show; return sh.isEmpty() ? "" : com.batchmine.pocket.core.Shows.key(sh); }
 
     private void finishVideo() {
         app.prefs().edit().putBoolean("vdone_" + file.getName(), true).putFloat("vpos_" + file.getName(), 0).putLong("vpost_" + file.getName(), System.currentTimeMillis()).apply();
