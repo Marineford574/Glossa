@@ -35,6 +35,15 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## Guides (26 Dec 2026)
+
+Every page, panel and menu explains itself in steps the first time you open it: the part it is about is lit, and a card says what each button there does. OK goes on,
+Back goes back, Skip guide closes it, and "1 of 6" at the top lists the steps. The first one goes round the app. A video waits while a guide is open.
+Again: the ? at the top of a page or panel, or Settings → Guides, which lists all 129, goes to the page of the one you tap, and can switch them off or show them all again.
+
+The texts are in `app/src/main/assets/guides/*.txt` (how they are written: `core/GuideText.java`), what opens them is `Guide.java`. **A new page or panel needs a guide, and a
+button that gets another name needs it there too**: `GuideTest` fails otherwise, and `GuideWalk…Test` goes to every page and looks for every button a guide names.
+
 ## New look for lists, books and series, and twelve new things (26 Dec 2026)
 
 - **Changing the language**: the button at the top has the flag and the name; the panel under it shows for each language what you read and watched last, and how many words you know (`Langs`, `Flag`).

@@ -694,6 +694,7 @@ public final class Ui {
         hp.topMargin = dp(c, 10);
         box.addView(handle, hp);
         LinearLayout head = row(c);
+        head.setTag("sheethead");                                 // Guide.on puts its ? here
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(c, 20), dp(c, 6), dp(c, 10), dp(c, 8));
         if (about.picture != null) {
@@ -741,6 +742,7 @@ public final class Ui {
         }
         d.setCanceledOnTouchOutside(true);
         if (!gone(c)) try { d.show(); } catch (RuntimeException ignored) { }      // shown at once (callers used to forget it)
+        Guide.on(d, "sheet:" + about.title);
         return d;
     }
 

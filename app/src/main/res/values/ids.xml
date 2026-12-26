@@ -2,4 +2,6 @@
 <resources>
     <item name="head" type="id" />
     <item name="across" type="id" />
+    <item name="guide" type="id" />
+    <item name="guide_host" type="id" />
 </resources>

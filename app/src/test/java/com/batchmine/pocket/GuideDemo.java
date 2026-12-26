@@ -1,0 +1,233 @@
+package com.batchmine.pocket;
+
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.view.View;
+
+import com.batchmine.pocket.core.Book;
+import com.batchmine.pocket.core.Json;
+
+import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/** A phone with a little of everything on it, and a PC that answers: what the guides are walked through on. */
+final class GuideDemo {
+    final App app = App.get();
+    final FakePc pc;
+    final List<ActivityController<? extends Activity>> open = new ArrayList<>();
+    MainActivity main;
+
+    private static final String LINES = "1\n00:00:01,000 --> 00:00:03,000\nIch sehe den Mann auf der Brücke.\n\n2\n00:00:05,000 --> 00:00:08,000\nEr wartet auf den Schlüssel.\n\n"
+            + "3\n00:00:12,000 --> 00:00:15,000\nDas Fenster ist offen, aber niemand ist da.\n\n4\n00:00:20,000 --> 00:00:23,000\nWarte auf mich!\n\n5\n00:05:00,000 --> 00:05:04,000\nWir gehen nach Hause.\n";
+    private static final String POINT = "{\"id\":\"art\",\"name\":\"The article\",\"level\":\"A1\",\"explain\":\"der, die, das\"}";
+    private static final String MAKE = "{\"kind\":\"make\",\"what\":\"say\",\"id\":\"art\",\"src\":\"I see the man.\",\"want\":[\"Ich sehe den Mann.\"],\"hint\":\"sehen\",\"key\":\"o1\",\"point\":" + POINT + "}";
+    private static final String CHECK = "{\"kind\":\"check\",\"q\":\"Ich sehe ___ Mann.\",\"options\":[\"der\",\"den\"],\"want\":[\"den\"],\"point\":" + POINT + "}";
+
+    private static String ex(String t, int a, int b) { return "{\"text\":\"" + t + "\",\"m\":[[" + a + "," + b + "]],\"en\":\"In English\"}"; }
+
+    private static byte[] says(String path) {
+        long now = System.currentTimeMillis() / 1000;
+        String[][] all = {
+                {"/api/pocket/now", "{\"connected\":false,\"v\":1}"}, {"/api/remote/state", "{\"connected\":false,\"v\":1}"},
+                {"/api/pocket/videos", "{\"videos\":[" + video(1, true, 0) + "," + video(2, false, 400) + "," + video(3, false, 0) + ",{\"id\":\"f1\",\"sid\":\"sf\",\"show\":\"Der Film\",\"name\":\"Der Film.mkv\",\"size\":900000000,\"subs\":[]}"
+                        + ",{\"id\":\"c1\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E01.mkv\",\"size\":900,\"subs\":[]},{\"id\":\"c2\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E02.mkv\",\"size\":900,\"subs\":[]}]}"},
+                {"/api/series", "{\"series\":[{\"dir\":\"/v/Dark\",\"meta\":{\"desc\":\"A boy is missing in a small town.\",\"level\":\"B2\",\"tags\":[\"mystery\"],\"aired\":\"2017\"},\"ease\":{\"pct\":91},\"cards\":12}]}"},
+                {"/api/video/known", "{\"map\":{}}"},
+                {"/api/pocket/podcasts", "{\"shows\":[{\"show\":\"p1\",\"title\":\"Slow German\",\"src\":\"feed\",\"episodes\":[{\"ep\":\"e1\",\"title\":\"Die Bahn\",\"pos\":100,\"t\":" + now + ",\"date\":" + now + ",\"dur\":600,\"url\":\"http://127.0.0.1/a.mp3\",\"size\":9000000,\"subs\":[]},{\"ep\":\"e2\",\"title\":\"Das Brot\",\"date\":" + (now - 90000)
+                        + ",\"dur\":500,\"url\":\"http://127.0.0.1/b.mp3\",\"size\":9000000,\"subs\":[]}]}]}"},
+                {"/api/pocket/coming", "{\"items\":[{\"sid\":\"90b26468df1ea972\",\"name\":\"Dark\",\"sub\":{\"t\":" + (now + 90000) + ",\"ep\":4}}]}"},
+                {"/api/pocket/history", "{\"items\":[{\"type\":\"video\",\"title\":\"Dark S01E02\",\"sub\":\"Dark\",\"id\":\"v2\",\"t\":" + (now - 4000) + ",\"frac\":0.4,\"min\":20,\"cards\":2},{\"type\":\"text\",\"title\":\"Momo\",\"key\":\"00000000000b\",\"t\":" + (now - 90000) + ",\"min\":12}]}"},
+                {"/api/pocket/readers", "{\"level\":\"B1\",\"levels\":[{\"n\":1,\"name\":\"A1\"},{\"n\":3,\"name\":\"B1\"}],\"periods\":[],\"themes\":[],\"routes\":[],\"picks\":[{\"id\":\"r1\",\"reason\":\"you know 93% of it\"}],\"readers\":[{\"id\":\"r1\",\"title\":\"Der Bau\",\"author\":\"Franz Kafka\",\"level\":3,\"words\":12000,\"pct\":93,\"canon\":true,\"desc\":\"An animal and its burrow.\",\"matters\":\"His last story.\"}]}"},
+                {"/api/reader/list", "{\"docs\":[" + doc("00000000000b", "Momo", "Michael Ende", 88, 40) + "," + doc("00000000000c", "Die Verwandlung", "Franz Kafka", 93, 0) + "],\"shelves\":[],\"of\":{},\"series\":{}}"},
+                {"/api/pocket/ytsuggest", "{\"items\":[{\"id\":\"dQw4w9WgXcQ\",\"url\":\"https://youtu.be/dQw4w9WgXcQ\",\"title\":\"Ein Tag in Wien\",\"ch\":\"Easy\",\"dur\":500,\"known\":91}],\"topics\":[\"Kochen\"]}"},
+                {"/api/automine", "{\"todo\":2,\"keep\":1,\"items\":[{\"id\":\"i1\",\"title\":\"Dark 1x01\",\"kind\":\"video\",\"lines\":[{\"lid\":\"1\",\"text\":\"Wo ist die Brücke?\",\"tr\":\"Where is the bridge?\",\"word\":\"Brücke\"},{\"lid\":\"2\",\"text\":\"Der Schlüssel ist weg.\",\"tr\":\"The key is gone.\",\"word\":\"Schlüssel\"}]}]}"},
+                {"/api/pocket/towatch", "{\"items\":[{\"id\":\"t1\",\"title\":\"Das Boot\",\"link\":\"\"}],\"next\":[]}"},
+                {"/api/mal/queue", "{\"items\":[{\"title\":\"Monster\",\"status\":\"watching\",\"done\":3,\"total\":74}]}"},
+                {"/api/wr/clips", "{\"clips\":[{\"id\":\"q1\",\"text\":\"Warte auf mich!\",\"title\":\"Dark\"}]}"},
+                {"/api/wr/quotes", "{\"quotes\":[{\"key\":\"00000000000b\",\"text\":\"Zeit ist Leben.\",\"book\":\"Momo\"}]}"},
+                {"/api/wr/feeds", "{\"feeds\":[]}"}, {"/api/wr/articles", "{\"items\":[]}"},
+                {"/api/pocket/words_stats", "{\"week\":{\"cards\":4,\"minutes\":90,\"days\":[]},\"missing\":[{\"w\":\"Brücke\",\"n\":9}]}"},
+                {"/api/next", "{\"rows\":[{\"kind\":\"video\",\"name\":\"Dark 1x03\",\"src\":\"/v/Dark/Dark S01E03.mkv\",\"coverage\":93,\"i1\":40,\"score\":0.9,\"learn\":[[\"Brücke\",3]]}]}"},
+                {"/api/missing", "{\"rows\":[{\"w\":\"Brücke\",\"n\":9,\"why\":\"9 times in your videos\"},{\"w\":\"Schlüssel\",\"n\":7}]}"},
+                {"/api/pocket/search", "{\"results\":[]}"},
+                {"/api/ext/popinfo", "{\"notes\":[{\"nid\":1,\"word\":\"Brücke\",\"sentence\":\"Die Brücke ist lang.\",\"cards\":[]}],\"better\":{},\"same\":0,\"lines\":12,\"videos\":3,\"rank\":900}"},
+                {"/api/grammar/guide", "{\"guide\":{\"intro\":\"The short text.\"},\"deep\":{\"why\":[\"The article does two jobs.\"],\"tips\":[\"Watch one word: den.\"],\"compare\":[],\"groups\":[{\"title\":\"who does it\",\"ex\":[" + ex("Der Zug kommt.", 0, 3) + "]}]}}"},
+                {"/api/grammar/trouble/train", "{\"items\":[" + CHECK + "]}"},
+                {"/api/grammar/trouble", "{\"supported\":true,\"anki\":true,\"n\":40,\"kinds\":[{\"name\":\"Fill the gap\",\"p\":0.2,\"n\":30,\"miss\":6}],\"points\":[{\"id\":\"art\",\"name\":\"The article\",\"p\":0.6,\"n\":10,\"miss\":6,\"hard\":true}],\"verbs\":[]}"},
+                {"/api/grammar/placement", "{\"ask\":{\"id\":\"art\",\"q\":\"Ich sehe ___ Mann.\",\"options\":[\"der\",\"den\"],\"want\":[\"den\"],\"band\":2},\"asked\":0,\"of\":15}"},
+                {"/api/grammar/make", "{\"ai\":true,\"items\":[" + MAKE + "]}"},
+                {"/api/grammar/train", "{\"items\":[" + CHECK + "]}"},
+                {"/api/grammar/point", "{\"table\":[[\"der\",\"die\"],[\"den\",\"die\"]],\"marks\":[]}"},
+                {"/api/pocket/grammar/find", "{\"results\":[{\"name\":\"Momo\",\"where\":\"chapter 2\",\"text\":\"Der Alte schwieg.\",\"m\":[[0,3]]}],\"done\":true}"},
+                {"/api/pocket/grampack", "{\"lang\":\"de\",\"t\":" + now + ",\"due\":{\"art\":" + (now - 100) + "},\"done\":9,\"streak\":3,\"points\":{\"art\":[" + CHECK + "]},\"days\":[{\"date\":\"" + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date()) + "\",\"verbs\":[]}],\"say\":[" + MAKE + "],\"rewrite\":[" + MAKE + "],"
+                        + "\"pairs\":[{\"a\":\"als\",\"b\":\"wenn\",\"na\":\"als\",\"nb\":\"wenn\",\"how\":\"Once in the past: als.\",\"items\":[" + CHECK + "]}],"
+                        + "\"verbs\":[{\"v\":\"warten\",\"pat\":\"auf + Akk.\",\"en\":\"to wait for\",\"ex\":\"Ich warte auf den Bus.\",\"a\":10,\"b\":17,\"id\":\"warten|auf + Akk.\",\"n\":0,\"due\":null,\"mine\":true}]}"},
+                {"/api/refbooks/toc", "{\"toc\":[{\"n\":\"1\",\"t\":\"Das Verb\",\"p\":25,\"d\":0,\"printed\":\"23\"}]}"},
+                {"/api/refbooks/page?", "{\"p\":1,\"pages\":656,\"printed\":\"1\",\"sec\":{},\"points\":[],\"rects\":[]}"},
+                {"/api/refbooks/point", "{\"refs\":[]}"},
+                {"/api/refbooks", "{\"books\":[{\"key\":\"hb\",\"title\":\"Deutsche Grammatik\",\"short\":\"Helbig/Buscha\",\"pages\":656}]}"},
+                {"/api/leech/mnemonic", "{\"text\":\"A bridge is a Rücken over water.\",\"who\":\"Claude\"}"},
+                {"/api/lemma", "{\"base\":\"Brücke\"}"},
+                {"/api/scenes/of", "{}"},
+        };
+        for (String[] a : all) if (path.startsWith(a[0])) return FakePc.text(a[1]);
+        return null;
+    }
+
+    private static String video(int n, boolean done, int pos) {
+        return "{\"id\":\"v" + n + "\",\"sid\":\"90b26468df1ea972\",\"show\":\"Dark\",\"series\":\"Dark\",\"name\":\"Dark S01E0" + n + ".mkv\",\"title\":\"\",\"size\":500000000,\"done\":" + done + ",\"pos\":" + pos + ",\"last\":" + (System.currentTimeMillis() / 1000 - 100 * n) + ",\"subs\":" + (n == 3 ? "[]" : "[{\"id\":\"b" + n + "\",\"name\":\"Dark S01E0" + n + ".de.srt\"}]") + "}";
+    }
+
+    private static String doc(String key, String title, String author, int pct, int screen) {
+        return "{\"key\":\"" + key + "\",\"title\":\"" + title + "\",\"lang\":\"de\",\"kind\":\"book\",\"built\":1760000000,\"screen\":" + screen + ",\"total\":100,\"last\":" + (screen > 0 ? 1766000000000L : 0)
+                + ",\"rate\":{\"pct\":" + pct + ",\"words\":30000},\"meta\":{\"creator\":\"" + author + "\",\"level\":\"B1\",\"tags\":[\"sea\"]}}";
+    }
+
+    GuideDemo() throws Exception {
+        clear();
+        pc = new FakePc((path, body) -> says(path));
+        app.prefs().edit().clear().putString("lang", "de").putBoolean("auto_update", false).putBoolean("auto_sync", false).putString("pc_link", pc.link()).putBoolean("guide_auto", false)
+                .putString("grammar_de", "{\"points\":[{\"id\":\"art\",\"name\":\"The article\",\"level\":\"A1\",\"explain\":\"der, die, das\",\"st\":\"learning\"},{\"id\":\"weil\",\"name\":\"weil\",\"level\":\"A2\",\"explain\":\"verb last\"}]}")
+                .putString("grammar_la", "{\"points\":[{\"id\":\"nom\",\"name\":\"Nominative\",\"level\":\"cap. I\",\"explain\":\"who does it\"}]}").commit();
+        FakeFilm.use();
+        for (String f : new String[]{"Dark S01E01.mkv", "Dark S01E02.mkv", "Urlaub.mp4"}) {
+            Files.write(new File(app.videoDir(), f).toPath(), new byte[]{1});
+            Files.write(new File(app.videoDir(), f.replaceFirst("\\.\\w+$", ".de.srt")).toPath(), LINES.getBytes(StandardCharsets.UTF_8));
+            Files.write(new File(app.videoDir(), f.replaceFirst("\\.\\w+$", ".en.srt")).toPath(), LINES.replaceAll("(?m)^[A-Z].*$", "The English of it.").getBytes(StandardCharsets.UTF_8));
+        }
+        book("pc00000000000b", "Momo", "de", 12);
+        book("ph1", "Der Spaziergang", "de", 3);
+        long now = System.currentTimeMillis();
+        app.prefs().edit().putLong("vpost_Dark S01E02.mkv", now).putFloat("vpos_Dark S01E02.mkv", 200).putFloat("vdur_Dark S01E02.mkv", 600).putLong("rt_pc00000000000b", now - 1000).putLong("rt_ph1", now - 90000000L).commit();
+        Marks.put("Dark S01E01.mkv", 1, true, "Ich sehe den Mann auf der Brücke.");
+        Marks.put("Dark S01E01.mkv", 5, false, "Er wartet auf den Schlüssel.");
+        app.store("de").markKnown(new HashSet<>(Arrays.asList("ich", "sehe", "den", "mann", "auf", "der", "er", "das", "ist", "aber", "niemand", "da", "mich", "wir", "gehen", "nach", "hause", "offen")));
+        for (int i = 1; i <= 40; i++) {                                              // enough to be asked how long you have
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("word", "Wort" + (char) ('a' + i % 26) + (char) ('a' + i / 26)); s.put("surface", "Wort"); s.put("sentence", "Das ist ein Satz mit einem Wort."); s.put("source", "Momo"); s.put("t", now - 86400000L * i);
+            app.store("de").saveWord(s);
+        }
+        for (String w : new String[]{"Fenster", "Brücke"}) {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("word", w); s.put("surface", w); s.put("sentence", w.equals("Brücke") ? "Ich sehe den Mann auf der Brücke." : "Das Fenster ist offen, aber niemand ist da."); s.put("source", "Dark S01E01"); s.put("t", now);
+            app.store("de").saveWord(s);
+        }
+        Cards.Request c = new Cards.Request();
+        c.lang = "de"; c.word = "Schlüssel"; c.sentence = "Er wartet auf den Schlüssel."; c.kind = "text";
+        Tray.add(c); Tray.add(c);
+        app.prefs().edit().putInt("refat_hb", 5).putFloat("rf_pc00000000000b", 0.4f).putFloat("rf_ph1", 0.1f).putInt("pc_goal_cards_de", 10).putInt("pc_goal_min_de", 30).putString("pc_trouble_de", "Brücke\t9\nSchlüssel\t7")
+                .putString("hl_ph1", "[{\"c\":0,\"text\":\"Das Fenster ist offen.\",\"title\":\"Der Spaziergang\",\"note\":\"\"}]").putString("refpr_hb", "3").putString("bm_pc00000000000b", "[{\"id\":\"b1\",\"c\":0,\"p\":2,\"label\":\"Ich sehe den Mann\",\"t\":1}]").commit();
+        Lists.create("Abend", new ArrayList<>(Arrays.asList("Urlaub.mp4")));
+        Later.add(sound("Kurzes Stueck"), false);
+        anki();
+        PcBar.reach = PcBar.HERE;
+    }
+
+    private Later.Item sound(String name) throws Exception {
+        File f = new File(app.videoDir(), name + ".mp3");
+        Files.write(f.toPath(), new byte[]{1});
+        return Later.video(f, name, "", "", "de");
+    }
+
+    private void anki() {
+        AnkiTest.FakeAnki.refuse = false;
+        AnkiTest.FakeAnki.cards.clear(); AnkiTest.FakeAnki.fields.clear(); AnkiTest.FakeAnki.find.clear(); AnkiTest.FakeAnki.asked.clear(); AnkiTest.FakeAnki.told.clear();
+        AnkiTest.FakeAnki.names = AnkiTest.FakeAnki.NAMES;
+        for (int i = 11; i <= 13; i++) AnkiTest.FakeAnki.cards.add(new long[]{i, 0});
+        android.content.pm.ProviderInfo pi = new android.content.pm.ProviderInfo();
+        pi.authority = AnkiDroid.AUTH;
+        Robolectric.buildContentProvider(AnkiTest.FakeAnki.class).create(pi);
+        PackageInfo p = new PackageInfo();
+        p.packageName = AnkiDroid.PKG;
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).installPackage(p);
+        Shadows.shadowOf(app).grantPermissions(AnkiDroid.PERM);
+    }
+
+    void book(String id, String title, String lang, int chapters) throws Exception {
+        StringBuilder s = new StringBuilder();
+        for (int i = 1; i <= chapters; i++) s.append("Kapitel ").append(i).append("\n\n").append("Ich sehe den Mann auf der Brücke. Das Fenster ist offen. Der Wald schläft tief.\n\n".repeat(6));
+        Book b = Book.fromText(s.toString(), title);
+        b.id = id; b.lang = lang;
+        b.write(new File(app.dir("books"), id + ".json"));
+    }
+
+    /** Starts the app on Home. */
+    MainActivity start() throws Exception {
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class, new Intent());
+        open.add(c);
+        main = c.setup().visible().get();
+        settle(600);
+        return main;
+    }
+
+    /** Lets MS go by, and opens the screens that were asked for meanwhile (Robolectric only notes them). */
+    void settle(int ms) throws Exception {
+        for (int i = 0; i < ms; i += 100) {
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS);
+            Thread.sleep(4);
+            Intent n;
+            while (main != null && (n = Shadows.shadowOf(app).getNextStartedActivity()) != null) {
+                if (n.getComponent() == null || !n.getComponent().getClassName().startsWith("com.batchmine.pocket.") || n.getComponent().getClassName().endsWith("MainActivity")) continue;
+                @SuppressWarnings("unchecked") Class<? extends Activity> k = (Class<? extends Activity>) Class.forName(n.getComponent().getClassName());
+                ActivityController<? extends Activity> c = Robolectric.buildActivity(k, n);
+                open.add(c);
+                c.setup().visible();
+            }
+        }
+    }
+
+    /** Closes what lies over the first page. */
+    void home() throws Exception {
+        Guide g = Guide.openForTest();
+        if (g != null) g.close(false);
+        List<Dialog> ds = new ArrayList<>(ShadowDialog.getShownDialogs());
+        java.util.Collections.reverse(ds);
+        for (Dialog d : ds) if (d.isShowing()) d.dismiss();
+        while (open.size() > 1) open.remove(open.size() - 1).pause().stop().destroy();
+        open.get(0).pause().resume();
+        settle(200);
+    }
+
+    void close() throws Exception {
+        if (main != null) { home(); open.get(0).pause().stop().destroy(); }
+        main = null;
+        FakeFilm.back();
+        pc.close();
+        clear();
+        app.prefs().edit().clear().commit();
+        Ui.load(app);
+    }
+
+    private static void forget(Class<?> c, String name) throws Exception { Field f = c.getDeclaredField(name); f.setAccessible(true); ((Map<?, ?>) f.get(null)).clear(); }
+
+    private void clear() throws Exception {
+        forget(Grammar.class, "CACHE"); forget(GramPack.class, "ASKED");
+        PcMore.ytForgetForTest();
+        ReadLib.reset(); WatchLib.reset(); PcPods.forgetForTest();
+        for (String d : new String[]{"books", "pclists", "ankimedia", "scenes"}) { File[] fs = app.dir(d).listFiles(); if (fs != null) for (File f : fs) assertTrue(f.delete()); }
+        File[] fs = app.videoDir().listFiles();
+        if (fs != null) for (File f : fs) assertTrue(f.delete());
+        app.store("de").markUnknown(new HashSet<>(app.store("de").knownWords()));
+        for (Map<String, Object> x : app.store("de").saved()) app.store("de").unsave(String.valueOf(x.get("word")));
+    }
+}

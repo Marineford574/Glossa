@@ -208,6 +208,7 @@ final class Grammar {
         Ui.add(l, Ui.text(a, "Learning: pointed out in the word card and after an episode, and it comes back in the points to review. The PC's Grammar page has the same.", 12, Ui.DIM), 6);
         l.addView(Kit.chips(a, ST_NAMES, at, i -> { setStatus(lang, p, ST_KEYS[i]); Ui.toast(a, p.name + ": " + ST_NAMES[i].toLowerCase()); Ui.dismiss(d[0]); if (changed != null) changed.run(); }));
         d[0] = Ui.sheet(a, p.name, Ui.scroll(a, l), false);
+        Guide.on(d[0], "grampoint");
         Runnable fresh = () -> { if (d[0].isShowing()) draw.run(); };
         PcMore.refresh(kp, "/api/grammar/point" + q, 10 * 60000L, fresh);
         PcMore.refresh(kg, "/api/grammar/guide" + q, 6 * 3600000L, fresh);
@@ -292,7 +293,7 @@ final class Grammar {
                 if (!p.level.equals(lastLv)) { lastLv = p.level; Ui.add(list, Ui.text(a, p.level.isEmpty() ? "Other" : p.level, 13, Ui.DIM), 4); }
                 String sub = (st.isEmpty() ? "" : (st.equals("learning") ? "◐ learning" : "✓ known") + " · ") + (p.n > 0 ? "met " + p.n + "× · " : "") + p.explain;
                 LinearLayout it = Ui.item(a, p.name, sub.length() > 140 ? sub.substring(0, 137) + "…" : sub, v -> detail(a, lang, p, draw[0]));
-                Ui.add(list, it, 6);
+                Ui.add(list, Guide.spot(it, "point"), 6);
             }
             if (list.getChildCount() == 0) list.addView(Ui.hint(a, "None here."));
         };

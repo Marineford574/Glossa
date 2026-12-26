@@ -1,0 +1,299 @@
+# settings = Settings
+group: Settings
+on: page:settings
+open: Settings
+
+## Find a setting
+at: Search the settings
+Type what you want to change, for example “font” or “backup”. Tap a result to go there.
+
+## The PC at a glance
+at: Linked to the PC^ | Not linked to the PC^
+Whether the phone is linked and when it last synced.
+- ?Sync :: Exchanges everything now.
+- ?Link :: Where you connect the two.
+
+## The groups
+at: Look and phone+ ; Reading, watching and words+ ; Cards and sound+ ; App and files+
+auto: yes
+
+# look = Look
+group: Settings
+on: page:settings/LOOK
+open: Settings/Look
+
+## Colours
+at: Theme .. Accent colour | Theme
+- Theme :: All themes as small pictures, light and dark.
+- Accent colour :: The colour of buttons and marks.
+- ?App icon :: The picture on your home screen.
+
+## Buttons and letters
+at: Banner buttons ; Banner lettering ; The PC's font (Inter)
+auto: yes
+- Banner buttons :: The style of the big buttons.
+- Banner lettering :: The style of the big titles.
+
+## Words and tabs
+at: Swipe between tabs ; Underline only ; Coloured words
+auto: yes
+
+# theme = Theme
+group: Settings
+on: sheet:Theme
+open: Settings/Look > Theme
+
+## Light or dark
+at: As the theme is^
+- As the theme is :: Each theme keeps its own.
+- Always dark :: The dark half of the theme.
+- Follow the phone :: Light by day and dark at night, if your phone does that.
+
+## Choose one
+at: Same as the PC*
+“Same as the PC” changes with the theme on the PC. The others are grouped as on the PC. A tap takes one at once.
+
+# accent = Accent colour
+group: Settings
+on: sheet:Accent colour
+open: Settings/Look > Accent colour
+
+## One colour for buttons and marks
+Tap a colour. “The theme's own” goes back to the one that belongs to the theme.
+
+# icon = App icon
+group: Settings
+on: sheet:App icon
+open: Settings/Look > App icon
+
+## The picture on your home screen
+Tap an icon. The home screen may need a moment to show it. “Same as the PC” follows the choice there.
+
+# setpc = The PC
+group: Settings
+on: page:settings/THE PC
+open: Settings/The PC
+
+## Link the two
+at: Photograph the code ; Save and test
+On the PC open Phone in the gear menu and switch Phone access on. It shows a code.
+- Photograph the code :: The quickest way.
+- Save and test :: After you have pasted the link instead.
+- ?Forget :: Cuts the link. Nothing on the phone is lost.
+Both must be in the same Wi-Fi, or both on Tailscale.
+
+## By itself
+at: Sync by itself .. Say when the PC is done
+auto: yes
+
+## Going away
+at: Going away
+when: Going away
+- Going away :: Copies episodes, podcasts and books for a trip.
+
+# setreminder = Reminder
+group: Settings
+on: page:settings/REMINDER
+open: Settings/Reminder
+
+## Once a day
+at: Remind me once a day .. Time | Remind me once a day
+auto: yes
+- ?Time :: When it comes.
+
+# setwatch = Watching and reading
+group: Settings
+on: page:settings/WATCHING AND READING
+open: Settings/Watching and reading
+
+## Stopwatch
+at: Stopwatch: stops after .. Stopwatch: stops after | Stopwatch: stops after
+The clock in the player and in books stops when nothing happens for this long. Videos and books have their own time.
+
+## The player
+at: Video player held upright: video on top, lines below ; Play the next episode by itself ; Repeat a line ; Primed listening, hidden subtitles, *
+auto: yes
+- ?Repeat a line :: How often the ↺ button plays a line.
+
+## Copies from the PC
+at: Videos streamed from the PC .. The PC makes the sound | Videos streamed from the PC
+- ?Videos streamed from the PC :: As they are, or smaller for a slow Wi-Fi.
+- ?Videos copied from the PC :: Smaller ones save room.
+- ?Podcasts copied to the phone :: The size of the sound.
+
+## In the car
+at: In the car (Android Auto)
+when: In the car (Android Auto)
+- In the car (Android Auto) :: How to let Android Auto show Glossa.
+
+# settrans = Transcription
+group: Settings
+on: page:settings/TRANSCRIPTION
+open: Settings/Transcription
+
+## Subtitles without the PC
+With a key of Groq or Azure the phone makes subtitles by itself. Only the sound is sent. The keys stay on this phone.
+- ?Take the keys from the PC :: The ones of its Transcribe page.
+Without a key, the PC does it: Watch → a video without subtitles → Make subtitles.
+
+# setdicts = Dictionaries
+group: Settings
+on: page:settings/DICTIONARIES
+open: Settings/Dictionaries
+
+## Your dictionaries
+at: Dictionaries+
+The first one's meanings come first. Tap one to move it, switch it off or delete it.
+
+## Add one
+at: Import a dictionary (.zip) ; Import a dict.cc file (.txt)
+- Import a dictionary (.zip) :: The same files as on the PC, or a frequency list. It takes a minute or two and then works without internet.
+- Import a dict.cc file (.txt) :: The vocabulary file of dict.cc.
+
+## More help with words
+at: Translation without internet ; Look up from any app ; Words you know from your other languages
+auto: yes
+- ?Look up from any app :: Puts a tile into Android's quick settings.
+
+# setcards = Cards
+group: Settings
+on: page:settings/CARDS
+open: Settings/Cards
+
+## Where cards go
+at: Make cards in AnkiDroid ; AnkiDroid fields ; Hold new cards in the tray ; Card tray
+auto: yes
+- ?AnkiDroid fields :: Note type, deck, and what goes into which field.
+- ?Card tray :: Opens the waiting cards.
+
+## Making and reviewing
+at: See a card before it is made ; Anki reviews: only Fail and Pass ; Scenes of your cards
+auto: yes
+- ?Scenes of your cards :: Keeps a small clip of the moment each card is from.
+
+## The sound of a card
+at: Sound: cut the silence at the ends .. Sound: extra before / after the line
+auto: yes
+- ?Sound: fade at both ends :: A soft beginning and end.
+- ?Sound: extra before / after the line :: A little more around the line.
+
+## Videos and subtitles
+at: Copy videos into the app ; SubDL key (subtitle search on the phone)
+auto: yes
+- ?SubDL key (subtitle search on the phone) :: With a free key the phone finds subtitles without the PC.
+
+## Japanese
+at: Japanese: furigana .. Jimaku key (Japanese subtitles)
+when: Japanese: furigana
+lang: ja
+- Japanese: furigana :: The reading over kanji: only over unknown words, over all, or off.
+- ?Japanese: cards for weak kanji :: Common kanji that your known words hardly use.
+- ?Jimaku key (Japanese subtitles) :: A free key for Japanese subtitles.
+
+# ankifields = Cards in AnkiDroid
+group: Settings
+on: sheet:Cards in AnkiDroid · *
+open: Settings/Cards > AnkiDroid fields
+
+## Where the cards go
+at: Note type ; Deck
+Each language has its own note type and deck.
+
+## Which field gets what
+at: What goes into which field+
+Tap a row to choose the field for the word, the sentence, the picture and so on. “nothing” leaves it out.
+- Guess the fields again from their names :: Lets Glossa choose.
+- Save :: Nothing changes before this.
+
+# scenes = Scenes of your cards
+group: Settings
+on: sheet:Scenes of your cards
+open: Settings/Cards > Scenes of your cards
+
+## Small clips of your cards
+at: Save the scenes of cards
+auto: yes
+The scene plays in your reviews, also when the video itself is gone.
+
+## How much room they take
+at: Quality ; Delete a scene when its card comes back after ; Most space on the phone
+- ?Quality :: Small clips take less room.
+- Delete a scene when its card comes back after :: Cards you know well lose their scene.
+- Most space on the phone :: The limit. The oldest go first.
+
+# setsentence = Sentence audio
+group: Settings
+on: page:settings/SENTENCE AUDIO
+open: Settings/Sentence audio
+
+## A voice for your sentences
+at: Keep the audio of saved sentences
+auto: yes
+
+# setguides = Guides
+group: Settings
+on: page:settings/GUIDES
+open: Settings/Guides
+
+## All guides
+at: Open each guide the first time ; Show them all again
+- Open each guide the first time :: On: each page explains itself when you first open it.
+- Show them all again :: Starts over, as if you had seen none.
+Tap a guide below to go through it now. Glossa opens the page it is about.
+
+# setbackup = Backup
+group: Settings
+on: page:settings/BACKUP
+open: Settings/Backup
+
+## Every week
+at: Back up by itself every week .. Weekly backup: the last one | Back up by itself every week
+auto: yes
+- ?Weekly backup: folder :: Where it is kept.
+- ?Weekly backup: the last one :: When it was made. Tap to make one now.
+
+## By hand
+at: Make a backup ; Restore a backup
+- Make a backup :: One file with words, settings, highlights, reviews and books.
+- Restore a backup :: Puts everything back from such a file. You are asked first.
+Dictionaries and videos are not in it.
+
+# setstorage = Storage
+group: Settings
+on: page:settings/STORAGE
+open: Settings/Storage
+
+## What takes space
+at: What takes space
+- What takes space :: How much videos, books, dictionaries and the rest take. What can be fetched again has a Clear.
+
+# setpad = Game controller
+group: Settings
+on: page:settings/GAME CONTROLLER
+open: Settings/Game controller
+
+## Use a controller
+at: Buttons
+- Buttons :: What each button does in the player, in books and in the word card.
+
+# pad = Buttons of the controller
+group: Settings
+on: sheet:Game controller
+open: Settings/Game controller > Buttons
+
+## Change a button
+Tap a row, then press the button you want for it. The player, books, the word card and everything else have their own lists.
+- Back to the standard buttons :: Undoes all your changes.
+
+# setapp = This app
+group: Settings
+on: page:settings/THIS APP
+open: Settings/This app
+
+## The version
+at: Version *
+- Check :: Looks for a newer one. It installs over this one, and your words, books and dictionaries stay.
+
+## When something goes wrong
+at: Problem report
+- Problem report :: What happened, to copy and send.

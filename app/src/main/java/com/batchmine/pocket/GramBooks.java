@@ -79,8 +79,8 @@ final class GramBooks {
                 String gone = Json.bool(b.get("missing"), false) ? "The PC does not find its file any more" : "";
                 View pic = Ui.icon(a, R.drawable.ic_nav_book, 26, Ui.ACCENT);
                 pic.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
-                Ui.add(list, Kit.pictureRow(a, pic, Json.str(b.get("title"), name), !gone.isEmpty() ? gone : last > 0 ? "Go on at page " + App.get().prefs().getString("refpr_" + key, String.valueOf(last)) : pages + " pages", null,
-                        v -> { Page p = new Page(a, key, name, pages); if (last > 0) p.go(last, ""); else p.contents(); }, null), 6);
+                Ui.add(list, Guide.spot(Kit.pictureRow(a, pic, Json.str(b.get("title"), name), !gone.isEmpty() ? gone : last > 0 ? "Go on at page " + App.get().prefs().getString("refpr_" + key, String.valueOf(last)) : pages + " pages", null,
+                        v -> { Page p = new Page(a, key, name, pages); if (last > 0) p.go(last, ""); else p.contents(); }, null), "book"), 6);
             }
             if (bs.isEmpty()) list.addView(Ui.hint(a, PcMore.empty(at(lang), "Asking the PC for your grammar books…", "The PC has no grammar book for this language yet. Add a PDF there: Words → Grammar → Books.")));
         };
@@ -210,6 +210,7 @@ final class GramBooks {
             r.addView(Kit.iconButton(a, R.drawable.ic_mn_search, "Search in this book", false, v -> find()));
             l.addView(r);
             d = Ui.sheet(a, name, l, true);
+            Guide.on(d, "grambook");
         }
 
         /** Shows page TO of the PDF, with the words FOUND marked. */

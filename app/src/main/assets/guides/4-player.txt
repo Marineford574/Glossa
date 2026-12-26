@@ -1,0 +1,389 @@
+# player = The player
+group: Player
+on: act:Player
+open: Player
+
+## Play
+at: Play / pause ; Previous line ; Next line ; Say this line again
+- Play / pause :: Starts and stops.
+- Previous line :: Back to the line before.
+- Next line :: On to the next line.
+- Say this line again :: Plays the line once more.
+
+## Tap a word
+Tap any word in the subtitles for its meanings and a card. The video waits until you close the word card.
+Hold a word to put a card for it in the Card tray without stopping. The colours show which words are new to you.
+
+## Fingers on the picture
+- Double tap at the side :: Some seconds back or on. How many you choose in Player settings. :: -
+- Double tap in the middle :: The line again. :: -
+- Swipe sideways :: The line before or the next one. :: -
+- Up and down :: Brightness at the left, sound at the right. :: -
+- Hold :: Double speed while you hold. :: -
+These can be switched off in Player settings.
+
+## The top line
+at: Back ; Mark the line for a card ; Subtitles ; Menu
+- Back :: Leaves the video. Your place is kept.
+- ?Mark the line for a card :: The ★ keeps this line, to make a card or review it later. The video goes on.
+- ?Subtitles :: Which files, how they look, their timing.
+- Menu :: Everything else.
+The clock counts the time you watch. Hold it for today's total.
+
+## Under the picture
+at: *Mark line*^ | Both ▾^ | Normal ▾^
+when: Both ▾ | Text ▾ | Translation ▾
+- ?Both ▾ :: What the lines show: text and translation, or one of them. :: Both ▾ | Text ▾ | Translation ▾
+- ?Normal ▾ :: How to use the lines, for example first without text. :: Normal ▾ | Primed ▾ | Hidden ▾
+- ?☆ Mark line :: Marks the line. Hold it to give this button another job. :: *Mark line*
+
+## The speed
+at: Speed
+when: Speed
+From a quarter to four times. Slower is good for the first time, faster for the second.
+
+## The lines
+at: Lines ; Lyrics ; List
+when: Lyrics
+The lines follow the sound. Tap one to go there, hold one to edit it.
+- Lines :: The text with the translation under it.
+- Lyrics :: Big letters, the line being said in the middle.
+- List :: Small, with the time of each line.
+
+## New words of this video
+at: * new words
+when: * new words
+How many words you do not know. Tap it to choose some and make their cards.
+
+## Sideways
+Turn the phone, or use “Turn the picture”. The picture then fills the screen and the buttons go away by themselves; a tap brings them back.
+- ?Lock the screen :: No touch counts until you unlock it.
+- ?The lines beside the picture :: The list of lines at the side.
+- ?Turn the picture :: Between upright and sideways.
+
+# playermenu = The menu of the player
+group: Player
+on: playermenu
+open: Player > Menu
+
+## The first buttons
+at: Subtitles .. Settings
+- Subtitles :: Files, look, size, timing.
+- Speed :: How fast it plays.
+- Mode :: How you use the lines.
+- Sleep timer :: Stops after some minutes.
+- Layout :: Three ways to arrange picture, lines and buttons.
+- ?Timing :: When the words come too early or too late.
+- ?Sound track :: Another language of the same file.
+- Card tray :: Cards that wait to be made.
+- Settings :: All switches of the player.
+
+## This line
+at: This line+
+when: This line
+- Mark :: Keeps it for later. :: Mark | Marked
+- Edit :: Correct its text or time.
+- Copy :: The text to paste elsewhere.
+- Save a clip :: Keeps this moment as a small video.
+auto: yes
+- ?Loop a stretch… :: +
+- ?Say it after them :: +
+- ?Say it back :: +
+- ?Dictation :: +
+
+## Lines and cards
+at: Lines and cards+
+when: Lines and cards
+auto: yes
+- ?All lines :: The whole text. Tap a line to go there, hold it to edit.
+- ?Make cards from many lines… :: +
+- ?Talk about this episode :: +
+- ?Warm-up, wrap-up and grammar… :: The new words before an episode, a summary and a quiz after it.
+- ?Intro, credits, gaps, fast lines… :: What is skipped or slowed down by itself.
+
+## Picture
+at: Picture+
+when: Picture
+auto: yes
+- ?Next episode :: Goes on to the next one now.
+- ?Turn the picture :: Between upright and sideways.
+- ?Small window on top of other apps :: The video goes on while you use another app.
+- ?Save a picture of this moment :: Into your pictures.
+- ?Lock the screen against touches :: Until you unlock it.
+
+# subtitles = Subtitles
+group: Player
+on: sheet:Subtitles
+open: Player > Subtitles
+
+## How they look
+at: The lines look like .. Text size
+- The lines look like :: Lines with their translation, big lyrics, or a small list.
+- They show :: Both languages or one.
+- Text size :: A− smaller, A+ bigger.
+
+## While it plays
+at: Follow the line being said .. Held sideways: the lines beside the picture
+auto: yes
+- Held sideways: the lines beside the picture :: Picture and list next to each other.
+
+## Which file
+at: The language you learn+
+when: The language you learn
+The subtitle files that lie with the video. Choose the one in the language you learn.
+
+## Translation
+at: Translation+
+when: Translation
+A second file, shown smaller. “None” leaves it out.
+
+## Timing and more
+at: Timing… ; More: glosses, karaoke, blur, when they show…
+auto: yes
+- More: glosses, karaoke, blur, when they show… :: Opens the settings of the player.
+
+# playersettings = Player settings
+group: Player
+on: sheet:Player settings
+open: Player > Menu > Settings
+
+## Speed
+at: Speed+
+Tap a speed, or go in small steps. The middle button has the full list.
+
+## Sound
+at: Sound+
+auto: yes
+- ?Volume boost :: Louder than the phone's loudest.
+- ?Even volume :: +
+
+## Subtitles
+at: Subtitles+
+auto: yes
+- ?Karaoke: the words light up as they are said :: Follow along word by word.
+- Subtitles show :: Always, only while paused, only on some lines, or never.
+- Translation shows :: Always, only while paused, or never.
+- Size :: A− smaller, A+ bigger.
+
+## Pausing and speed
+at: Pausing and speed+
+auto: yes
+- Auto-pause :: Stops by itself after certain lines, for example those with one unknown word.
+- Then :: Stays paused, or goes on after some seconds.
+- Skip the gaps between lines :: Plays faster while nobody speaks.
+
+## Controls and look
+at: Controls and look+
+- Controls go while it plays :: After how long the buttons disappear.
+- Double tap and the arrows skip :: How many seconds.
+- The third button (held upright) :: Mark the line, slow down, loop the line, or stop at lines with one new word.
+- Layout :: Classic, Cinema or Line study.
+
+## Playback
+at: Playback+
+- Mode :: How to use the lines.
+- Say a line again :: How many times a line is repeated.
+- ?Video on top, the lines below :: Off: the picture fills the screen.
+
+# playmode = How to use the lines
+group: Player
+on: sheet:How to use the lines
+open: Player > Menu > Mode
+
+## Ways to watch
+- Normal :: The subtitles as the video goes.
+- Primed listening :: First the translation, then the sound alone, then the text.
+- Hidden subtitles :: No text. Tap a line in the list or pause to look.
+
+## Stops
+- ?Stop at i+1 lines :: Pauses after each line with exactly one new word.
+- ?Stop at lines with new words :: Pauses when there is any new word.
+- ?Stop after every line :: For close study.
+
+# playspeed = Speed
+group: Player
+on: sheet:Speed
+open: Player > Menu > Speed
+
+## How fast
+Choose a speed. It is kept for the language, or for the series if you say so.
+Fast lines alone can be slowed down under Menu → Intro, credits, gaps, fast lines…
+
+# playlayout = Layout of the player
+group: Player
+on: sheet:Layout
+open: Player > Menu > Layout
+
+## Three layouts
+- Classic :: Video on top, the line and the list of lines below, round controls.
+- Cinema :: The big picture, with few buttons.
+- Line study :: Big buttons for one line at a time: Again, Slower, Card, Next.
+
+# editline = Edit a line
+group: Player
+on: sheet:Line * of *
+open: Player > Menu > Edit
+
+## The text
+at: the line | Save
+Correct what is wrong. The subtitle file is changed and a copy of the first one is kept.
+- Cut here :: Makes two lines of it, at the cursor.
+- Join with the next :: Makes one line of the two.
+- Delete :: Takes the line out.
+
+## The time
+at: Starts ; Ends
+Moves the beginning or the end by a tenth of a second.
+
+## Save
+at: Save
+Nothing changes before you tap Save, or one of Cut here, Join with the next and Delete.
+
+# skipping = Intro, credits, gaps and fast lines
+group: Player
+on: sheet:Many lines
+open: Player > Menu > Intro, credits, gaps, fast lines…
+
+## Intro and credits
+at: The intro ends here* ; The credits start here
+when: The credits start here
+Go to the place, then tap the row. All episodes of the series then skip it.
+- Find them by comparing with another episode :: Glossa finds the part both have.
+
+## Fast lines
+at: Slow down fast lines+
+Lines faster than the number you choose play slower. After you have repeated a few lines, Glossa suggests a number.
+
+## Gaps
+at: Gaps between lines+
+- Skip the silence between lines :: Jumps to just before the next line.
+“Only gaps longer than” says how long a silence must be.
+
+# loop = Loop a stretch
+group: Player
+on: sheet:Loop a stretch
+open: Player > Menu > Loop a stretch…
+
+## Several lines, round and round
+Tap the first line, then the last one.
+- None, 1 s, 3 s, As long :: The quiet between the rounds. “As long” gives you time to say it yourself. :: As long
+- ?Stop looping :: Plays on as usual.
+
+# sayafter = Say it after them
+group: Player
+on: sheet:Say it after them ; sheet:Say it back
+open: Player > Menu > Say it after them
+
+## Listen, then say it
+at: Listen ; Record ; My voice
+- Listen :: Plays the line. :: Play the line
+- Record :: Records you. Tap again to stop. :: Record yourself
+- My voice :: Plays what you said. :: Play your recording
+
+## See how close you are
+The picture shows the melody and loudness of the line and of your voice. It is best when both go up and down at the same places.
+- ?Check the words :: The PC writes down what it understood.
+
+## Slower or together
+at: Speed of the original ; Speak along with it
+- Speed of the original :: Slow it down until you can follow.
+- Speak along with it :: You talk while the line plays. Wear headphones for this.
+
+## The other lines
+at: The line before ; The next line
+“Say it back” is the same with the words hidden: you say the line from memory.
+
+# dictation = Dictation
+group: Player
+on: sheet:Dictation
+open: Player > Menu > Dictation
+
+## Write what you hear
+at: What do you hear?
+Type the line, or say it, then tap Check. Accents and small mistakes are shown word by word.
+- Check :: Compares it with the line.
+- Say it :: Speak instead of typing. :: Say it instead of typing
+
+## Hear it again
+at: Play the line ; Play the line slower ; Show the first letter of each word
+- Listen :: The line once more. :: Play the line
+- Slower :: The line slowly. :: Play the line slower
+- First letters :: A small help. :: Show the first letter of each word
+
+## Which lines
+at: The line before ; The next line
+“Words in a line” at the bottom leaves out lines that are too long.
+
+# talk = Talk about it
+group: Player
+on: sheet:Talk about * ; sheet:Speaking partner
+open: Player > Menu > Talk about this episode
+
+## A talk with the PC
+The AI on the PC asks you about what you watched or read. You answer aloud or type, and it corrects you.
+- ?Send :: Sends what you typed. :: Send what you typed
+
+## Settings
+at: Settings of the speaking partner
+when: Settings of the speaking partner
+Whether it listens by itself after each answer, whether you check what it heard before it is sent, and a new start.
+
+# study = Warm-up, wrap-up and grammar
+group: Player
+on: sheet:Study
+open: Player > Menu > Warm-up, wrap-up and grammar…
+
+## Before and after an episode
+- Warm-up before a new episode :: A minute with the new words that come up most.
+- Wrap-up at the end :: Words to mine, the grammar that came up, and a quiz.
+Each can be asked for, always come, or be off.
+
+## Now
+- ?Wrap-up now :: Shows it for what you have watched so far.
+- ?Grammar points… :: The points of this episode.
+
+# warmup = Warm-up
+group: Player
+on: sheet:Warm-up* ; sheet:Words first*
+how: it comes by itself before a new episode, when “Warm-up before a new episode” is on (Player → Menu → Warm-up, wrap-up and grammar…)
+
+## The words that come up most
+One word at a time, with its line.
+- ?▶ Hear :: The line it is in. :: Hear the line
+- ?← I know it :: Takes it off, as a known word. :: Add to your known words
+- ?Learning :: Marks it, so that it is coloured in the subtitles. :: Word state 3 Learning*
+- ?Next → :: The next word. :: Next word
+
+# wrapup = Wrap-up
+group: Player
+on: sheet:Wrap-up*
+open: Player > Menu > Warm-up, wrap-up and grammar… > Wrap-up now > Wrap up
+how: Player → Menu → Warm-up, wrap-up and grammar… → Wrap-up now
+
+## What stays from this episode
+- ?Words to mine :: The new words that came up most, each with its clearest line. Tap one for its card.
+- ?Grammar in this episode :: Points you are learning or have not seen yet.
+- ?Quiz me ✨ :: A short quiz by the AI on the PC.
+- ?Talk about it :: A talk about the episode with the AI on the PC.
+
+# timing = Timing of the subtitles
+group: Player
+on: sheet:Subtitle timing
+open: Player > Subtitles > Timing…
+
+## Too early or too late
+If the words come before the sound, use +. If they come after it, use −. It is kept for this video.
+- Reset :: Back to the time in the file.
+
+# tv = Play on the TV
+group: Player
+on: sheet:Play on the TV ; tvplaying
+open: Player > Menu > Play on the TV…
+
+## Choose the TV
+It must be on, have Google Cast, and be in the same Wi-Fi. The phone keeps the lines and is the remote control.
+
+## What the TV shows
+- ?Subtitles on the TV :: None, one language or both.
+- ?Sound of the TV :: Louder and quieter.
+- ?Go on here on the phone :: Ends it on the TV.
