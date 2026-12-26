@@ -18,6 +18,7 @@ import android.widget.TextView;
 import com.batchmine.pocket.core.Book;
 import com.batchmine.pocket.core.PcLink;
 import com.batchmine.pocket.core.Subs;
+import com.batchmine.pocket.core.WordCount;
 
 import java.io.File;
 import java.io.IOException;
@@ -251,6 +252,7 @@ public final class Reader extends Activity {
         english.match.refresh(book, () -> { if (!isFinishing()) refresh(); });
         draw(false);
         marks.sync(this::showMark);
+        countWords();
         if (base + list.getFirstVisiblePosition() == 0 && firstPara == 0) wordsFirst();
         if (getIntent().getBooleanExtra("listen", false)) { getIntent().removeExtra("listen"); listen(); }
     }
@@ -357,7 +359,28 @@ public final class Reader extends Activity {
         int w = Math.round(bookBar.getWidth() * Math.max(0, Math.min(1, f)));
         if (bookFill.getLayoutParams().width != w) { bookFill.getLayoutParams().width = w; bookFill.requestLayout(); }
         List<int[]> pg = pageChars() > 0 ? pages() : null;
-        posText.setText((chapter + 1) + " / " + book.chapters.size() + (pg == null ? "" : Kit.bigText(this) ? " · " : " · page " + (pageOf(pg, base) + 1) + "/" + pg.size()) + " · " + Math.round(f * 100) + " %");
+        if (words != null && words.total > 0 && sp.getBoolean("rd_wordfoot", false)) {
+            int[] at = here();
+            posText.setText(WordCount.say(words.read(at[0], at[1])) + " / " + (Kit.bigText(this) ? WordCount.say(words.total) : Contents.say(words.total)));
+        } else posText.setText((chapter + 1) + " / " + book.chapters.size() + (pg == null ? "" : Kit.bigText(this) ? " · " : " · page " + (pageOf(pg, base) + 1) + "/" + pg.size()) + " · " + Math.round(f * 100) + " %");
+    }
+
+    /** How many words the book has in its language, chapter by chapter; null until they are counted. */
+    private WordCount words;
+
+    /** The paragraph at the top of the screen; the end of the book when its last line is on it. */
+    private int[] here() {
+        int p = base + list.getFirstVisiblePosition(), last = book.chapters.get(chapter).paras.size() - 1;
+        View z = list.getChildAt(list.getChildCount() - 1);
+        boolean end = chapter == book.chapters.size() - 1 && z != null && base + list.getLastVisiblePosition() >= last && z.getBottom() <= list.getHeight() + Ui.dp(this, 2);
+        return new int[]{chapter, end ? last + 1 : p};
+    }
+
+    private void countWords() {
+        app.bg(() -> {
+            WordCount w = Contents.count(book, lang());
+            app.post(() -> { if (isFinishing()) return; words = w; progress(); });
+        });
     }
 
     // ---------------------------------------------------------------- the bars slide away
@@ -583,7 +606,6 @@ public final class Reader extends Activity {
         LinearLayout l = Ui.col(this);
         l.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 12));
         android.app.Dialog[] d = new android.app.Dialog[1];
-        View cur = null;
         int nh = highlights().length();
         Flow tools = new Flow(this, 8);
         tools.addView(Kit.assist(this, "Find", "Find in the book", false, v -> { Ui.dismiss(d[0]); finder.open(); }));
@@ -591,21 +613,13 @@ public final class Reader extends Activity {
         tools.addView(Kit.assist(this, "Highlights (" + nh + ")", "Highlights", false, v -> { Ui.dismiss(d[0]); highlightsSheet(); }));
         if (App.get().pc() != null) tools.addView(Kit.assist(this, "Talk about it", "Talk about this chapter with the speaking partner", false, v -> { Ui.dismiss(d[0]); talk(); }));
         Ui.add(l, tools, 8);
-        for (int i = 0; i < book.chapters.size(); i++) {
-            final int k = i;
-            LinearLayout r = Ui.row(this);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
-            boolean here = i == chapter;
-            r.setBackground(Ui.press(here ? Ui.mix(Ui.BG, Ui.ACCENT, 0.16f) : 0x00000000, 0, Ui.dp(this, Ui.RS)));
-            TextView t = Ui.text(this, book.chapters.get(i).title, 15, here ? Ui.ACCENT : Ui.TEXT);
-            if (here) t.setTypeface(Ui.bold());
-            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            r.addView(Ui.text(this, String.valueOf(i + 1), 12, Ui.DIM));
-            r.setOnClickListener(v -> { Ui.dismiss(d[0]); go(k, false); });
-            l.addView(r);
-            if (here) cur = r;
+        if (words != null && words.total > 0) {
+            int[] at = here();
+            TextView w = Ui.text(this, WordCount.say(words.read(at[0], at[1])) + " of " + Contents.say(words.total) + " read", 13, Ui.DIM);
+            w.setPadding(Ui.dp(this, 12), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 6));
+            l.addView(w);
         }
+        View cur = Contents.rows(this, l, book, chapter, words, null, k -> { Ui.dismiss(d[0]); go(k, false); });
         android.widget.ScrollView sv = Ui.scroll(this, l);
         d[0] = Ui.sheet(this, "Contents", sv, true);
         View c0 = cur;
@@ -650,6 +664,7 @@ public final class Reader extends Activity {
         LinearLayout g1 = Ui.group(this);
         PageLook.rows(this, g1, sp, () -> { dress(); draw(true); });
         Turner.rows(g1, sp);
+        Menu.segRow(g1, "At the bottom of the page", new String[]{"Chapter and page", "Words read"}, sp.getBoolean("rd_wordfoot", false) ? 1 : 0, i -> { sp.edit().putBoolean("rd_wordfoot", i == 1).apply(); progress(); });
         l.addView(g1);
         l.addView(Ui.section(this, "Words"));
         LinearLayout g2 = Ui.group(this);
@@ -1004,7 +1019,7 @@ public final class Reader extends Activity {
         count = pg.get(pgi)[1] - base;
         if (lastTop) at = base;
         showMangaPage(ch);
-        chapLine.setText("Chapter " + (chapter + 1) + " of " + book.chapters.size() + " · " + ch.title + "  ▾");
+        chapLine.setText((com.batchmine.pocket.core.Toc.isNumbered(ch.title) ? "" : "Chapter " + (chapter + 1) + " of " + book.chapters.size() + " · ") + ch.title + "  ▾");      // "Chapter 18 of 77 · Erstes Kapitel" would be two counts
         chapLine.setContentDescription("Contents. Chapter " + (chapter + 1) + ": " + ch.title);
         boolean canBack = chapter > 0 || pgi > 0, canNext = chapter < book.chapters.size() - 1 || pgi + 1 < pg.size();
         backBtn.setEnabled(canBack);
@@ -1136,7 +1151,7 @@ public final class Reader extends Activity {
     private String enMode() { String m = sp.getString("rd_english", "tap"); return "en".equals(lang()) ? "off" : java.util.Arrays.asList(EN_KEYS).contains(m) ? m : "tap"; }
 
     /** The English of paragraph K when it is on the phone, piece by piece. */
-    private List<English.Bit> englishOf(int k) { Book.Chapter ch = book.chapters.get(chapter); return english == null || k < 0 || k >= ch.paras.size() ? null : english.bits(chapter, ch.title, ch.paras, k); }
+    private List<English.Bit> englishOf(int k) { Book.Chapter ch = book.chapters.get(chapter); return english == null || k < 0 || k >= ch.paras.size() ? null : english.bits(chapter, ch.raw == null ? ch.title : ch.raw, ch.paras, k); }
 
     private boolean englishShown(int k, List<English.Bit> have) { return enOpen.contains(k) || "always".equals(enMode()) && have != null; }
 

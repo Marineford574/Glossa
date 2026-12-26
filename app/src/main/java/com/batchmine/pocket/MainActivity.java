@@ -1262,11 +1262,19 @@ public final class MainActivity extends Activity {
         app.bg(() -> {
             try {
                 Book b = Book.read(bk.file);
-                String[] names = new String[b.chapters.size()];
                 List<com.batchmine.pocket.core.Rating.Row> rows = rateRows(bk, b);
-                for (int i = 0; i < names.length; i++) names[i] = (i + 1) + ". " + b.chapters.get(i).title;
-                int now = app.prefs().getFloat("rf_" + bk.id, 0) > 0 ? Reader.position(bk.id)[0] : -1;
-                app.post(() -> Ui.choose(this, new Ui.Head(null, "Contents", bk.title), names, now, i -> rows.size() > i + 1 && rows.get(i + 1).words > 0 ? Kit.sized(Ease.small(this, rows.get(i + 1).wordsPct()), 48, 18) : Kit.sized(new View(this), 48, 18), i -> openAt(bk, i)));
+                com.batchmine.pocket.core.WordCount wc = Contents.count(b, bk.lang.isEmpty() ? app.lang() : bk.lang);
+                app.post(() -> {
+                    if (isFinishing()) return;
+                    LinearLayout l = Ui.col(this);
+                    l.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 12));
+                    android.app.Dialog[] d = new android.app.Dialog[1];
+                    int now = app.prefs().getFloat("rf_" + bk.id, 0) > 0 ? Reader.position(bk.id)[0] : -1;
+                    View cur = Contents.rows(this, l, b, now, wc, k -> rows != null && k + 1 < rows.size() && rows.get(k + 1).words > 0 ? Ease.small(this, rows.get(k + 1).wordsPct()) : null, k -> { Ui.dismiss(d[0]); openAt(bk, k); });
+                    android.widget.ScrollView sv = Ui.scroll(this, l);
+                    d[0] = Ui.sheet(this, new Ui.Head(null, "Contents", bk.title), sv, true);
+                    if (cur != null) sv.post(() -> sv.scrollTo(0, Math.max(0, cur.getTop() - sv.getHeight() / 3)));
+                });
             } catch (IOException | RuntimeException e) { app.post(() -> Ui.toast(this, "Could not open the book")); }
         });
     }
