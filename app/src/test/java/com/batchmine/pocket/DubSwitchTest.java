@@ -34,7 +34,7 @@ public class DubSwitchTest {
 
     @Before public void setUp() throws Exception {
         app = App.get();
-        PcVideos.RAW.clear(); PcVideos.ASKED.clear();
+        PcVideos.forgetForTest();
         for (String l : new String[]{"it", "de"}) { PcMore.keep("series_" + l, new java.util.LinkedHashMap<>()); PcMore.keep("vknown_" + l, new java.util.LinkedHashMap<>()); }
         FakeFilm.use();
         String srt = "1\n00:00:10,000 --> 00:00:12,000\nBuongiorno.\n\n2\n00:01:40,000 --> 00:01:43,000\nAndiamo!\n";
@@ -52,7 +52,7 @@ public class DubSwitchTest {
     }
 
     @After public void tearDown() throws Exception {
-        pc.close(); FakeFilm.back(); PcVideos.RAW.clear(); PcVideos.ASKED.clear();
+        pc.close(); FakeFilm.back(); PcVideos.forgetForTest();
         for (File f : app.videoDir().listFiles()) assertTrue(f.delete());
         app.prefs().edit().clear().commit();
     }

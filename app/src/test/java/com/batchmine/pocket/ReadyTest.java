@@ -32,7 +32,7 @@ public class ReadyTest {
 
     @Before public void setUp() throws Exception {
         app = App.get();
-        PcVideos.RAW.clear(); PcVideos.ASKED.clear(); PcPods.forgetForTest();
+        PcVideos.forgetForTest(); PcPods.forgetForTest();
         pc = new FakePc((path, body) -> {
             if (path.startsWith("/api/pocket/videos")) return FakePc.text("{\"videos\":[{\"id\":\"a\",\"name\":\"Dark.S01E02.mkv\",\"show\":\"Dark\",\"size\":5,\"subs\":" + subs + "},{\"id\":\"b\",\"name\":\"Dark.S01E03.mkv\",\"show\":\"Dark\",\"size\":5,\"subs\":[]}]}");
             if (path.startsWith("/api/pocket/podcasts")) return FakePc.text("{\"shows\":[{\"show\":\"s1\",\"title\":\"Slow talk\",\"episodes\":[{\"ep\":\"e1\",\"title\":\"Talk 1\",\"date\":1,\"subs\":" + subs + "}]}]}");
@@ -41,7 +41,7 @@ public class ReadyTest {
         app.prefs().edit().putString("pc_link", pc.link()).putString("lang", "de").commit();
     }
 
-    @After public void tearDown() throws Exception { pc.close(); PcVideos.RAW.clear(); PcVideos.ASKED.clear(); PcPods.forgetForTest(); }
+    @After public void tearDown() throws Exception { pc.close(); PcVideos.forgetForTest(); PcPods.forgetForTest(); }
 
     private static void until(String what, BooleanSupplier ok) throws Exception {
         for (int i = 0; i < 500 && !ok.getAsBoolean(); i++) { Thread.sleep(20); ShadowLooper.idleMainLooper(); }
