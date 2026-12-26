@@ -26,7 +26,7 @@ final class Tray {
         o.put("lang", r.lang).put("kind", r.kind).put("word", r.word).put("surface", r.surface).put("sentence", r.sentence)
                 .put("translation", r.translation).put("ipa", r.ipa).put("title", r.title).put("defHtml", r.defHtml).put("freq", r.freq)
                 .put("wordAudio", r.wordAudio).put("video", r.video).put("videoName", r.videoName)
-                .put("start", r.start).put("end", r.end).put("frameAt", r.frameAt);
+                .put("start", r.start).put("end", r.end).put("frameAt", r.frameAt).put("photo", r.photo);
         o.put("glosses", new JSONArray(r.glosses));
         JSONObject pk = new JSONObject();
         for (java.util.Map.Entry<String, List<String>> e : r.picked.entrySet()) pk.put(e.getKey(), new JSONArray(e.getValue()));
@@ -42,7 +42,7 @@ final class Tray {
         r.lang = o.optString("lang"); r.kind = o.optString("kind", "text"); r.word = o.optString("word"); r.surface = o.optString("surface");
         r.sentence = o.optString("sentence"); r.translation = o.optString("translation"); r.ipa = o.optString("ipa"); r.title = o.optString("title");
         r.defHtml = o.optString("defHtml"); r.freq = o.optString("freq"); r.wordAudio = o.optString("wordAudio");
-        r.video = o.optString("video"); r.videoName = o.optString("videoName");
+        r.photo = o.optString("photo"); r.video = o.optString("video"); r.videoName = o.optString("videoName");
         r.start = o.optDouble("start"); r.end = o.optDouble("end"); r.frameAt = o.optDouble("frameAt", -1);
         JSONArray g = o.optJSONArray("glosses");
         if (g != null) for (int i = 0; i < g.length(); i++) r.glosses.add(g.optString(i));

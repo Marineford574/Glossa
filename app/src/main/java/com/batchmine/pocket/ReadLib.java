@@ -81,6 +81,7 @@ final class ReadLib {
             b.put = a.shelfOf(bk.id);
             Map<String, Object> d = docs.remove(b.key());
             if (d != null) b.doc = d;
+            if (b.known < 0 && Json.obj(b.doc.get("rate")).get("pct") != null) b.known = (int) Math.floor(Json.num(Json.obj(b.doc.get("rate")).get("pct"), -1));      // not counted here yet: the PC's count
             Map<String, Object> m = det.get(Details.bookKey(bk.id));
             meta(b, m == null || m.isEmpty() ? Json.obj(b.doc.get("meta")) : m);
             fromPc(b, of, series, shelves);
@@ -96,7 +97,10 @@ final class ReadLib {
             if (screen > 0) { b.read = total > 0 ? (float) Math.min(1, (screen + 1) / total) : 0.01f; b.last = Math.max(1, (long) Json.num(d.get("last"), 0)); }
             b.added = (long) (Json.num(d.get("built"), 0) * 1000);
             b.put = MainActivity.shelfNo(Json.str(d.get("shelf"), ""));
-            meta(b, Json.obj(d.get("meta")));
+            Map<String, Object> mine = det.get(Details.bookKey(b.id));
+            meta(b, mine == null || mine.isEmpty() ? Json.obj(d.get("meta")) : mine);
+            String own = p.getString("btitle_" + b.id, "");
+            if (!own.isEmpty()) b.title = own;
             fromPc(b, of, series, shelves);
             out.add(b);
         }
@@ -399,7 +403,7 @@ final class ReadLib {
         FrameLayout f = new FrameLayout(a);
         Covers.Cover pic = Covers.of(a, b.id, b.title, "", wDp, wDp * 3 / 2);      // (the author is under it)
         f.addView(pic, new FrameLayout.LayoutParams(pic.getLayoutParams().width, pic.getLayoutParams().height));
-        if (b.known >= 0) f.addView(pill(a, b.known, false), at(a, Gravity.BOTTOM | Gravity.END, b));
+        if (b.known >= 0) f.addView(Ease.corner(a, b.known), at(a, Gravity.BOTTOM | Gravity.END, b));
         if (b.put == 1 || !b.here) f.addView(badge(a, b.put == 1 ? R.drawable.ic_mn_check : R.drawable.ic_mn_down), at(a, Gravity.BOTTOM | Gravity.START, b));
         if (b.begun() && b.put == 0) {
             FrameLayout tr = new FrameLayout(a);
@@ -422,6 +426,7 @@ final class ReadLib {
         c.addView(t);
         String sub = inRow && b.begun() ? Math.round(b.read * 100) + "% read" : b.author;
         if (!sub.isEmpty()) c.addView(line(a, sub, 12));
+        if (b.known >= 0 && !inRow) { View e = Ease.mark(a, b.known, false); e.setPadding(0, Ui.dp(a, 3), 0, 0); c.addView(e); }
         c.setContentDescription(says(b));
         c.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 8)));
         c.setOnClickListener(v -> openPage(a, b));
@@ -444,17 +449,6 @@ final class ReadLib {
     private static String says(B b) {
         return b.title + (b.author.isEmpty() ? "" : ", " + b.author) + (b.begun() ? ", " + Math.round(b.read * 100) + "% read" : "") + (b.known >= 0 ? ", you know " + b.known + "% of its words" : "")
                 + (b.put == 1 ? ", finished" : "") + (b.here ? "" : ", on the PC");
-    }
-
-    /** "91%" in the colour of how easy that is (the PC's bands); LONG: "Stretch · 91%". */
-    static TextView pill(MainActivity a, int known, boolean longer) {
-        int k = BookSort.band(known);
-        int[] bg = {0xFF1F8F5C, 0xFF7DDBA7, 0xFFF0C24A, 0xFFC0392B}, fg = {0xFFFFFFFF, 0xFF003A24, 0xFF3A2A00, 0xFFFFFFFF};
-        TextView t = Ui.text(a, longer ? BookSort.BANDS[k] + " · " + known + "%" : known + "%", 11, fg[k]);
-        t.setTypeface(Ui.bold());
-        t.setBackground(Ui.round(bg[k], Ui.dp(a, 99)));
-        t.setPadding(Ui.dp(a, 7), Ui.dp(a, 1), Ui.dp(a, 7), Ui.dp(a, 2));
-        return t;
     }
 
     static View badge(MainActivity a, int icon) {
@@ -487,17 +481,17 @@ final class ReadLib {
         if (!b.author.isEmpty()) who.add(b.author);
         if (!b.level.isEmpty()) who.add(b.level);
         if (b.stars > 0) who.add("★ " + b.stars);
+        if (b.chars > 0) who.add("~" + BookSort.pages(b.chars) + " p.");
         if (!who.isEmpty()) t.addView(line(a, TextUtils.join(" · ", who), 13));
         LinearLayout f = Ui.row(a);
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(0, Ui.dp(a, 5), 0, 0);
-        if (b.known >= 0) { f.addView(pill(a, b.known, true)); }
+        if (b.known >= 0) f.addView(Ease.mark(a, b.known, true));
         List<String> bits = new ArrayList<>();
         if (b.put == 1) bits.add("finished"); else if (b.begun()) bits.add(Math.round(b.read * 100) + "% read");
-        if (b.chars > 0) bits.add("~" + BookSort.pages(b.chars) + " pages");
         if (b.audio) bits.add("audiobook");
         TextView s = line(a, TextUtils.join(" · ", bits), 12);
-        if (b.known >= 0) s.setPadding(Ui.dp(a, 8), 0, 0, 0);
+        if (b.known >= 0) s.setPadding(Ui.dp(a, 10), 0, 0, 0);
         f.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         t.addView(f);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -506,6 +500,12 @@ final class ReadLib {
             View n = Kit.iconButton(a, R.drawable.ic_pl_play, "Read on in “" + b.title + "”", false, v -> read(a, b));
             r.addView(n);
         }
+        android.widget.ImageView dots = Ui.icon(a, R.drawable.ic_mn_more, 20, Ui.DIM);
+        dots.setPadding(Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14));
+        dots.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 99)));
+        dots.setContentDescription("More for “" + b.title + "”");
+        dots.setOnClickListener(v -> menu(a, b));
+        r.addView(dots, new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 48)));
         r.setContentDescription(says(b));
         r.setOnClickListener(v -> openPage(a, b));
         r.setOnLongClickListener(v -> { menu(a, b); return true; });
@@ -513,6 +513,19 @@ final class ReadLib {
     }
 
     // ---------------------------------------------------------------- what can be done
+    /** What the edit page needs to know of a book. */
+    static EditInfo.Of info(MainActivity a, B b) {
+        EditInfo.Of of = new EditInfo.Of(true, Details.bookKey(b.id), App.get().lang());
+        of.title = b.title;
+        of.first = b.bk != null ? b.bk.orig : Json.str(b.doc.get("title"), b.title);
+        of.pckey = b.key().isEmpty() ? "" : "book:" + b.key();
+        of.pc = Json.obj(b.doc.get("meta"));
+        of.cover = new CoverPick.Of(true, "book:" + b.id, b.title, b.author, App.get().lang());
+        of.hints = b.bk != null ? b.chapters + " chapters" : "";
+        of.rename = t -> sp().edit().putString("btitle_" + b.id, t).apply();                // ("" = back to the book's own title)
+        return of;
+    }
+
     static void read(MainActivity a, B b) {
         if (b.bk != null) a.openBook(b.bk);
         else a.fetchPcBook(b.key(), App.get().lang());
@@ -546,12 +559,13 @@ final class ReadLib {
         TextView m = Ui.text(a, TextUtils.join(" · ", more), 13, Ui.DIM);
         m.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 8));
         t.addView(m);
-        if (b.known >= 0) { t.addView(pill(a, b.known, true), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)); }
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Ui.add(l, top, 14);
-        String d = Json.str(Json.obj(b.doc.get("meta")).get("desc"), "");
-        if (!d.isEmpty()) { TextView x = Ui.text(a, d, 14, Ui.mix(Ui.BG, Ui.TEXT, 0.85f)); x.setLineSpacing(0, 1.15f); Ui.add(l, x, 14); }
         Dialog[] dl = new Dialog[1];
+        t.addView(Kit.iconChip(a, R.drawable.ic_mn_edit, "Edit", "Edit the details and the cover", false, v -> { Ui.dismiss(dl[0]); EditInfo.show(a, info(a, b), a::changed); }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Ui.add(l, top, 14);
+        if (b.known >= 0) Ui.add(l, Ease.card(a, b.known, b.level, "", null), 14);
+        String d = Json.str(EditInfo.known(info(a, b)).get("desc"), "");
+        if (!d.isEmpty()) { TextView x = Ui.text(a, d, 14, Ui.mix(Ui.BG, Ui.TEXT, 0.85f)); x.setLineSpacing(0, 1.15f); Ui.add(l, x, 14); }
         l.addView(Ui.primary(a, "Copy to the phone and read", v -> { Ui.dismiss(dl[0]); read(a, b); }));
         if (PcBooks.offline) l.addView(Ui.hint(a, "The PC does not answer now: this works once it is on."));
         dl[0] = Ui.sheet(a, b.title, Ui.scroll(a, l), false);
@@ -592,7 +606,8 @@ final class ReadLib {
         chips(a, l, "In groups by", BookSort.GROUPS, group(), k -> { sp().edit().putString("lib_group", k).apply(); again.run(); });
         Ui.add(l, Kit.sectionHead(a, "Covers in a row", null, null), 8);
         Ui.add(l, Menu.segments(a, new String[]{"2", "3", "4"}, sp().getInt("lib_cols", 3) - 2, i -> { sp().edit().putInt("lib_cols", i + 2).apply(); a.changed(); }), 14);
-        l.addView(Ui.hint(a, "The number at the corner of a cover is how many of the book's words you know. Green is easy, yellow a stretch, red hard."));
+        for (int k : new int[]{99, 96, 92, 80}) { View e = Ease.mark(a, k, false); e.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4)); l.addView(e); }
+        l.addView(Ui.hint(a, "The number is how many of the book's words you know: easy from 98%, comfortable from 95%, a stretch from 90%, hard below."));
     }
 
     private static void filterSheet(MainActivity a, List<B> all) { fillFilter(a, sheet(a, "Filter"), all); }
@@ -653,16 +668,14 @@ final class ReadLib {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(a.backRow("Books", a::closeBook), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         bar.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView dots = Ui.text(a, "⋯", 22, Ui.TEXT);
-        dots.setGravity(Gravity.CENTER);
-        dots.setContentDescription("More for this book");
-        dots.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 99)));
-        dots.setOnClickListener(v -> a.bookMenu(bk));
-        bar.addView(dots, new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
+        EditInfo.Of edit = info(a, b);
+        bar.addView(Kit.iconButton(a, R.drawable.ic_mn_edit, "Edit the details and the cover", false, v -> EditInfo.show(a, edit, a::changed)));
+        bar.addView(Kit.iconButton(a, R.drawable.ic_mn_more, "More for this book", false, v -> a.bookMenu(bk)));
         top.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         Covers.Cover pic = Covers.of(a, b.id, b.title, b.author, 148, 222);
         pic.setElevation(Ui.dp(a, 8));
-        pic.setOnClickListener(v -> a.showCover(bk));
+        pic.setOnClickListener(v -> CoverPick.show(a, edit.cover, a::changed));
+        pic.setContentDescription("Cover of " + b.title + ", change it");
         pic.onTint(c -> top.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Ui.mix(Ui.BG, c, Ui.LIGHT ? 0.35f : 0.5f), Ui.BG})));
         top.addView(pic);
@@ -675,8 +688,12 @@ final class ReadLib {
         if (!b.author.isEmpty()) who.add(b.author);
         if (b.year != 0) who.add(year(b.year));
         if (!b.level.isEmpty()) who.add(b.level);
-        if (b.stars > 0) who.add("★★★★★".substring(0, b.stars));
         if (!who.isEmpty()) { TextView w = Ui.text(a, TextUtils.join(" · ", who), 14, Ui.DIM); w.setGravity(Gravity.CENTER); w.setPadding(0, Ui.dp(a, 4), 0, 0); top.addView(w); }
+        LinearLayout st = Ui.col(a);
+        st.setGravity(Gravity.CENTER_HORIZONTAL);
+        st.setPadding(0, Ui.dp(a, 4), 0, 0);
+        top.addView(st);
+        stars(a, st, edit, b.stars);
         page.addView(top);
 
         LinearLayout l = Ui.col(a);
@@ -686,7 +703,7 @@ final class ReadLib {
             View pr = Ui.progress(a, b.read);
             l.addView(pr);
             String left = left(b);
-            TextView s = Ui.text(a, "Chapter " + (pos[0] + 1) + " of " + b.chapters + " · " + Ui.ago(b.last) + (left.isEmpty() ? "" : " · " + left), 13, Ui.DIM);
+            TextView s = Ui.text(a, Math.round(b.read * 100) + "% read · chapter " + (pos[0] + 1) + " of " + b.chapters + " · " + Ui.ago(b.last) + (left.isEmpty() ? "" : " · " + left), 13, Ui.DIM);
             s.setPadding(0, Ui.dp(a, 6), 0, 0);
             Ui.add(l, s, 12);
         }
@@ -696,9 +713,13 @@ final class ReadLib {
         numbers(a, nums, me, null);
         LinearLayout wbox = Ui.col(a);
         Kit.add(l, wbox);
-        LinearLayout info = Kit.card(a, null);
-        info.addView(Details.block(a, Details.bookKey(b.id), "book", b.title, b.chapters + " chapters", a::changed, false));
-        Kit.add(l, info);
+        Map<String, Object> m = EditInfo.known(edit);
+        if (Json.str(m.get("desc"), "").isEmpty() && Meta.list(m, "tags").isEmpty() && Meta.list(m, "suggest").isEmpty()) Kit.add(l, Kit.actionCard(a, "No details yet", "Description, tags, level and cover, from the internet or by hand", "Add", v -> EditInfo.show(a, edit, a::changed)));
+        else {
+            LinearLayout info = Kit.card(a, null);
+            info.addView(Details.block(a, m, Details.bookKey(b.id), "book", a::changed));
+            Kit.add(l, info);
+        }
         LinearLayout ch = Ui.col(a);
         l.addView(ch);
         App.get().bg(() -> {
@@ -713,14 +734,24 @@ final class ReadLib {
         return Ui.scroll(a, page);
     }
 
-    /** Read · words known · sentences known in full · how long it is. */
+    private static void stars(MainActivity a, LinearLayout box, EditInfo.Of of, int n) {
+        box.removeAllViews();
+        box.addView(EditInfo.stars(a, n, 24, k -> { Map<String, Object> x = new LinkedHashMap<>(); x.put("rating", k); EditInfo.put(of, x); stars(a, box, of, k); }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** How hard it is for you, and how long. */
     private static void numbers(MainActivity a, LinearLayout box, B b, Rating.Row r) {
         box.removeAllViews();
-        List<View> ts = new ArrayList<>();
-        ts.add(Kit.stat(a, Math.round(b.read * 100) + "%", "read", false, null));
         boolean words = sp().getBoolean("rate_words", true), sents = sp().getBoolean("rate_sents", true);
         int k = r != null && r.words > 0 ? r.wordsPct() : b.known;
-        if (words && k >= 0) ts.add(Kit.stat(a, k + "%", "words known", false, v -> a.ratingsDialog(b.bk)));
+        String pages = "~" + BookSort.pages(b.chars) + (BookSort.pages(b.chars) == 1 ? " page" : " pages");
+        if (words && k >= 0) {
+            String more = (sents && r != null && r.sentences > 0 ? r.sentencesPct() + "% of its sentences known in full  ·  " : "") + pages;
+            Ui.add(box, Ease.card(a, k, b.level, more, v -> a.ratingsDialog(b.bk)), 0);
+            return;
+        }
+        List<View> ts = new ArrayList<>();
+        ts.add(Kit.stat(a, Math.round(b.read * 100) + "%", "read", false, null));
         if (sents && r != null && r.sentences > 0) ts.add(Kit.stat(a, r.sentencesPct() + "%", "sentences known", false, v -> a.ratingsDialog(b.bk)));
         ts.add(Kit.stat(a, "~" + BookSort.pages(b.chars), BookSort.pages(b.chars) == 1 ? "page" : "pages", false, null));
         box.addView(Kit.tiles(a, ts.toArray(new View[0])));
@@ -765,7 +796,7 @@ final class ReadLib {
             r.addView(tw, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             Rating.Row x = i + 1 < rows.size() ? rows.get(i + 1) : null;
             if (x != null && x.words > 0 && sp().getBoolean("rate_words", true)) {
-                TextView p = pill(a, x.wordsPct(), false);
+                View p = Ease.small(a, x.wordsPct());
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.leftMargin = Ui.dp(a, 10);
                 r.addView(p, lp);

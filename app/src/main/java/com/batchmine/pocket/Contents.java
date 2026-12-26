@@ -19,8 +19,8 @@ final class Contents {
     private Contents() { }
 
     interface Go { void to(int chapter); }
-    /** What stands after the words of chapter K ("92 %"), or "". */
-    interface Note { String of(int k); }
+    /** What stands under the words of chapter K (how hard it is), or null. */
+    interface Note { View of(int k); }
 
     /** The rows go into L; the one of chapter NOW (-1 = none) is returned, to scroll there. */
     static View rows(Activity a, LinearLayout l, Book b, int now, WordCount wc, Note note, Go go) {
@@ -38,14 +38,13 @@ final class Contents {
             TextView t = Ui.text(a, c.title, part ? 14 : 15, here ? Ui.ACCENT : part ? Ui.DIM : Ui.TEXT);
             if (here || part) t.setTypeface(Ui.bold());
             r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            String s = part ? "" : words(wc, k), n = note == null ? "" : note.of(k);
-            if (!n.isEmpty()) s += (s.isEmpty() ? "" : "\n") + n;
-            if (!s.isEmpty()) {
-                TextView w = Ui.text(a, s, 12, Ui.DIM);
-                w.setGravity(Gravity.END);
-                w.setPadding(Ui.dp(a, 12), 0, 0, 0);
-                r.addView(w);
-            }
+            LinearLayout end = Ui.col(a);
+            end.setGravity(Gravity.END);
+            end.setPadding(Ui.dp(a, 12), 0, 0, 0);
+            if (!part && !words(wc, k).isEmpty()) end.addView(Ui.text(a, words(wc, k), 12, Ui.DIM));
+            View n = part || note == null ? null : note.of(k);
+            if (n != null) end.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (end.getChildCount() > 0) r.addView(end);
             r.setOnClickListener(v -> go.to(k));
             l.addView(r);
             if (here) cur = r;

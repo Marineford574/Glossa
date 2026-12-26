@@ -17,12 +17,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.batchmine.pocket.core.Lang;
+import com.batchmine.pocket.core.WhichLang;
 
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Looking up a word from any app (25 Dec 2026): the tile in the quick settings opens this small sheet over whatever is on the screen. */
+/** Looking up a word from any app (25 Dec 2026): the tile in the quick settings, or "Look up in Glossa" on selected text, opens a small sheet over whatever is on the screen. */
 public final class Quick extends Activity {
     /** The tile. */
     public static final class Tile extends android.service.quicksettings.TileService {
@@ -55,13 +56,20 @@ public final class Quick extends Activity {
         super.onCreate(b);
         App app = App.get();
         lang = app.lang();
+        String taken = taken(getIntent());
+        if (taken != null && elsewhere(taken)) { finish(); return; }
+        List<String> ls = Langs.mine();
+        if (taken != null) {
+            String g = WhichLang.of(taken, ls, lang);
+            if (!g.isEmpty()) lang = g;
+            if (ls.size() < 2 && one(taken)) { straight(taken); return; }                           // one word, one language: its card at once
+        }
         LinearLayout l = Ui.col(this);
         l.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), Ui.dp(this, 20));
-        List<String> ls = app.usedLangs();
         if (ls.size() > 1) {
             String[] names = new String[ls.size()];
             for (int k = 0; k < names.length; k++) names[k] = Lang.name(ls.get(k));
-            Ui.add(l, Kit.chips(this, names, 0, k -> lang = ls.get(k)), 10);                        // (only for this look-up: the app stays in its language)
+            Ui.add(l, Kit.chips(this, names, Math.max(0, ls.indexOf(lang)), k -> lang = ls.get(k)), 10);     // (only for this look-up: the app stays in its language)
         }
         in = Ui.input(this, "", "A word or a sentence");
         in.setContentDescription("A word or a sentence");
@@ -80,8 +88,31 @@ public final class Quick extends Activity {
         l.addView(words);
         d = Ui.sheet(this, "Look up a word", Ui.scroll(this, l), false);
         d.setOnDismissListener(x -> { finish(); overridePendingTransition(0, 0); });
+        if (taken != null) { in.setText(taken); look(); return; }
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         in.requestFocus();
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); recreate(); }
+
+    /** The text selected in the other app, or null (opened from the tile). */
+    private static String taken(Intent i) {
+        CharSequence t = i != null && Intent.ACTION_PROCESS_TEXT.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) : null;
+        String s = t == null ? "" : t.toString().trim();
+        return s.isEmpty() ? null : s.length() > 2000 ? s : s.replaceAll("\\s+", " ");
+    }
+
+    /** A link or a long text is for the app itself: it saves the page, or opens the text like a book. */
+    private boolean elsewhere(String t) {
+        if (t.length() <= 2000 && com.batchmine.pocket.core.Article.link(t) == null) return false;
+        startActivity(new Intent(this, MainActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        return true;
+    }
+
+    private static boolean one(String s) { return !s.contains(" ") && !com.batchmine.pocket.core.Ja.isJa(s); }
+
+    private void straight(String s) {
+        WordSheet.show(this, lang, s.replaceAll("^[^\\p{L}]+|[^\\p{L}\\p{M}]+$", ""), null, null, () -> { finish(); overridePendingTransition(0, 0); });
     }
 
     @Override protected void onDestroy() { if (d != null) { d.setOnDismissListener(null); Ui.dismiss(d); } super.onDestroy(); }

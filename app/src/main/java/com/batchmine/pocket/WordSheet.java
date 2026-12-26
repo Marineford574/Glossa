@@ -158,6 +158,7 @@ public final class WordSheet {
         // ---- the sentence (tap to change) with the lines before / after
         final String[] edited = {null};
         final int[] cb = {0}, ca = {0};
+        final String[] photo = {base == null ? "" : base.photo};                         // a picture of your own for it
         final double[] frame = {base == null ? -1 : base.frameAt};                       // the picture of the card: the one chosen, else the middle of the line
         LinearLayout senBox = boxed(a);
         TextView senT = Ui.text(a, "", 15, Ui.TEXT);
@@ -341,11 +342,13 @@ public final class WordSheet {
             String lem = res[0] != null && res[0].found() ? res[0].lemma() : w;
             put.accept(tool(a, "▶ In your videos", "Hear the word in your own videos", v -> Clips.open(a, lang, w, res[0] != null && res[0].found() ? java.util.Collections.singletonList(lem) : java.util.Collections.emptyList())));
             if (app.pc() != null && res[0] != null && res[0].found()) put.accept(tool(a, "PC's dictionaries", "The entry of the PC's dictionaries", v -> pcEntry[0].run()));
-            if (base != null && FramePick.offered(base)) put.accept(tool(a, frame[0] == base.frameAt ? "Picture" : "Picture ✓", "Choose the picture for the card", v -> {
+            if (base != null) put.accept(tool(a, frame[0] == base.frameAt && photo[0].isEmpty() ? "Picture" : "Picture ✓", "Choose the picture for the card", v -> {
                 double from = base.start, to = base.end;
                 for (int k = 0; k < Math.min(cb[0], base.before.size()); k++) from = Math.min(from, base.before.get(k).start);
                 for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) to = Math.max(to, base.after.get(k).end);
-                FramePick.show(a, base, from, to, frame[0], t -> { frame[0] = t; drawSitesAgain[0].run(); });
+                Cards.Request pr = base.copy();
+                pr.photo = photo[0];
+                FramePick.show(a, pr, from, to, frame[0], t -> { frame[0] = t; drawSitesAgain[0].run(); }, pf -> { photo[0] = pf; drawSitesAgain[0].run(); });
             }));
             if (hasSentence && (app.pc() != null || Rough.can(lang))) put.accept(tool(a, "Translate", "Translate the sentence", v -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, w, sentence.get())));
             if (hasSentence && app.pc() != null) {                                                          // the PC popup's AI translation and AI meaning
@@ -509,6 +512,7 @@ public final class WordSheet {
             for (int k = 0; k < Math.min(cb[0], base.before.size()) && edited[0] == null; k++) r.start = Math.min(r.start, base.before.get(k).start);
             for (int k = 0; k < Math.min(ca[0], base.after.size()) && edited[0] == null; k++) r.end = Math.max(r.end, base.after.get(k).end);
             r.frameAt = frame[0];
+            r.photo = photo[0];
             r.word = res[0] == null ? word[0].toLowerCase() : res[0].lemma();
             Buzz.tick(v);
             if (res[0] != null) {

@@ -55,6 +55,8 @@ public final class Player extends Activity {
     private TextView tLeft, tRight, speedChip2, pillTr, pillAuto, pillLoop, newInView;
     private android.widget.ImageView playIcon2, tbMenu, tbCc, tbFs;
     private boolean loopOn;
+    private int stretchA = -1, stretchB = -1;                  // the lines of a stretch that plays round and round
+    private boolean resting;                                   // the quiet between two rounds
     private LinearLayout topBar;
     private boolean hideSub, hideTr, uiOn = true;
     /** What the subtitles show: "both" (the line and its translation), "tl" (only the language you learn), "tr" (only the translation). */
@@ -263,7 +265,8 @@ public final class Player extends Activity {
             cover.setAlpha(0.85f);
             cover.setContentDescription("Cover");
             videoBox.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            PcPics.into(cover, "podcover:" + podShow());
+            if (podShow().equals(HardAudio.SHOW)) { cover.setScaleType(ImageView.ScaleType.CENTER); cover.setImageDrawable(Ui.icon(this, R.drawable.ic_pl_star, 72, 0xFFF5C211).getDrawable()); cover.setColorFilter(0xFFF5C211); }
+            else PcPics.into(cover, "podcover:" + podShow());
         }
         video.setOnClickListener(v -> { if (!stacked && !uiOn) setUi(true); else { toggle(); if (!stacked) hint(video.isPlaying() ? "▶" : "❚❚"); } });
         gestures();
@@ -316,6 +319,7 @@ public final class Player extends Activity {
         topBar.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         statusText = Ui.pill(this, "", 0xFFFFFFFF, 0x66000000);
         statusText.setVisibility(View.GONE);
+        statusText.setOnClickListener(v -> { if (stretchA >= 0) { loopUntil = -1; endStretch(); } });
         topBar.addView(statusText);
         LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         swl.rightMargin = Ui.dp(this, 4);
@@ -433,7 +437,7 @@ public final class Player extends Activity {
         thirdFn = app.prefs().getString("third_fn", "mark");
         arrange();
         delay = app.prefs().getFloat("delay_" + file.getName(), 0f);
-        speed = app.prefs().getFloat(lk("speed"), app.prefs().getFloat("speed", 1f));
+        speed = Speeds.get(file, app.lang());
         pmode = app.prefs().getString(lk("pmode"), app.prefs().getString("pmode", app.prefs().getBoolean("prime", false) ? "primed" : "normal"));
         prime = "primed".equals(pmode);
         subView = app.prefs().getString(lk("subview"), "both");
@@ -877,7 +881,7 @@ public final class Player extends Activity {
             boolean cur = pos == curLine;
             boolean masked = pos >= lastLine && !modeShows(pos);
             boolean primed = cur && prime && pos == primeLine && ("read".equals(primePhase) || "listen".equals(primePhase));
-            row.setBackground(cur && !lyr ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : null);
+            row.setBackground(cur && !lyr ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : pos >= stretchA && pos <= stretchB ? Ui.round(Ui.mix(Ui.BG, 0xFFF5C211, 0.13f), 0) : null);
             body.setAlpha(!lyr || cur || curLine < 0 ? 1f : pos < curLine ? 0.38f : 0.55f);        // the PC's lyrics: what was said fades most, what comes a little less
             boolean marked = Marks.isMarked(file.getName(), c.start);
             time.setVisibility(!lst && (marked || cur && !lyr) ? View.VISIBLE : View.GONE);
@@ -1251,6 +1255,7 @@ public final class Player extends Activity {
                 if (i < 0) return;
                 Marks.add(file.getName(), main.get(i).start, main.get(i).text, false);       // a line you replay is a hard one
                 learnHard(main.get(i));
+                stretchA = stretchB = -1;
                 loopFrom = main.get(i).start + delay - 0.15;
                 loopUntil = main.get(i).end + delay;
                 int n = app.prefs().getInt(lk("loop_times"), app.prefs().getInt("loop_times", 1));
@@ -1310,7 +1315,8 @@ public final class Player extends Activity {
     /** What is switched on, shown at the top like the PC's pill: "🎧 primed · stops at lines · repeat 3". */
     private void statusUpdate() {
         String m = "normal".equals(pmode) ? "" : modeName().toLowerCase(Locale.ROOT).replace("subtitles only on i+1 lines", "i+1 subtitles").replace("subtitles only while paused", "subs when paused");
-        String t = m + (loopUntil > 0 ? (m.isEmpty() ? "" : " · ") + "repeating" + (loopLeft > 0 ? " " + loopLeft : "") : "");
+        String t = m + (loopUntil > 0 && stretchA >= 0 ? (m.isEmpty() ? "" : " · ") + "looping " + (stretchA == stretchB ? "a line" : stretchB - stretchA + 1 + " lines") + "  ✕"
+                : loopUntil > 0 ? (m.isEmpty() ? "" : " · ") + "repeating" + (loopLeft > 0 ? " " + loopLeft : "") : "");
         if (!t.contentEquals(statusText.getText())) { statusText.setText(t); statusText.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE); }
     }
 
@@ -1336,6 +1342,10 @@ public final class Player extends Activity {
         r.addView(Ui.weight(Ui.button(this, "+ 0,05", v -> { setSpeed(Math.min(4f, Math.round((speed + 0.05f) * 100) / 100f)); Ui.dismiss(d[0]); speedMenu(); }), 1));
         l.addView(r);
         l.addView(Ui.hint(this, "Middle button: back to normal. Above 2× some phones lose the sound or keep it only partly."));
+        String sh = epOf(file).show, of = isPod() ? "this podcast" : sh.isEmpty() ? "this film" : sh;
+        l.addView(menuHead("Kept for " + of));
+        String ln = com.batchmine.pocket.core.Lang.name(app.lang());
+        l.addView(Ui.button(this, "Use " + speedLabel(speed) + " for everything in " + ln, v -> { Speeds.setAll(app.lang(), speed); Ui.dismiss(d[0]); Ui.toast(this, "Everything in " + ln + " plays at " + speedLabel(speed)); }));
         d[0] = Ui.sheet(this, "Speed", Ui.scroll(this, l), false);
     }
 
@@ -1350,7 +1360,7 @@ public final class Player extends Activity {
         return t;
     }
 
-    /** A speed for a moment (Line study's Slower): not kept as the language's speed. */
+    /** A speed for a moment (Line study's Slower): not kept. */
     private void setSpeedNow(float v) {
         speed = Math.max(0.25f, Math.min(4f, v));
         speedLbl.setText(speedLabel(speed)); if (speedChip2 != null) speedChip2.setText(speedLabel(speed));
@@ -1359,7 +1369,7 @@ public final class Player extends Activity {
 
     private void setSpeed(float v) {
         speed = Math.max(0.25f, Math.min(4f, v));
-        app.prefs().edit().putFloat(lk("speed"), speed).apply();
+        Speeds.set(file, app.lang(), speed);
         speedLbl.setText(speedLabel(speed)); if (speedChip2 != null) speedChip2.setText(speedLabel(speed));
         applySpeed();
     }
@@ -1414,8 +1424,9 @@ public final class Player extends Activity {
                         Subs.Cue c = main.get(now);
                         PcLists.keepClip(this, file, c.start + delay, c.end + delay, c.text.replace('\n', ' '), niceTitle());
                     }));
+            m.item(R.drawable.ic_pl_repeat, "Loop a stretch…", "Several lines, round and round", stretchA >= 0 ? stretchB - stretchA + 1 + " lines" : null, this::stretch);
             m.item(R.drawable.ic_mn_mic, "Say it after them", "Record yourself and see how close you are", null, () -> chorus(false));
-            m.item(R.drawable.ic_pl_repeat, "Say it back", "Hear a line once, say it from memory, then compare", null, () -> chorus(true));
+            m.item(R.drawable.ic_mn_mic, "Say it back", "Hear a line once, say it from memory, then compare", null, () -> chorus(true));
             m.item(R.drawable.ic_mn_edit, "Dictation", "A line plays, you type it or say it", null, this::dictation);
             m.head("Lines and cards");
             m.item(R.drawable.ic_pl_items, "All lines", null, main.size() + "", this::linesDialog);
@@ -1427,6 +1438,7 @@ public final class Player extends Activity {
         m.head("Picture");
         m.item(R.drawable.ic_pl_tv, video.onTv() ? "On " + Tv.now.name() + "…" : "Play on the TV…", video.onTv() ? null : "The phone keeps the lines and is the remote control", null, this::tv);
         if (queue != null && queue.length > 0) m.item(R.drawable.ic_pl_next, "Next episode", null, null, this::playNextInQueue);
+        if (many || app.pc() != null) m.item(R.drawable.ic_mn_globe, "In another language…", "The other dub of this episode, at the same line", null, this::otherDub);
         if (many) m.item(R.drawable.ic_mn_clock, "Subtitle timing…", null, delay == 0 ? "on time" : String.format(Locale.ROOT, "%+.1f s", delay), this::delayDialog);
         m.item(R.drawable.ic_pl_fs, "Turn the picture", null, null, () -> action("rotate"));
         if (android.os.Build.VERSION.SDK_INT >= 26) m.item(R.drawable.ic_mn_pip, "Small window on top of other apps", null, null, this::smallWindow);
@@ -1734,9 +1746,54 @@ public final class Player extends Activity {
         }
     }
 
+    // ---------------------------------------------------------------- a stretch of lines, round and round
+    private void stretch() {
+        if (main.isEmpty()) { Ui.toast(this, "No subtitles to choose lines from"); return; }
+        int now = Math.max(0, Subs.around(main, video.getCurrentPosition() / 1000.0 - delay));
+        boolean on = stretchA >= 0;
+        Stretch.show(this, main, on ? stretchA : now, on ? stretchB : now + 2, on, this::loopLines, () -> { loopUntil = -1; endStretch(); });
+    }
+
+    void loopLines(int from, int to) {
+        stretchA = Math.max(0, from); stretchB = Math.min(main.size() - 1, to);
+        loopFrom = main.get(stretchA).start + delay - 0.15;
+        loopUntil = main.get(stretchB).end + delay + 0.1;
+        loopLeft = 0; loopOn = false; resting = false;
+        primeLine = -1; primePhase = ""; shown = -2; pausedAt = -2;
+        for (Timeline x : new Timeline[]{tl, tl2}) x.stretch((int) (loopFrom * 1000), (int) (loopUntil * 1000));
+        video.seekTo((int) (Math.max(0, loopFrom) * 1000));
+        video.start();
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    /** The end of the stretch: from its start again, after the quiet you chose. */
+    private void round() {
+        int g = Stretch.gap(), a = stretchA;
+        long ms = g < 0 ? (long) ((loopUntil - loopFrom) * 1000 / Math.max(0.25f, speed)) : g * 1000L;
+        Runnable again = () -> {
+            resting = false;
+            if (isFinishing() || video == null || stretchA != a || loopUntil < 0) return;
+            pausedAt = -2; shown = -2;
+            video.seekTo((int) (Math.max(0, loopFrom) * 1000));
+            if (!sheetUp) video.start();
+        };
+        if (ms <= 0) { again.run(); return; }
+        resting = true;
+        video.pause();
+        h.postDelayed(again, ms);
+    }
+
+    private void endStretch() {
+        stretchA = stretchB = -1; resting = false;
+        for (Timeline x : new Timeline[]{tl, tl2}) x.stretch(-1, -1);
+        if (adapter != null) adapter.notifyDataSetChanged();
+        statusUpdate();
+    }
+
     private void jump(int i) {
         if (i < 0 || i >= main.size()) return;
-        loopUntil = -1; primeLine = -1; primePhase = "";
+        if (stretchA < 0 || i < stretchA || i > stretchB) loopUntil = -1;                  // (a stretch goes on while you stay in it)
+        primeLine = -1; primePhase = "";
         video.seekTo((int) (Math.max(0, main.get(i).start + delay - 0.05) * 1000));
         shown = -2;
         video.start();
@@ -1793,7 +1850,9 @@ public final class Player extends Activity {
     /** At the end of a video: the next of its series or playlist starts. */
     private void playNextInQueue() {
         if (Listen.sleepEnd) { Listen.sleepEnd = false; asleep(); return; }              // the sleep timer: it stops here
-        if (queue == null || queue.length == 0 || isFinishing()) return;
+        if (isFinishing()) return;
+        if (app.prefs().getBoolean("vdone_" + file.getName(), false) && Later.over(this, file.getName())) { finish(); return; }      // it was from the listening queue, which goes on as sound
+        if (queue == null || queue.length == 0) return;
         Intent i = new Intent(this, Player.class);
         i.putExtra("path", queue[0]);
         if (queue.length > 1) i.putExtra("queue", java.util.Arrays.copyOfRange(queue, 1, queue.length));
@@ -1813,7 +1872,20 @@ public final class Player extends Activity {
     private android.media.MediaMetadataRetriever scrubR;
     private final java.util.concurrent.ExecutorService scrubEx = java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    private String showKey() { String sh = epOf(file).show; return sh.isEmpty() ? "" : com.batchmine.pocket.core.Shows.key(sh); }
+    /** This episode goes on somewhere else (its other dub): no headphone mode takes over. */
+    void sayGoodbye() { if (video != null) video.pause(); }
+
+    private void otherDub() {
+        double now = video.getCurrentPosition() / 1000.0;
+        int k = main.isEmpty() ? -1 : Subs.around(main, now - delay);
+        if (k >= 0 && k < main.size() && Math.abs(main.get(k).start + delay - now) < 30) now = Math.max(0, main.get(k).start + delay - 0.2);      // the line you are on, from its start
+        List<String> tracks = new ArrayList<>();
+        for (Exo.Sound s : video.exo.sounds()) if (s.plays) tracks.add(s.lang);
+        video.pause();
+        DubSwitch.show(this, file, lang, tracks.size() > 1 ? tracks : new ArrayList<>(), now);
+    }
+
+    String showKey() { String sh = epOf(file).show; return sh.isEmpty() ? "" : com.batchmine.pocket.core.Shows.key(sh); }
 
     private void finishVideo() {
         app.prefs().edit().putBoolean("vdone_" + file.getName(), true).putFloat("vpos_" + file.getName(), 0).putLong("vpost_" + file.getName(), System.currentTimeMillis()).apply();
@@ -2053,7 +2125,9 @@ public final class Player extends Activity {
             }
             if (playIcon != null) playIcon.setImageResource(video.isPlaying() ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play);
             if (playIcon2 != null) playIcon2.setImageResource(video.isPlaying() ? R.drawable.ic_pl_pause : R.drawable.ic_pl_play);
-            if (loopUntil > 0 && t >= loopUntil) {
+            if (loopUntil < 0 && stretchA >= 0) endStretch();
+            if (loopUntil > 0 && t >= loopUntil && stretchA >= 0) { if (!resting) round(); }
+            else if (loopUntil > 0 && t >= loopUntil) {
                 if (loopLeft == 0 || --loopLeft > 0) video.seekTo((int) (Math.max(0, loopFrom) * 1000));
                 else loopUntil = -1;                           // played as often as asked: on with the film
             }

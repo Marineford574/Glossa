@@ -32,9 +32,25 @@ public final class App extends Application {
 
     public static App get() { return me; }
 
+    private volatile int shown;
+
+    /** Whether a screen of Glossa can be seen. */
+    public boolean front() { return shown > 0; }
+
+    private final class Seen implements ActivityLifecycleCallbacks {
+        @Override public void onActivityStarted(android.app.Activity a) { shown++; }
+        @Override public void onActivityStopped(android.app.Activity a) { shown--; }
+        @Override public void onActivityCreated(android.app.Activity a, android.os.Bundle b) { }
+        @Override public void onActivityResumed(android.app.Activity a) { }
+        @Override public void onActivityPaused(android.app.Activity a) { }
+        @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) { }
+        @Override public void onActivityDestroyed(android.app.Activity a) { }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         me = this;
+        registerActivityLifecycleCallbacks(new Seen());
         Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             report("The app closed", e);
@@ -94,7 +110,10 @@ public final class App extends Application {
 
     public String lang() { return prefs().getString("lang", "it"); }
 
-    public void setLang(String l) { prefs().edit().putString("lang", l).apply(); }
+    public void setLang(String l) {
+        String was = lang();
+        prefs().edit().putString("lang", l).putString("lang_before", was.equals(l) ? prefs().getString("lang_before", "") : was).apply();
+    }
 
     public synchronized WordStore store(String lang) {
         WordStore s = stores.get(lang);

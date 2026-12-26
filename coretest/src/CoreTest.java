@@ -335,6 +335,13 @@ public class CoreTest {
       cousins();
       oldSpellings();
       shaking();
+    found();
+    whichLang();
+    lineTape();
+    latinForms();
+    check("word by word: what was corrected", com.batchmine.pocket.core.WordDiff.of("Ich habe gestern nach Hause gegangen.", "Ich bin gestern nach Hause gegangen.", true).toString().equals("[Ich, -habe, +bin, gestern nach Hause gegangen.]"),
+        com.batchmine.pocket.core.WordDiff.of("Ich habe gestern nach Hause gegangen.", "Ich bin gestern nach Hause gegangen.", true));
+    check("letter by letter without spaces", com.batchmine.pocket.core.WordDiff.of("私が学生です", "私は学生です", false).toString().equals("[私, -が, +は, 学生です]"), "");
       youtube();
       dictation();
     }
@@ -792,5 +799,76 @@ public class CoreTest {
     int n = 0;
     for (int t = 7000; t < 7800; t += 20) if (s.feed(Math.sin(t / 60.0) * 25, 9.8, 0, t)) n++;
     check("shake: to and fro is one", n >= 1, n);
+  }
+
+  /** What the internet's book and series lists answer (made-up answers in their form). */
+  static void found() throws Exception {
+    List<com.batchmine.pocket.core.Found.Hit> b = com.batchmine.pocket.core.Found.openLibrary(Json.obj(Json.parse("{\"docs\":[{\"title\":\"Il barone rampante\",\"author_name\":[\"Italo Calvino\"],\"first_publish_year\":1957,\"cover_i\":12},{\"title\":\"\"},{\"title\":\"Senza\"}]}")));
+    check("found: a book of Open Library", b.size() == 2 && b.get(0).who.equals("Italo Calvino") && b.get(0).year.equals("1957") && b.get(0).big.endsWith("/12-L.jpg") && b.get(1).big.isEmpty() && b.get(1).year.isEmpty(), b.size());
+    List<com.batchmine.pocket.core.Found.Hit> p = com.batchmine.pocket.core.Found.apple(Json.obj(Json.parse("{\"results\":[{\"trackName\":\"T\",\"artistName\":\"A\",\"description\":\"<b>Uno</b><br>due &amp; tre\",\"genres\":[\"Libri\",\"Gialli\"],\"artworkUrl100\":\"https://x/100x100bb.jpg\"}]}")));
+    check("found: a book of the shop", p.get(0).desc.equals("Uno\ndue & tre") && p.get(0).big.equals("https://x/600x600bb.jpg") && p.get(0).tags.toString().toLowerCase().contains("gialli"), p.get(0).desc + p.get(0).tags);
+    List<com.batchmine.pocket.core.Found.Hit> t = com.batchmine.pocket.core.Found.tvmaze(Json.parse("[{\"score\":1,\"show\":{\"name\":\"Dark\",\"premiered\":\"2017-12-01\",\"ended\":\"2020-06-27\",\"network\":null,\"webChannel\":{\"name\":\"Netflix\",\"country\":null},\"image\":null,\"summary\":\"<p>Vier Familien.</p>\",\"genres\":[\"Drama\"]}}]"));
+    check("found: a series", t.get(0).year.equals("2017–2020") && t.get(0).who.equals("Netflix") && t.get(0).desc.equals("Vier Familien.") && t.get(0).big.isEmpty(), t.get(0).year);
+    check("found: the address is safe", com.batchmine.pocket.core.Found.openLibraryUrl("a&b c", "it").contains("q=a%26b+c&lang=it") && !com.batchmine.pocket.core.Found.openLibraryUrl("x", "grc").contains("lang="), "");
+  }
+
+  /** The language of a selected text, among the ones you learn. */
+  static void whichLang() {
+    List<String> mine = Arrays.asList("it", "de", "la", "grc", "hr", "bg", "ro");
+    String[][] x = {{"Il gatto dorme sul divano", "it"}, {"Ich habe das nicht gewusst", "de"}, {"Marcus in horto est et rosas non videt", "la"}, {"μῆνιν ἄειδε θεά", "grc"}, {"Котката е на масата", "bg"},
+        {"Ne znam što je to bilo", "hr"}, {"Nu știu ce este în cameră", "ro"}, {"Straße", "de"}, {"gatto", ""}, {"12 345", ""}, {"猫がいる", ""}};
+    for (String[] r : x) { String g = com.batchmine.pocket.core.WhichLang.of(r[0], mine, "it"); check("language of: " + r[0], g.equals(r[1]), g); }
+    check("language of: a tie is yours now", com.batchmine.pocket.core.WhichLang.of("non", mine, "la").equals("la"), "");
+  }
+
+  /** Lines of several videos in one audio. */
+  /** Endings as in Familia Romana's Grammatica Latina, and drills that ask for nothing of a later chapter. */
+  static void latinForms() {
+    String[][] n = com.batchmine.pocket.core.LatinForms.noun("rēs", "r", "5", "f"), c = com.batchmine.pocket.core.LatinForms.noun("corpus", "corpor", "3", "n");
+    check("latin: rēs", Arrays.deepToString(n).equals("[[rēs, rēs], [rem, rēs], [reī, rērum], [reī, rēbus], [rē, rēbus], [rēs, rēs]]"), Arrays.deepToString(n));
+    check("latin: corpus", Arrays.deepToString(c).equals("[[corpus, corpora], [corpus, corpora], [corporis, corporum], [corporī, corporibus], [corpore, corporibus], [corpus, corpora]]"), Arrays.deepToString(c));
+    String[][][] v = {com.batchmine.pocket.core.LatinForms.verb("cap", "3i", "cēp", "capt", "present"), com.batchmine.pocket.core.LatinForms.verb("aud", "4", "audīv", "audīt", "future"),
+        com.batchmine.pocket.core.LatinForms.verb("voc", "1", "vocāv", "vocāt", "present subjunctive"), com.batchmine.pocket.core.LatinForms.verb("hab", "2", "habu", "habit", "pluperfect")};
+    check("latin: capiō", Arrays.deepToString(v[0]).equals("[[capiō, capior], [capis, caperis], [capit, capitur], [capimus, capimur], [capitis, capiminī], [capiunt, capiuntur]]"), Arrays.deepToString(v[0]));
+    check("latin: audiam, audiēs", Arrays.deepToString(v[1]).equals("[[audiam, audiar], [audiēs, audiēris], [audiet, audiētur], [audiēmus, audiēmur], [audiētis, audiēminī], [audient, audientur]]"), Arrays.deepToString(v[1]));
+    check("latin: vocem, vocēs", Arrays.deepToString(v[2]).equals("[[vocem, vocer], [vocēs, vocēris], [vocet, vocētur], [vocēmus, vocēmur], [vocētis, vocēminī], [vocent, vocentur]]"), Arrays.deepToString(v[2]));
+    check("latin: habueram, habitus eram", v[3][0][0].equals("habueram") && v[3][5][1].equals("habitī erant"), Arrays.deepToString(v[3]));
+    check("latin: what a chapter brings", com.batchmine.pocket.core.LatinForms.fresh(2).toString().equals("[genitive]") && com.batchmine.pocket.core.LatinForms.fresh(20).get(0).equals("future") && com.batchmine.pocket.core.LatinForms.fresh(16).isEmpty(), "");
+    String later = "", thin = "", odd = "";
+    for (int ch = 1; ch <= 35; ch++) for (int k = 0; k < 2; k++) {
+      List<Object> q = com.batchmine.pocket.core.LatinForms.drill(ch, k == 0, 12, new Random(ch));
+      if (q.size() < 6) thin += ch + ":" + q.size() + " ";
+      String js = Json.write(q);
+      if (ch < 19 && js.contains("imperfect, 1st") && ch < 13 || ch < 7 && js.contains("dative") || ch < 21 && js.contains("perfect infinitive") || ch < 27 && js.contains("subjunctive") || ch < 9 && js.contains("pāstor")) later += ch + " ";
+      for (Object o : q) {
+        Map<String, Object> m = Json.obj(o);
+        boolean form = "form".equals(m.get("kind"));
+        if (Json.arr(m.get("want")).isEmpty() || form && (Json.arr(m.get("options")).size() < 3 || !Json.arr(m.get("options")).contains(Json.arr(m.get("want")).get(0)) && Collections.disjoint(Json.arr(m.get("options")), Json.arr(m.get("want"))))) odd += js;
+        if ("cell".equals(m.get("kind"))) { List<Object> at = Json.arr(m.get("cell")); if (!Json.arr(Json.arr(m.get("table")).get((int) Json.num(at.get(0), 0))).get((int) Json.num(at.get(1), 0)).equals(Json.arr(m.get("want")).get(0))) odd += Json.write(m); }
+      }
+    }
+    check("latin drills: nothing of a later chapter", later.isEmpty(), later);
+    check("latin drills: enough of them in every chapter", thin.isEmpty(), thin);
+    check("latin drills: each can be answered", odd.isEmpty(), odd);
+    check("latin: chapters in Roman numbers", com.batchmine.pocket.core.LatinForms.roman(34).equals("XXXIV") && com.batchmine.pocket.core.LatinForms.number("xix") == 19 && com.batchmine.pocket.core.LatinForms.number("no") == 0, "");
+  }
+
+  static void lineTape() throws Exception {
+    File f = File.createTempFile("tape", ".wav");
+    short[] one = new short[44100], two = new short[8000];
+    for (int i = 0; i < one.length; i++) one[i] = (short) (Math.sin(i / 20.0) * 3000);
+    for (int i = 0; i < two.length; i++) two[i] = (short) (Math.sin(i / 10.0) * 9000);
+    com.batchmine.pocket.core.LineTape t = new com.batchmine.pocket.core.LineTape(f);
+    t.add(one, 44100, "Uno.", "One.", 2, 0.5);
+    t.add(two, 16000, "Due.", "", 1, 0.5);
+    t.close();
+    int[] rate = new int[1];
+    short[] s = com.batchmine.pocket.core.SoundTools.readWav(java.nio.file.Files.readAllBytes(f.toPath()), rate);
+    check("one audio: as long as its lines", rate[0] == 24000 && Math.abs(s.length - 24000 * 4) < 5, s.length);
+    check("one audio: where each line is", t.cues.size() == 3 && t.english.size() == 2 && Math.abs(t.cues.get(1).start - 1.5) < 0.001 && Math.abs(t.cues.get(2).start - 3) < 0.001 && Math.abs(t.cues.get(2).end - 3.5) < 0.001, t.cues.get(2).start);
+    int loud = 0; for (int i = 24000 * 3; i < 24000 * 3.5; i++) loud = Math.max(loud, Math.abs(s[i]));
+    int quiet = 0; for (int i = (int) (24000 * 1.01); i < 24000 * 1.49; i++) quiet = Math.max(quiet, Math.abs(s[i]));
+    check("one audio: loud lines, quiet between", loud > 25000 && quiet == 0, loud + " " + quiet);
+    f.delete();
   }
 }

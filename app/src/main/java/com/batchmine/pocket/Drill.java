@@ -39,6 +39,7 @@ final class Drill {
         ASK.put("choose", "Which form fits?"); ASK.put("type", "Type what is missing"); ASK.put("listen", "Listen, then type what is missing"); ASK.put("order", "Put the words in order");
         ASK.put("cell", "Which form belongs in the empty cell?"); ASK.put("which", "Which grammar is this?"); ASK.put("check", "Which one is right?");
         ASK.put("pair", "Which of the two is it?"); ASK.put("vpattern", "What does the verb take?"); ASK.put("make", "Say it yourself"); ASK.put("new", "New today"); ASK.put("how", "How to decide");
+        ASK.put("form", "Which form is this?"); ASK.put("ending", "Type this form");
     }
 
     private final Activity a;
@@ -197,10 +198,16 @@ final class Drill {
             case "make": Ui.add(stage, line(say ? Json.str(it.get("src"), "") : text), 18); make(it, want); break;
             case "vpattern": Ui.add(stage, line(verb), 2); Ui.add(stage, Ui.text(a, en, 15, Ui.DIM), 18); options(it, want); break;
             case "check": Ui.add(stage, line(Json.str(it.get("q"), "")), 18); options(it, want); break;
-            case "pair": case "which": {
+            case "ending":
+                Ui.add(stage, line(Json.str(it.get("ask"), "")), 4);
+                Ui.add(stage, Ui.text(a, text, 16, Ui.DIM), 18);
+                type(it, want);
+                break;
+            case "pair": case "which": case "form": {
                 SpannableStringBuilder s = new SpannableStringBuilder(text);
                 bold(s, (int) Json.num(it.get("a"), 0), (int) Json.num(it.get("b"), 0));
-                Ui.add(stage, line(s), 18);
+                Ui.add(stage, line(s), kind.equals("form") ? 4 : 18);
+                if (kind.equals("form")) Ui.add(stage, Ui.text(a, en, 16, Ui.DIM), 18);
                 options(it, want);
                 break;
             }
@@ -459,7 +466,7 @@ final class Drill {
             for (EditText e : in) got.add(e.getText().toString());
             if (String.join("", got).trim().isEmpty()) { Ui.toast(a, "Type an answer, or tap “I don't know”"); return; }
             Grade.Mark m = Grade.of(Json.str(it.get("kind"), ""), got, want);
-            for (Object alt : Json.arr(it.get("alts"))) if (!m.ok && Grade.of("cell", got, Collections.singletonList(Json.str(alt, ""))).ok) { m = new Grade.Mark(); m.ok = true; m.note = "The cell has: " + want.get(0); }
+            for (Object alt : Json.arr(it.get("alts"))) if (!m.ok && Grade.of("cell", got, Collections.singletonList(Json.str(alt, ""))).ok) { m = new Grade.Mark(); m.ok = true; m.note = "The table has: " + want.get(0); }
             answered(it, m, String.join(" … ", got), false);
         };
         in.get(in.size() - 1).setOnEditorActionListener((v, id, ev) -> { check.run(); return true; });
@@ -483,6 +490,8 @@ final class Drill {
     private void cell(Map<String, Object> it, List<String> want) {
         List<Object> at = Json.arr(it.get("cell"));
         int r = at.isEmpty() ? -1 : (int) Json.num(at.get(0), -1), c = at.size() < 2 ? -1 : (int) Json.num(at.get(1), -1);
+        String of = Json.str(it.get("says"), "");
+        if (!of.isEmpty()) Ui.add(stage, line(of), 10);
         Ui.add(stage, table(a, Json.arr(it.get("table")), null, r, c), 14);
         type(it, want);
     }
@@ -599,6 +608,7 @@ final class Drill {
         box.addView(t);
         String known = Json.str(Json.obj(it.get("whys")).get(mine), "");
         if (!known.isEmpty()) { because(t, known, false); return; }
+        if (it.containsKey("whys") && it.get("point") == null) return;                        // a table of the phone: the PC knows no point for it
         PcLink pc = App.get().pc();
         String kind = Json.str(it.get("kind"), "");
         if (pc == null || off || kind.equals("check") && !Json.str(it.get("why"), "").isEmpty()) return;

@@ -168,7 +168,7 @@ final class PcPods {
                 boolean since = raw(lang) != had;                          // one was followed or left meanwhile: asked again soon
                 if (since) ASKED.remove(lang);
                 boolean other = l != null && !since && !js.equals(Json.write(raw(lang)));
-                if (other) store(lang, l, js);
+                if (other) { store(lang, l, js); Ready.podcasts(lang, had, l); }
                 if (first || other || now || was != offline) changed.run();
             });
         });
@@ -179,6 +179,12 @@ final class PcPods {
         App app = App.get();
         RAW.put(lang, l);
         app.bg(() -> { synchronized (RAW) { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's podcast list was not kept", e); } } });
+    }
+
+    /** Whether an episode in the list has no lines yet. */
+    static boolean bare(String lang) {
+        for (Object o : raw(lang)) for (Object e : Json.arr(Json.obj(o).get("episodes"))) if (Json.arr(Json.obj(e).get("subs")).isEmpty()) return true;
+        return false;
     }
 
     static boolean follows(String lang, String show) { for (Object o : raw(lang)) if (show.equals(Json.obj(o).get("show"))) return true; return false; }

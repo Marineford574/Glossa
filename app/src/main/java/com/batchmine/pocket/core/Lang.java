@@ -37,6 +37,9 @@ public final class Lang {
     /** "Hungarian"; the code itself in capitals for one that is not in the table. */
     public static String name(String code) { String[] r = BY.get(code); return r != null ? r[1] : code == null ? "" : code.toUpperCase(java.util.Locale.ROOT); }
 
+    /** "magyar": the language's name for itself. */
+    public static String own(String code) { String[] r = BY.get(code); return r != null ? r[2] : ""; }
+
     /** "hu-HU" (what Android's voices and Azure's speech service are asked for). */
     public static String tag(String code) { String[] r = BY.get(code); return r != null ? r[3] : code; }
 

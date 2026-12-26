@@ -31,6 +31,7 @@ final class PcPics {
         for (String w : wanted) {
             Bitmap b = MEM.get(w);
             if (b != null) { view.setImageDrawable(new Thumbs.Pic(b)); return; }
+            if (w.startsWith("own:") && !OwnCover.has(w.substring(4))) continue;
             if (!NONE.contains(w)) break;                            // a better one may still come
         }
         App app = App.get();
@@ -134,9 +135,20 @@ final class PcPics {
         });
     }
 
+    /** The picture W, fetched if it must be (not on the screen's thread); null: there is none. */
+    static Bitmap now(String w) { return load(App.get(), w); }
+
+    /** A picture was changed: it is read again. */
+    static void forget(String w) { MEM.remove(w); NONE.remove(w); }
+
     private static Bitmap load(App app, String w) {
         Bitmap b = MEM.get(w);
         if (b != null) return b;
+        if (w.startsWith("own:")) {                                    // one you chose yourself
+            b = OwnCover.has(w.substring(4)) ? OwnCover.read(OwnCover.file(w.substring(4)), 640) : null;
+            if (b != null) MEM.put(w, b);
+            return b;
+        }
         int c = w.indexOf(':');
         if (c < 0 || c + 1 >= w.length()) return null;
         File f = file(app, w);

@@ -110,12 +110,13 @@ final class PcVideos {
             return out;
         }
 
-        /** The picture: the series' own cover, else a frame of the episode to go on with. */
-        String[] pictures() { Item n = next(); return n.sid.isEmpty() ? new String[]{"poster:" + n.id} : new String[]{"cover:" + n.sid, "poster:" + n.id}; }
+        /** The picture: the one you chose, the series' own cover, else a frame of the episode to go on with. */
+        String[] pictures() { Item n = next(); String own = "own:" + OwnCover.series(name); return n.sid.isEmpty() ? new String[]{own, "poster:" + n.id} : new String[]{own, "cover:" + n.sid, "poster:" + n.id}; }
     }
 
     private static final Map<String, Listed> LISTS = new HashMap<>();
     static final Map<String, Long> ASKED = new HashMap<>();
+    static void forgetForTest() { synchronized (LISTS) { LISTS.clear(); } ASKED.clear(); }
     private static boolean busy;
     /** The PC did not answer the last time it was asked. */
     static boolean offline;
@@ -133,6 +134,24 @@ final class PcVideos {
             }
             return l;
         }
+    }
+
+    /** The PC's list of LANG as it was kept. */
+    static List<Object> list(String lang) { return listed(lang).raw; }
+
+    /** Asks the PC for its list of LANG now, off the screen's thread. */
+    static List<Object> fetch(PcLink pc, String lang) throws IOException {
+        List<Object> l = Json.arr(pc.get("/api/pocket/videos?lang=" + PcLink.enc(lang), 60000).get("videos"));
+        Files.write(file(lang).toPath(), Json.write(l).getBytes(StandardCharsets.UTF_8));
+        Listed is = new Listed(l);
+        App.get().post(() -> { synchronized (LISTS) { LISTS.put(lang, is); } ASKED.put(lang, System.currentTimeMillis()); });
+        return l;
+    }
+
+    /** Whether a video of the list has no lines yet. */
+    static boolean bare(String lang) {
+        for (Object o : list(lang)) if (Json.arr(Json.obj(o).get("subs")).isEmpty()) return true;
+        return false;
     }
 
     /** Whether ID is in the list the PC gave (true as well when it has not answered: nothing is known then). */
@@ -174,7 +193,11 @@ final class PcVideos {
                 busy = false;
                 offline = none;
                 ASKED.put(lang, System.currentTimeMillis());
-                if (other) synchronized (LISTS) { LISTS.put(lang, l); }
+                if (other) {
+                    List<Object> had = list(lang);
+                    synchronized (LISTS) { LISTS.put(lang, l); }
+                    Ready.videos(lang, had, l.raw);
+                }
                 if (first || other || now || was != offline) changed.run();
             });
         });

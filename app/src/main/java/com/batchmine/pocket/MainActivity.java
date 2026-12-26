@@ -34,6 +34,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,7 +44,8 @@ public final class MainActivity extends Activity {
     static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17;
     private App app;
     private FrameLayout body;
-    private TextView langBtn, status, pageTitle;
+    private TextView status, pageTitle;
+    private Langs.Button langBtn;
     private String tab = "home";
 
     static boolean syncing() { return Sync.busy(); }
@@ -74,27 +76,8 @@ public final class MainActivity extends Activity {
         pageTitle.setSingleLine(true);
         pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(pageTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout langPill = Ui.row(this);                                     // ‹ DE ›: one outlined pill, the arrows step the language, the name opens the list
-        langPill.setGravity(Gravity.CENTER_VERTICAL);
-        android.graphics.drawable.GradientDrawable lpb = Ui.round(0x00000000, Ui.dp(this, 99));
-        lpb.setStroke(Math.max(1, Ui.dp(this, 1)), Ui.outlineVar());
-        langPill.setBackground(lpb);
-        TextView prevL = Ui.text(this, "‹", 18, Ui.DIM), nextL = Ui.text(this, "›", 18, Ui.DIM);
-        for (TextView a : new TextView[]{prevL, nextL}) { a.setGravity(Gravity.CENTER); a.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 99))); }
-        prevL.setContentDescription("Previous language"); prevL.setOnClickListener(v -> stepLang(-1));
-        nextL.setContentDescription("Next language"); nextL.setOnClickListener(v -> stepLang(1));
-        langBtn = Ui.text(this, app.lang().toUpperCase(Locale.ROOT), 14, Ui.TEXT);
-        langBtn.setTypeface(Ui.medium());
-        langBtn.setGravity(Gravity.CENTER);
-        langBtn.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-        langBtn.setContentDescription("Language");
-        langBtn.setOnClickListener(v -> pickLang());
-        langPill.addView(prevL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
-        langPill.addView(langBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 36)));
-        langPill.addView(nextL, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 36)));
-        android.content.res.Configuration conf = getResources().getConfiguration();
-        if (conf.screenWidthDp / Math.max(1f, conf.fontScale) < 340) { prevL.setVisibility(View.GONE); nextL.setVisibility(View.GONE); langBtn.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0); }   // large letters: no room for the arrows, a tap still lists the languages
-        top.addView(langPill);
+        langBtn = new Langs.Button(this, this::toLang, this::pickLang);           // flag and name: tap = the sheet, swipe = the next one, hold = the one before
+        top.addView(langBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40)));
         syncBtn = Ui.text(this, "Sync", 13, Ui.DIM);                            // whether the PC answers: a green dot or an empty ring; a tap tells more and syncs
         syncBtn.setGravity(Gravity.CENTER);
         syncBtn.setSingleLine(true);
@@ -268,6 +251,18 @@ public final class MainActivity extends Activity {
             return;
         }
         String what = open.substring(open.indexOf(':') + 1);
+        if (open.startsWith("tab:")) { tab = what; show(); return; }
+        if (open.startsWith("pcseries:") || open.startsWith("podshow:")) {      // a new transcript: LANG:its series or podcast
+            String l = what.substring(0, what.indexOf(':')), key = what.substring(l.length() + 1);
+            if (!l.equals(app.lang())) {
+                app.setLang(l);
+                ReadLib.reset(); WatchLib.reset();
+                setIntent(new Intent(getIntent()).putExtra("open", open));
+                recreate();
+            } else if (open.startsWith("pcseries:")) toPcSeries(key);
+            else { tab = "videos"; openPod = key; show(); }
+            return;
+        }
         if (open.startsWith("b:")) {
             if (new File(app.dir("books"), what + ".json").isFile()) startActivity(new Intent(this, Reader.class).putExtra("id", what));
             return;
@@ -546,6 +541,7 @@ public final class MainActivity extends Activity {
         Jobs.restore(this);
         Reminder.touch(this);
         Reminder.schedule(this);
+        Ready.schedule(this);
         Stopwatch.tidy();
         app.later(AutoBackup::maybe, 8000);                                 // when Home stands
         app.later(() -> News.maybe(app.lang()), 12000);
@@ -636,7 +632,7 @@ public final class MainActivity extends Activity {
         boolean set = "settings".equals(tab);
         gear.setColorFilter(set ? Ui.onTonal() : Ui.DIM);
         gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
-        langBtn.setText(Kit.langName(app.lang()));
+        langBtn.paint();
         String[] pt = {"home", "Home", "videos", "Watch", "books", "Read", "words", "Words", "settings", "Settings"};
         paintSync();
         for (int i = 0; i < pt.length; i += 2) if (pt[i].equals(tab)) pageTitle.setText(pt[i + 1]);
@@ -721,16 +717,15 @@ public final class MainActivity extends Activity {
     }
 
     private void pickLang() {
-        String[] items = langList();
-        Ui.choose(this, "Language", Lang.lines(items), Math.max(0, Arrays.asList(items).indexOf(app.lang())), i -> { app.setLang(items[i]); langLook(); });
+        List<String> also = new ArrayList<>();
+        for (Dict d : app.dicts.list()) also.add(d.lang);
+        Langs.sheet(this, also, this::toLang);
     }
 
-    /** The ‹ › beside the language name: the next / previous language of the list, on any page. */
-    private void stepLang(int dir) {
-        List<String> mine = app.usedLangs();                           // only those you use: there are 16 by now
-        String[] items = mine.size() > 1 ? mine.toArray(new String[0]) : langList();
-        int at = Arrays.asList(items).indexOf(app.lang());
-        app.setLang(items[((at < 0 ? 0 : at) + dir + items.length) % items.length]);
+    /** To another language, on the page that is open. */
+    void toLang(String l) {
+        if (l.equals(app.lang())) return;
+        app.setLang(l);
         langLook();
     }
 
@@ -978,18 +973,19 @@ public final class MainActivity extends Activity {
 
     private void weekBox(LinearLayout l) {
         int[] w = new int[7], r = new int[7];
-        String[] names = new String[7];
+        String[] names = new String[7], days = new String[7];
         int max = 1, tw = 0, tr = 0;
         java.util.Calendar c = java.util.Calendar.getInstance();
         for (int i = 6; i >= 0; i--) {
             String d = Stopwatch.day(c.getTimeInMillis());
+            days[i] = d;
             names[i] = c.getDisplayName(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.SHORT, Locale.getDefault());
             w[i] = Math.round(Stopwatch.seconds(d, "watch") / 60f); r[i] = Math.round(Stopwatch.seconds(d, "read") / 60f);
             max = Math.max(max, w[i] + r[i]); tw += w[i]; tr += r[i];
             c.add(java.util.Calendar.DAY_OF_MONTH, -1);
         }
-        if (tw + tr == 0) return;
-        l.addView(Ui.title(this, "This week"));
+        if (tw + tr == 0 && app.pc() == null) return;
+        l.addView(Kit.sectionHead(this, "This week", "Calendar", v -> DayCal.open(this, null)));
         LinearLayout card = Ui.card(this);
         LinearLayout bars = Ui.row(this);
         bars.setGravity(Gravity.BOTTOM);
@@ -1009,6 +1005,9 @@ public final class MainActivity extends Activity {
             nm.setGravity(Gravity.CENTER);
             nm.setPadding(0, Ui.dp(this, 4), 0, 0);
             col.addView(nm);
+            col.setContentDescription(names[k] + ", " + (w[k] + r[k]) + " minutes");
+            col.setBackground(Ui.press(0, 0, Ui.dp(this, 8)));
+            col.setOnClickListener(v -> DayCal.open(this, days[k]));
             bars.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         card.addView(bars);
@@ -1050,6 +1049,7 @@ public final class MainActivity extends Activity {
             r.setOnClickListener(v -> reviewLines(f));
             g.addView(r);
         }
+        Ui.add(l, Kit.textButton(this, "▶  Hear them as one audio", "Hear them as one audio", false, v -> HardAudio.show(this, this::show)), 8);
         Ui.add(l, g, 8);
     }
 
@@ -1189,12 +1189,6 @@ public final class MainActivity extends Activity {
 
     int shelfOf(String id) { return app.prefs().getInt("bshelf_" + id, 0); }
 
-    private String rateShort(com.batchmine.pocket.core.Rating.Row r) {
-        boolean w = app.prefs().getBoolean("rate_words", true), s = app.prefs().getBoolean("rate_sents", true);
-        if (r.words == 0 || (!w && !s)) return "–";
-        return (w ? r.wordsPct() + "%" : "") + (w && s ? " · " : "") + (s ? "S " + r.sentencesPct() + "%" : "");
-    }
-
     /** The rows of a book (whole + chapters); worked out again when the known words or the book change. */
     List<com.batchmine.pocket.core.Rating.Row> rateRows(BookInfo bk, Book b) {
         String lang = bk.lang.isEmpty() ? app.lang() : bk.lang;
@@ -1246,47 +1240,21 @@ public final class MainActivity extends Activity {
 
     void bookMenu(BookInfo bk) {
         int sh = shelfOf(bk.id);
-        String[] items = {"Rename…", sh == 1 ? "Back to reading" : "Finished: move to Finished", sh == 2 ? "Back to reading" : "Put away (retire)", "How much can I read? (ratings)…", "Delete this book"};
-        Ui.choose(this, bk.title, items, -1, w -> {
-            if (w == 0) renameBook(bk);
-            else if (w == 1) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 1 ? 0 : 1).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
-            else if (w == 2) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
-            else if (w == 3) ratingsDialog(bk);
+        ReadLib.B b = ReadLib.of(this, bk);
+        String who = b == null ? "" : b.author;
+        String[] items = {"Edit the details\nTitle, author, stars, level, tags, description", "Cover: change it", "Contents", sh == 1 ? "Back to reading" : "Finished\nIt goes to the finished books", sh == 2 ? "Back to reading" : "Put away\nOut of the way, not deleted",
+                "How the difficulty is counted…", "Delete this book"};
+        Ui.actions(this, new Ui.Head(Covers.of(this, bk.id, bk.title, "", 44, 66), bk.title, who), items, w -> {
+            EditInfo.Of of = b == null ? null : ReadLib.info(this, b);
+            if (w == 0) { if (of != null) EditInfo.show(this, of, this::show); }
+            else if (w == 1) { if (of != null) CoverPick.show(this, of.cover, this::show); }
+            else if (w == 2) bookContents(bk);
+            else if (w == 3) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 1 ? 0 : 1).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
+            else if (w == 4) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
+            else if (w == 5) ratingsDialog(bk);
             else Ui.dialog(this).setTitle("Delete “" + bk.title + "”?").setMessage("The book is removed from the phone (the PC keeps its copy).")
                     .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); English.forget(bk.id); Stress.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
         });
-    }
-
-    private void renameBook(BookInfo bk) {
-        android.widget.EditText in = Ui.input(this, bk.title, "Title");
-        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-        LinearLayout box = Ui.col(this);
-        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
-        box.addView(in);
-        Ui.dialog(this).setTitle("Rename the book").setView(box)
-                .setPositiveButton("Rename", (d, i) -> {
-                    String t = in.getText().toString().trim();
-                    app.prefs().edit().putString("btitle_" + bk.id, t).apply();     // "" = back to the book's own title
-                    show();
-                })
-                .setNegativeButton("Cancel", null).show();
-    }
-
-    /** The cover of a book, large, on the whole screen (a tap closes it). */
-    void showCover(BookInfo bk) {
-        File cf = Covers.file(bk.id);
-        android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        android.widget.ImageView iv = new android.widget.ImageView(this);
-        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        iv.setBackgroundColor(0xF2000000);
-        android.graphics.Bitmap bm = cf.length() > 200 ? android.graphics.BitmapFactory.decodeFile(cf.getPath()) : null;
-        if (bm == null) { Ui.toast(this, "This book has no cover picture"); return; }
-        iv.setImageBitmap(bm);
-        iv.setContentDescription("Cover of " + bk.title + ", tap to close");
-        iv.setOnClickListener(v -> d.dismiss());
-        d.setContentView(iv);
-        d.setOnDismissListener(x -> iv.setImageDrawable(null));
-        d.show();
     }
 
     /** The page of one book: where you are, Continue, contents, rename, delete (like the PC's Library). */
@@ -1302,9 +1270,9 @@ public final class MainActivity extends Activity {
                     l.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 12));
                     android.app.Dialog[] d = new android.app.Dialog[1];
                     int now = app.prefs().getFloat("rf_" + bk.id, 0) > 0 ? Reader.position(bk.id)[0] : -1;
-                    View cur = Contents.rows(this, l, b, now, wc, k -> { String s = rows == null || k + 1 >= rows.size() ? "" : rateShort(rows.get(k + 1)); return s.equals("–") ? "" : s; }, k -> { Ui.dismiss(d[0]); openAt(bk, k); });
+                    View cur = Contents.rows(this, l, b, now, wc, k -> rows != null && k + 1 < rows.size() && rows.get(k + 1).words > 0 ? Ease.small(this, rows.get(k + 1).wordsPct()) : null, k -> { Ui.dismiss(d[0]); openAt(bk, k); });
                     android.widget.ScrollView sv = Ui.scroll(this, l);
-                    d[0] = Ui.sheet(this, "Contents", sv, true);
+                    d[0] = Ui.sheet(this, new Ui.Head(null, "Contents", bk.title), sv, true);
                     if (cur != null) sv.post(() -> sv.scrollTo(0, Math.max(0, cur.getTop() - sv.getHeight() / 3)));
                 });
             } catch (IOException | RuntimeException e) { app.post(() -> Ui.toast(this, "Could not open the book")); }
@@ -1475,7 +1443,7 @@ public final class MainActivity extends Activity {
             final PcVideos.Series s = bs; final PcVideos.Item i = bi;
             float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
             String sub = i.label() + " · " + (dur > 30 ? Ui.time(Math.max(0, dur - i.pos)) + " left" : "at " + Ui.time(i.pos)) + (i.copy ? " · on the phone" : " · from the PC");
-            Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, "poster:" + i.id, "cover:" + i.sid), "Continue watching", s.name, sub, dur > 30 ? (float) (i.pos / dur) : 0f, v -> playPc(s, i)));
+            Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, "poster:" + i.id, "cover:" + i.sid), "Continue watching", SeriesPage.shown(s.name), sub, dur > 30 ? (float) (i.pos / dur) : 0f, v -> playPc(s, i)));
         }
     }
 
@@ -1496,49 +1464,68 @@ public final class MainActivity extends Activity {
         for (PcVideos.Series x : pcSeries()) if (x.key.equals(key)) found = x;
         if (found == null) return null;
         final PcVideos.Series s = found;
-        LinearLayout l = Ui.col(this);
-        l.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 24));
-        l.addView(backRow("Watch", () -> { openPc = null; show(); }));
+        WatchLib.S lib = WatchLib.series(this, java.util.Collections.singletonList(s)).get(0);
+        Map<String, Integer> knows = SeriesPage.known(this, app.lang());
         PcVideos.Item n = s.next();
-        int done = s.done();
-        boolean film = s.eps.size() == 1;
-        Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, s.pictures()), done == s.eps.size() ? "Watch again" : n.pos > 5 ? "Continue" : "Play", s.name,
-                (film ? "" : n.label() + " · ") + (n.pos > 5 && !n.done ? "at " + Ui.time(n.pos) + " · " : "") + (n.copy ? "on the phone" : "from the PC"), done / (float) s.eps.size(), v -> playPc(s, n)), 12);
-        if (PcVideos.offline) Ui.add(l, Ui.hint(this, "The PC does not answer now: only the episodes on the phone play."), 8);
-        View subsForAll = film ? null : Kit.assist(this, "Subtitles for all…", "Subtitles for every episode in one go", false, v -> SeasonSubs.pc(this, s, this::findSubs, this::makeSubs));
+        SeriesPage p = new SeriesPage(this);
+        p.name = lib.name;
+        p.film = s.eps.size() == 1;
+        p.done = s.done();
+        p.next = s.eps.indexOf(n);
+        p.known = lib.known >= 0 ? lib.known : knows.getOrDefault(n.id, -1);
+        p.more = lib.cards > 0 ? lib.cards + (lib.cards == 1 ? " card made" : " cards made") : "";
+        List<String> frames = new ArrayList<>();
+        for (int k = 0; k < s.eps.size() && frames.size() < 12; k++) frames.add("poster:" + s.eps.get(Math.floorMod(p.next + k, s.eps.size())).id);
+        p.info = WatchLib.info(s.name, lib.pc, java.util.Arrays.asList(s.pictures()), frames, () -> { });
+        StringBuilder hints = new StringBuilder(s.eps.size() + " video files, e.g. ");
+        for (int k = 0; k < Math.min(3, s.eps.size()); k++) hints.append(k > 0 ? "; " : "").append(s.eps.get(k).name);
+        p.info.hints = hints.toString();
+        p.wide = new String[]{"poster:" + n.id, "cover:" + n.sid};
+        p.tall = s.pictures();
+        p.back = () -> { openPc = null; show(); };
+        p.play = () -> playPc(s, n);
+        p.resume = (p.done == s.eps.size() ? "Watch again" : n.pos > 5 && !n.done ? "Go on" : "Play") + (p.film ? "" : "  ·  " + n.label()) + (n.pos > 5 && !n.done ? "  ·  " + Ui.time(n.pos) : "");
+        if (PcVideos.offline) p.offline = "The PC does not answer now: only the episodes on the phone play.";
         List<PcVideos.Item> next = s.toCopy(3), all = new ArrayList<>();
         long size = 0;
         for (PcVideos.Item i : s.eps) if (!i.copy) { all.add(i); size += i.size; }
-        if (!all.isEmpty() && !film) {
-            List<View> acts = new ArrayList<>();
-            if (!next.isEmpty() && next.size() < all.size()) acts.add(Kit.assist(this, "↓ Next " + next.size(), "Copy the next episodes to the phone", true, v -> copyPc(next)));
-            long sz = size;
-            acts.add(Kit.assist(this, "↓ All " + all.size() + " (" + Ui.size(size) + ")", "Copy every episode not on the phone yet", next.isEmpty(), v ->
-                    Ui.dialog(this).setTitle("Copy " + all.size() + " episodes?").setMessage(Ui.size(sz) + " goes to the phone. " + Ui.size(app.videoDir().getUsableSpace()) + " is free.").setPositiveButton("Copy", (d, w) -> copyPc(all)).setNegativeButton("Cancel", null).show()));
-            acts.add(Kit.assist(this, "Condensed audio", "Only what is said, as sound to listen to", false, v -> condensedPc(s)));
-            int keep = Convert.keeps(s.key);
-            acts.add(Kit.assist(this, keep > 0 ? "Keeps " + keep : "Keep next ones…", "Keep the next episodes on the phone by itself", false, v -> {
-                int[] ns = {0, 1, 2, 3, 5};
-                String[] names = {"No, I copy them myself", "The next one", "The next 2", "The next 3", "The next 5"};
-                int on = 0;
-                for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
-                Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); Convert.upkeep(this, app.lang()); show(); });
-            }));
-            acts.add(subsForAll);
-            if (s.copies() > 0) acts.addAll(copyActs(s));
-            Kit.add(l, strip(acts), 12);
-        } else if (s.copies() > 0) {
-            List<View> acts = copyActs(s);
-            if (subsForAll != null) acts.add(0, subsForAll);
-            Kit.add(l, strip(acts), 12);
+        final long sz = size;
+        Runnable copyAll = () -> Ui.dialog(this).setTitle(p.film ? "Copy this film?" : "Copy " + all.size() + " episodes?").setMessage(Ui.size(sz) + " goes to the phone. " + Ui.size(app.videoDir().getUsableSpace()) + " is free.").setPositiveButton("Copy", (d, w) -> copyPc(all)).setNegativeButton("Cancel", null).show();
+        if (!next.isEmpty() && !p.film) p.acts.add(new SeriesPage.Act(R.drawable.ic_mn_down, next.size() == 1 ? "Copy the next" : "Copy next " + next.size(), "Copy the next episodes to the phone", () -> copyPc(next)));
+        if (p.film && !all.isEmpty()) p.acts.add(new SeriesPage.Act(R.drawable.ic_mn_down, "Copy", "Copy the film to the phone, " + Ui.size(size), copyAll));
+        if (!p.film) p.acts.add(new SeriesPage.Act(R.drawable.ic_pl_cc, "Subtitles", "Subtitles for every episode in one go", () -> SeasonSubs.pc(this, s, this::findSubs, this::makeSubs)));
+        p.acts.add(new SeriesPage.Act(R.drawable.ic_rd_listen, "Only the talk", "Condensed audio: only what is said, as sound to listen to", () -> condensedPc(s)));
+        int keep = Convert.keeps(s.key);
+        if (!p.film) p.acts.add(new SeriesPage.Act(keep > 0 ? R.drawable.ic_mn_check : R.drawable.ic_pl_repeat, keep > 0 ? "Keeps " + keep : "Keep next", "Keep the next episodes on the phone by itself", () -> {
+            int[] ns = {0, 1, 2, 3, 5};
+            String[] names = {"No, I copy them myself", "The next one", "The next 2", "The next 3", "The next 5"};
+            int on = 0;
+            for (int k = 0; k < ns.length; k++) if (ns[k] == keep) on = k;
+            Ui.choose(this, "Always on the phone (over Wi-Fi; watched copies go)", names, on, k -> { Convert.keep(s.key, ns[k]); Convert.upkeep(this, app.lang()); show(); });
+        }));
+        p.rest.add(new SeriesPage.Act(0, "Edit the details", "Name, stars, level, tags, description", () -> EditInfo.show(this, p.info, this::show)));
+        p.rest.add(new SeriesPage.Act(0, "Cover: change it", "", () -> CoverPick.show(this, p.info.cover, this::show)));
+        if (!all.isEmpty() && !p.film) p.rest.add(new SeriesPage.Act(0, "Copy all " + all.size() + " to the phone", Ui.size(size), copyAll));
+        if (s.copies() > 0) {
+            if (s.eps.size() > 1) p.rest.add(new SeriesPage.Act(0, "Take watched copies off the phone", "They stay on the PC", () -> tidyPc(s)));
+            p.rest.add(new SeriesPage.Act(0, "Remove from the phone", "Every copy; nothing is deleted on the PC", () -> removeCopies(s)));
         }
         for (PcVideos.Item i : s.eps) {
             float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
-            View pic = Kit.sized(pcPicture(0, i.label(), i.done ? 1f : dur > 30 ? (float) (i.pos / dur) : 0f, "poster:" + i.id), 104, 58);
-            String sub = (i.done ? "✓ watched · " : i.pos > 5 ? "at " + Ui.time(i.pos) + " · " : "") + (i.subs() == 0 && !i.copy ? "no subtitles · " : "") + (i.copy ? "on the phone" : Ui.size(i.size));
-            Ui.add(l, Kit.pictureRow(this, pic, film ? s.name : i.subject(), sub, new CopyButton(i), v -> playPc(s, i), v -> { pcMenu(s, i); return true; }), 8);
+            SeriesPage.Ep e = new SeriesPage.Ep();
+            e.season = i.ep.episode >= 0 ? Math.max(1, i.ep.season) : 0;
+            e.no = i.ep.episode;
+            e.title = i.ep.episode >= 0 ? i.title : i.label();
+            e.done = i.done;
+            e.known = knows.getOrDefault(i.id, -1);
+            e.sub = (i.pos > 5 && !i.done ? dur > 30 ? Ui.time(Math.max(0, dur - i.pos)) + " left · " : "at " + Ui.time(i.pos) + " · " : "") + (i.subs() == 0 && !i.copy ? "no subtitles · " : "") + (i.copy ? "on the phone" : Ui.size(i.size));
+            e.picture = pcPicture(0, i.label(), i.done ? 1f : dur > 30 ? (float) (i.pos / dur) : 0f, "poster:" + i.id);
+            e.end = new CopyButton(i);
+            e.play = () -> playPc(s, i);
+            e.menu = () -> pcMenu(s, i);
+            p.eps.add(e);
         }
-        return Ui.scroll(this, l);
+        return p.view();
     }
 
     // ---------------------------------------------------------------- podcasts (21 Dec 2026)
@@ -1575,9 +1562,11 @@ public final class MainActivity extends Activity {
         List<String> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
         names.add("▶  Play from the start"); acts.add(() -> PcPods.play(this, e, 0));
         names.add(e.copy ? "Take it off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (e.copy) { PcPods.drop(e); show(); } else PcPods.copy(this, java.util.Collections.singletonList(e)); });
+        names.add("Add to the listening queue"); acts.add(() -> Later.pod(this, e, false, this::changed));
+        names.add("Play it next\nIn the listening queue"); acts.add(() -> Later.pod(this, e, true, this::changed));
         if (e.here != null) { names.add(e.done ? "Mark as not heard" : "Mark as heard"); acts.add(() -> { markWatched(e.here, !e.done); show(); }); }
         if (e.here != null && !e.lines()) { names.add("Make a transcript…"); acts.add(() -> makeSubs(e.here)); }
-        Ui.choose(this, e.title, names.toArray(new String[0]), -1, k -> acts.get(k).run());
+        Ui.actions(this, new Ui.Head(Kit.sized(podPicture(e.show, 0f), 52, 52), e.title, e.show.title), names.toArray(new String[0]), k -> acts.get(k).run());
     }
 
     private String podFind = "";
@@ -1585,6 +1574,8 @@ public final class MainActivity extends Activity {
     private View podcasts(LinearLayout l) {
         List<PcPods.Show> ss = pods();
         jobsCard(l);
+        View waits = Later.card(this, this::changed);
+        if (waits != null) Ui.add(l, waits, 14);
         if (ss.isEmpty()) {
             Kit.add(l, Kit.actionCard(this, "Find podcasts", "For learners, by name, or the most heard ones. New episodes come to the phone by themselves.", "Find", v -> PodFind.open(this)));
             if (app.pc() == null) Kit.add(l, Kit.actionCard(this, "Link the PC", "Its podcasts and the condensed audio of your series then show here too, to stream or to copy.", "Link", v -> toSettings()));
@@ -1820,13 +1811,6 @@ public final class MainActivity extends Activity {
                 v -> removeVideos(gone.size() == 1 ? "“" + vtitle(gone.get(0)) + "”" : gone.size() + " videos without a file", gone, null)), 12);
     }
 
-    private List<View> copyActs(PcVideos.Series s) {
-        List<View> acts = new ArrayList<>();
-        if (s.eps.size() > 1) acts.add(Kit.assist(this, "Tidy up", "Take watched copies off the phone", false, v -> tidyPc(s)));
-        acts.add(Kit.assist(this, "Remove from the phone", "Take every copy of this series off the phone", false, v -> removeCopies(s)));
-        return acts;
-    }
-
     private void tidyPc(PcVideos.Series s) {
         List<PcVideos.Item> old = new ArrayList<>();
         long size = 0;
@@ -1841,9 +1825,11 @@ public final class MainActivity extends Activity {
         names.add("▶  Play from the start"); acts.add(() -> Stream.play(this, i.raw, 0, null, null));
         names.add(i.copy ? "Take the copy off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (i.copy) removeCopy(i); else copyPc(java.util.Collections.singletonList(i)); });
         if (i.subs() > 0) { names.add("Condensed audio to the phone (only what is said)"); acts.add(() -> PcPods.condensed(this, java.util.Collections.singletonList(i))); }
+        String ql = app.lang();
+        names.add("Add to the listening queue\nOnly its sound, after what is in there"); acts.add(() -> Later.put(this, () -> Later.video(i.here != null ? i.here : Stream.link(i.raw, -1, null, null), i.subject(), SeriesPage.shown(s.name), ql, "poster:" + i.id), false, this::changed));
         if (i.here != null) { names.add(i.done ? "Mark as not watched" : "Mark as watched"); acts.add(() -> { markWatched(i.here, !i.done); show(); }); }
         if (i.here != null) { names.add("Find subtitles on the internet"); acts.add(() -> findSubs(i.here)); names.add("Make subtitles…"); acts.add(() -> makeSubs(i.here)); }
-        Ui.choose(this, i.subject(), names.toArray(new String[0]), -1, k -> acts.get(k).run());
+        Ui.actions(this, new Ui.Head(Kit.sized(pcPicture(0, i.label(), 0f, "poster:" + i.id), 84, 48), i.subject(), SeriesPage.shown(s.name)), names.toArray(new String[0]), k -> acts.get(k).run());
     }
 
     private void markWatched(File f, boolean done) {
@@ -2106,7 +2092,7 @@ public final class MainActivity extends Activity {
         Ui.dialog(this).setTitle(Transcribe.name(kind) + " · " + Kit.langName(lang)).setMessage("The sound of this video, made small (about 11 MB an hour), is sent to " + Transcribe.name(kind) + " with your key. The picture stays on the phone. The subtitles are saved next to the video.")
                 .setPositiveButton("Make them", (d, w) -> Transcribe.start(this, f, lang, kind)).setNeutralButton("Other language", (d, w) -> {
                     String[] ls = langList();
-                    Ui.choose(this, "Spoken in the video", Lang.lines(ls), -1, i -> Transcribe.start(this, f, ls[i], kind));
+                    Langs.choose(this, "Spoken in the video", ls, "", l -> Transcribe.start(this, f, l, kind));
                 }).setNegativeButton("Cancel", null).show();
     }
 
@@ -2160,7 +2146,7 @@ public final class MainActivity extends Activity {
 
     private void pickVideoLang(File f) {
         String[] codes = langList();
-        Ui.choose(this, "Which language is this video for?", Lang.lines(codes), Arrays.asList(codes).indexOf(vlang(f)), i -> { setVideoLang(f, codes[i]); show(); });
+        Langs.choose(this, "Which language is this video for?", codes, vlang(f), l -> { setVideoLang(f, l); show(); });
     }
 
     private void setVideoLang(File f, String lang) { app.prefs().edit().putString("vlang_" + f.getName(), lang).apply(); }
@@ -2188,7 +2174,7 @@ public final class MainActivity extends Activity {
         return android.text.TextUtils.join(" · ", t);
     }
 
-    private String showName(List<File> eps) { return vtitle(eps.get(0)); }
+    private String showName(List<File> eps) { return SeriesPage.shown(vtitle(eps.get(0))); }
 
     private View showCard(String key, List<File> eps) {
         File nx0 = nextEpisode(eps);
@@ -2206,7 +2192,7 @@ public final class MainActivity extends Activity {
         View t = Thumbs.tile(this, nx0, showName(eps), 0f);
         t.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 58)));
         Runnable remove = () -> removeVideos("“" + showName(eps) + "” (" + eps.size() + " videos)", new ArrayList<>(eps), null);
-        View.OnClickListener menu = v -> Ui.choose(this, showName(eps), new String[]{"Open", "Remove this series from the phone…"}, -1, k -> { if (k == 1) remove.run(); else { openShow = key; show(); } });
+        View.OnClickListener menu = v -> Ui.actions(this, new Ui.Head(Kit.sized(Thumbs.tile(this, nx0, showName(eps), 0f), 84, 48), showName(eps), sub), new String[]{"Open", "Remove this series from the phone…"}, k -> { if (k == 1) remove.run(); else { openShow = key; show(); } });
         it.setOnLongClickListener(v -> { menu.onClick(v); return true; });
         return withMore(withPicture(it, t), "More for " + showName(eps), menu);
     }
@@ -2222,36 +2208,88 @@ public final class MainActivity extends Activity {
         return row;
     }
 
-    /** The page of one show: its episodes in order, the one to continue with, which are watched (like the PC's series page). */
+    /** The page of one show of the phone: its episodes in order, the one to continue with, which are watched (like the PC's series page). */
     private View showPage(String key) {
         File[] fs = myVideos();
         List<File> eps = fs == null ? null : showGroups(fs).get(key);
         if (eps == null) return null;
-        LinearLayout l = Ui.col(this);
-        int pad = Ui.dp(this, 12);
-        l.setPadding(pad, 0, pad, pad * 2);
-        l.addView(backRow("Watch", () -> { openShow = null; show(); }));
-        int seen = 0;
-        for (File f : eps) if (watched(f)) seen++;
-        final int done = seen;
         File nx = nextEpisode(eps);
         float at = app.prefs().getFloat("vpos_" + nx.getName(), 0);
         boolean going = at > 5 && !watched(nx);
         queueSrc = eps;
-        Ui.add(l, Kit.heroWide(this, Thumbs.tile(this, nx, showName(eps), 0f), done == eps.size() ? "Watch again" : going ? "Continue" : "Play", showName(eps),
-                Player.epOf(nx).label() + (going ? " · at " + Ui.time(at) : "") + " · " + done + " of " + eps.size() + " watched", done / (float) eps.size(), v -> openVideo(nx)), 12);
-        LinearLayout hero = Ui.card(this);
+        String name = vtitle(eps.get(0));
+        Map<String, Object> pc = new HashMap<>();                       // the PC's entry for the same series, when it has it
+        if (app.pc() != null) for (Map<String, Object> x : WatchLib.library(this, app.lang()).values()) if (Shows.key(Json.str(x.get("name"), "")).equals(Shows.key(name))) pc = x;
+        Map<String, Integer> knows = app.pc() == null ? new HashMap<>() : SeriesPage.known(this, app.lang());
+        SeriesPage p = new SeriesPage(this);
+        p.name = showName(eps);
+        p.next = eps.indexOf(nx);
+        for (File f : eps) if (watched(f)) p.done++;
+        p.known = (int) Math.floor(Json.num(Json.obj(pc.get("ease")).get("pct"), -1));
+        p.info = WatchLib.info(name, pc, new ArrayList<>(), new ArrayList<>(), () -> { });
         StringBuilder hn = new StringBuilder(eps.size() + " video files, e.g. ");
         for (int i = 0; i < Math.min(3, eps.size()); i++) hn.append(i > 0 ? "; " : "").append(Player.videoName(eps.get(i)));
-        hero.addView(Details.block(this, "pseries:" + key, "series", showName(eps), hn.toString(), this::show));
-        Ui.add(l, hero, 12);
-        Flow acts = new Flow(this, 8);
-        acts.addView(Kit.assist(this, "Subtitles for all…", "Subtitles for every episode in one go", false, v -> SeasonSubs.phone(this, key, showName(eps), eps, this::findSubs, this::makeSubs)));
-        acts.addView(Kit.assist(this, "Save as a playlist", "Save these episodes as a playlist", false, v -> { List<String> nm = new ArrayList<>(); for (File f : eps) nm.add(f.getName()); newPlaylist(nm, showName(eps)); }));
-        acts.addView(Kit.assist(this, "Remove from the phone…", "Remove this series from the phone", false, v -> removeVideos("“" + showName(eps) + "” (" + eps.size() + " videos)", new ArrayList<>(eps), () -> openShow = null)));
-        Ui.add(l, acts, 12);
-        for (File f : eps) Ui.add(l, videoItem(f, true), 8);
-        return Ui.scroll(this, l);
+        p.info.hints = hn.toString();
+        p.still = () -> Thumbs.tile(this, nx, name, 0f);
+        if (OwnCover.has(p.info.cover.own)) p.tall = new String[]{"own:" + p.info.cover.own};
+        p.back = () -> { openShow = null; show(); };
+        p.play = () -> openVideo(nx);
+        p.resume = (p.done == eps.size() ? "Watch again" : going ? "Go on" : "Play") + "  ·  " + Player.epOf(nx).label() + (going ? "  ·  " + Ui.time(at) : "");
+        p.acts.add(new SeriesPage.Act(R.drawable.ic_pl_cc, "Subtitles", "Subtitles for every episode in one go", () -> SeasonSubs.phone(this, key, showName(eps), eps, this::findSubs, this::makeSubs)));
+        p.acts.add(new SeriesPage.Act(R.drawable.ic_mn_listadd, "Playlist", "Save these episodes as a playlist", () -> { List<String> nm = new ArrayList<>(); for (File f : eps) nm.add(f.getName()); newPlaylist(nm, showName(eps)); }));
+        p.acts.add(new SeriesPage.Act(R.drawable.ic_mn_edit, "Edit", "Edit the details and the cover", () -> EditInfo.show(this, p.info, this::show)));
+        p.rest.add(new SeriesPage.Act(0, "Edit the details", "Name, stars, level, tags, description", () -> EditInfo.show(this, p.info, this::show)));
+        p.rest.add(new SeriesPage.Act(0, "Cover: change it", "", () -> CoverPick.show(this, p.info.cover, this::show)));
+        p.rest.add(new SeriesPage.Act(0, "Remove from the phone…", eps.size() + " videos", () -> removeVideos("“" + showName(eps) + "” (" + eps.size() + " videos)", new ArrayList<>(eps), () -> openShow = null)));
+        for (File f : eps) {
+            Shows.Ep x = Player.epOf(f);
+            double pos = app.prefs().getFloat("vpos_" + f.getName(), 0), dur = app.prefs().getFloat("vdur_" + f.getName(), 0);
+            SeriesPage.Ep e = new SeriesPage.Ep();
+            e.season = x.episode >= 0 ? Math.max(1, x.season) : 0;
+            e.no = x.episode;
+            e.title = app.prefs().getString("vtitle_" + f.getName(), "");
+            if (e.title.equalsIgnoreCase(name)) e.title = "";
+            if (e.title.isEmpty() && e.no < 0) e.title = Shows.pretty(Player.videoName(f));
+            e.done = watched(f);
+            e.known = knows.getOrDefault(Vids.idOf(f), -1);
+            e.sub = videoState(f);
+            e.picture = Thumbs.tile(this, f, vtitle(f), e.done ? 1f : dur > 0 ? (float) Math.min(1, pos / dur) : 0f);
+            e.play = () -> openVideo(f);
+            e.menu = () -> videoMenu(f);
+            p.eps.add(e);
+        }
+        return p.view();
+    }
+
+    /** "at 15:03 of 50:00 · DE, EN · on the PC": one line about a video. */
+    private String videoState(File f) {
+        boolean linked = f.getName().endsWith(".vlink"), streamed = linked && Stream.isStream(f);
+        double at = app.prefs().getFloat("vpos_" + f.getName(), 0), dur = app.prefs().getFloat("vdur_" + f.getName(), 0);
+        List<String> bits = new ArrayList<>();
+        if (watched(f)) bits.add("watched"); else if (at > 5) bits.add(dur > 0 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at)); else if (dur > 0) bits.add(Ui.time(dur));
+        bits.add(subTags(f));
+        if (!streamed && linked && linkSize(f) < 0) bits.add("video not found (add it again)");
+        else if (streamed) bits.add("on the PC");
+        else if (linked) bits.add("in its own folder");
+        return android.text.TextUtils.join(" · ", bits);
+    }
+
+    /** What can be done with one video of the phone. */
+    private void videoMenu(File f) {
+        boolean done = watched(f), streamed = f.getName().endsWith(".vlink") && Stream.isStream(f);
+        List<String> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
+        names.add("Play"); acts.add(() -> openVideo(f));
+        if (app.prefs().getFloat("vpos_" + f.getName(), 0) > 5) { names.add("From the beginning"); acts.add(() -> { app.prefs().edit().putFloat("vpos_" + f.getName(), 0).apply(); openVideo(f); }); }
+        names.add(done ? "Mark as not watched" : "Mark as watched"); acts.add(() -> { markWatched(f, !done); show(); });
+        names.add("Add to a playlist…"); acts.add(() -> addToPlaylist(f));
+        names.add("Add to the listening queue\nOnly its sound, after what is in there"); acts.add(() -> Later.put(this, () -> Later.video(f, vepisode(f).isEmpty() ? vtitle(f) : vepisode(f), vepisode(f).isEmpty() ? "" : vtitle(f), app.lang(), "thumb:" + f.getPath()), false, this::changed));
+        names.add("Find subtitles\nOn the internet, through the PC"); acts.add(() -> findSubs(f));
+        names.add("Make subtitles…\nWith Whisper on the PC, Groq or Azure"); acts.add(() -> makeSubs(f));
+        names.add("Language: " + (vlang(f).isEmpty() ? "not set" : Lang.name(vlang(f)))); acts.add(() -> pickVideoLang(f));
+        if (streamed) { names.add("Copy to the phone\nIt then plays without the PC"); acts.add(() -> Stream.keepCopy(this, f)); }
+        names.add("Remove from the phone…"); acts.add(() -> removeVideos("“" + vtitle(f) + "”", java.util.Collections.singletonList(f), null));
+        String ep = vepisode(f);
+        Ui.actions(this, new Ui.Head(Kit.sized(Thumbs.tile(this, f, vtitle(f), 0f), 84, 48), ep.isEmpty() ? vtitle(f) : ep, ep.isEmpty() ? videoState(f) : vtitle(f)), names.toArray(new String[0]), k -> acts.get(k).run());
     }
 
     // ---- playlists
@@ -2389,26 +2427,7 @@ public final class MainActivity extends Activity {
             mp.topMargin = Ui.dp(this, 8);
             it.addView(mk, mp);
         }
-        it.setOnLongClickListener(v -> {
-            String[] acts = {done ? "Mark as not watched" : "Mark as watched", "Remove from the phone…", "Set language (now: " + (vlang(f).isEmpty() ? "not set" : vlang(f)) + ")", "Find subtitles on the internet (through the PC)", "Add to a playlist…", "Make subtitles (Whisper on the PC, Groq or Azure)…",
-                    streamed ? "Copy to the phone (plays without the PC)" : null};
-            if (acts[6] == null) acts = java.util.Arrays.copyOf(acts, 6);
-            Ui.choose(this, vtitle(f), acts, -1, w -> {
-                if (w == 6) { Stream.keepCopy(this, f); return; }
-                if (w == 2) { pickVideoLang(f); return; }
-                if (w == 3) { findSubs(f); return; }
-                if (w == 4) { addToPlaylist(f); return; }
-                if (w == 5) { makeSubs(f); return; }
-                if (w == 0) {
-                    markWatched(f, !done);
-                } else {
-                    removeVideos("“" + vtitle(f) + "”", java.util.Collections.singletonList(f), null);
-                    return;
-                }
-                show();
-            });
-            return true;
-        });
+        it.setOnLongClickListener(v -> { videoMenu(f); return true; });
         return withMore(withPicture(it, videoTile(f, 104, 58)), "More for " + head, v -> it.performLongClick());
     }
 
@@ -2436,7 +2455,9 @@ public final class MainActivity extends Activity {
         List<View> ts = new ArrayList<>();
         ts.add(Kit.tool(this, R.drawable.ic_q_text, "Look up", "look up a sentence", null, v -> Lookup.open(this, null)));
         ts.add(Kit.tool(this, R.drawable.ic_pl_repeat, "Review", "lines and words that are due: hear, guess, see the answer", null, v -> Review.open(this)));
+        if (app.lang().equals("la")) ts.add(Kit.tool(this, R.drawable.ic_nav_book, "Latin by chapter", "Familia Romana from the start: each chapter's grammar and endings", null, v -> LatinPath.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_q_school, "Grammar", "the grammar points, with what you are learning (from the PC)", null, v -> Grammar.page(this)));
+        if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_mn_edit, "Correct my writing", "write a few sentences: the AI on the PC corrects them and says why", null, v -> Writing.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_q_states, "Word states", "your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", null, v -> wordStates()));
         ts.add(Kit.tool(this, R.drawable.ic_q_chart, "Statistics", "this week and Missing words (from the PC) and your words by state", null, v -> PcLists.stats(this)));
         ts.add(Kit.tool(this, R.drawable.ic_mn_clip, "Clip digest", "short scenes of your videos with one new word each: swipe up for the next", null, v -> Swipe.open(this)));
@@ -2651,6 +2672,8 @@ public final class MainActivity extends Activity {
         String night = Night.last();
         Ui.switchRow(g, "Get ready while charging", "On Wi-Fi, every few hours, without opening the app: the sync, the episodes you keep on the phone, new podcast episodes, articles, the weekly backup."
                 + (night.isEmpty() ? "" : "\n" + night), Night.on(), (b, on) -> { app.prefs().edit().putBoolean("night_on", on).apply(); Night.schedule(this); });
+        Ui.switchRow(g, "Say when the PC is done", "A notification when a transcript, subtitles or a video from the PC is ready and Glossa is not open. Looks every half hour, on Wi-Fi.",
+                Ready.on(), (b, on) -> Ready.enable(this, on));
         Ui.pickRow(g, "Going away", "Take along what you need for a trip", v -> Trip.open(this));
         Ui.add(l, g, 0);
         l.addView(Ui.hint(this, "Exchanged: known and looked-up words, waiting cards, where you stopped in videos and books, and the time you spent watching and reading."));

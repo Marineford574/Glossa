@@ -67,6 +67,8 @@ final class Grammar {
         });
     }
 
+    static void forgetForTest() { CACHE.clear(); }
+
     /** RE with \\w for any letter: Java needs a flag for that, and Android, where it is always so, refuses the flag (until 26 Dec 2026 no point was found in a text on a phone). */
     static Pattern words(String re) {
         int f = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -187,6 +189,7 @@ final class Grammar {
         LinearLayout idea = Ui.col(a);
         Ui.add(l, idea, 8);
         Ui.add(l, GramDeep.media(a, lang, p.id, p.name), 12);
+        if (App.get().pc() != null || !PcMore.raw("refp_" + lang + "_" + p.id).isEmpty()) Ui.add(l, GramBooks.point(a, lang, p.id), 6);
         l.addView(table);
         l.addView(more);
         Dialog[] d = new Dialog[1];
@@ -300,6 +303,10 @@ final class Grammar {
         LinearLayout day = Ui.item(a, "Five minutes", GramDay.says(lang), v -> GramDay.daily(a, lang, () -> { if (five[0] != null) five[0].setText(GramDay.says(lang)); }));
         five[0] = (TextView) day.getChildAt(1);
         Ui.add(l, day, 8);
+        if (lang.equals("la") && a instanceof MainActivity) {
+            int ch = LatinPath.at();
+            Ui.add(l, Ui.item(a, "Latin by chapter", (ch == 0 ? "" : "You are at chapter " + com.batchmine.pocket.core.LatinForms.roman(ch) + ". ") + "Familia Romana from the start: each chapter's grammar and endings", v -> LatinPath.open((MainActivity) a)), 8);
+        }
         ts.add(Kit.tool(a, R.drawable.ic_mn_mic, "Say it yourself", "an English sentence that needs one of your weak points", null, v -> GramDay.make(a, lang, "say", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_mn_edit, "Rewrite", "another tense, the passive, indirect speech", null, v -> GramDay.make(a, lang, "rewrite", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_q_school, "Review", "the points you are learning that are due", due > 0 ? String.valueOf(due) : null, v -> Drill.mixed(a, lang, "reviews", null)));
@@ -309,6 +316,7 @@ final class Grammar {
         ts.add(Kit.tool(a, R.drawable.ic_q_states, "Easy to mix up", "pairs, how to decide, questions", null, v -> GramDay.pairs(a, lang)));
         ts.add(Kit.tool(a, R.drawable.ic_mn_check, "Placement check", "find out which grammar you know already", null, v -> GramDay.placement(a, lang)));
         ts.add(Kit.tool(a, R.drawable.ic_q_chart, "What gives you trouble", "which points you miss most", null, v -> GramDay.trouble(a, lang)));
+        if (App.get().pc() != null || !Json.arr(PcMore.raw("refbooks_" + lang).get("books")).isEmpty()) ts.add(Kit.tool(a, R.drawable.ic_nav_book, "Your grammar books", "the pages of the PDFs on your PC", null, v -> GramBooks.books(a, lang)));
         Ui.add(l, Kit.tools(a, 3, ts), 14);
         l.addView(Kit.chips(a, new String[]{"All", "Learning", "Known", "New"}, filter, i -> { filter = i; Ui.dismiss(d[0]); page(a); }));
         l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 12)));

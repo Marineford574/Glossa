@@ -343,7 +343,7 @@ final class Audiobook {
         } catch (RuntimeException ignored) { /* a phone without it: as loud as it was */ }
     }
 
-    private float speed() { return sp.getFloat("ab_speed", 1f); }
+    private float speed() { return Speeds.book(book.id); }
 
     private void play() {
         want = true;
@@ -502,14 +502,16 @@ final class Audiobook {
         int cur = 2;
         for (int i = 0; i < sv.length; i++) if (Math.abs(sv[i] - speed()) < 0.01f) cur = i;
         Menu.segRow(m.group(), "Speed", sn, cur, i -> {
-            sp.edit().putFloat("ab_speed", sv[i]).apply();
+            Speeds.book(book.id, sv[i]);
             try { if (playing()) mp.setPlaybackParams(new PlaybackParams().setSpeed(sv[i])); } catch (RuntimeException ignored) { }
         });
+        m.item(R.drawable.ic_pl_speed, "This speed for every audiobook", "Otherwise each book keeps its own", null, () -> { Speeds.allBooks(speed()); Ui.toast(a, "Every audiobook plays at " + Player.speedLabel(speed())); });
         int loud = 0;
         for (int i = 0; i < Loud.STEPS.length; i++) if (Math.abs(Loud.STEPS[i] - Loud.boost(Loud.BOOK)) < 0.01f) loud = i;
         Menu.segRow(m.group(), "Volume boost", Loud.NAMES, loud, i -> { sp.edit().putFloat("loud_boost_" + Loud.BOOK, Loud.STEPS[i]).apply(); louder(); });
         int left = (int) Math.max(0, (Listen.sleepAt - System.currentTimeMillis() + 59999) / 60000);
         m.item(R.drawable.ic_mn_moon, "Sleep timer", null, left > 0 ? left + " min left" : "off", this::sleep);
+        if (!key.isEmpty() && here()) m.item(R.drawable.ic_mn_queue, "Add to the listening queue", "With podcasts and episodes, one after the other", null, () -> Later.put(a, () -> Later.book(key, book.title, book.lang), false, null));
         if (synced()) m.item(R.drawable.ic_nav_book, "Read from the page I am on", null, null, () -> { int[] h = page.here(); from(h[1], h[0], 0); });
         else sync(m);
         m.head("");
