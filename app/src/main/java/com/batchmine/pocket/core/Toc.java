@@ -41,6 +41,8 @@ public final class Toc {
     private static final Set<String> PARTS = set("teil buch band part book volume parte libro partie livre tome tomo dio knjiga deel boek часть част книга том resz konyv kotet cast diel kniha knjiga del liber pars volumen βιβλιον βιβλιο μεροσ");
     private static final Set<String> ARTICLES = set("der die das the il lo la le el o a de het");
     private static final Pattern ROMAN = Pattern.compile("m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,4})"), DIGITS = Pattern.compile("\\d{1,3}(st|nd|rd|th|er|re|e|eme|os?|as?)?");
+    /** Any letter. Android's Pattern refuses the flag UNICODE_CHARACTER_CLASS, and Java's own \\w knows only a to z without it. */
+    private static final String LETTER = "[\\p{L}\\p{N}_]";
     /** First, second … in the languages of the app: "Erstes Kapitel", "Capitolo primo". */
     private static final Pattern ORDINAL = Pattern.compile("(" + String.join("|",
             "(erst|zweit|dritt|viert|funft|sechst|siebent|siebt|acht|neunt|zehnt|elft|zwolft|\\w+zehnt|\\w+(zig|ssig|hundert)st)(e|er|es|en|em)",
@@ -52,13 +54,13 @@ public final class Toc {
             "eerste|tweede|derde|vierde|vijfde|zesde|zevende|achtste|negende|tiende|elfde|twaalfde|\\w+tiende|\\w+tigste",
             "(перв|втор|трет|четверт|пят|шест|седьм|восьм|девят|десят|\\w+надцат|двадцат|тридцат|първ|четвърт|пет|седм|осм|девет|десет|\\w+надесет)(ая|ии|ыи|ои|ья|ое|ье|а|и|о|я)",
             "elso|masodik|harmadik|negyedik|otodik|hatodik|hetedik|nyolcadik|kilencedik|tizedik|(tizen|huszon|harminc)\\w+ik|huszadik",
-            "(πρωτ|δευτερ|τριτ|τεταρτ|πεμπτ|εκτ|εβδομ|ογδο|ενατ|δεκατ|ενδεκατ|δωδεκατ)(οσ|η|ον|ο|α)|[α-ω]{1,3}['ʹ΄´]") + ")", Pattern.UNICODE_CHARACTER_CLASS);
+            "(πρωτ|δευτερ|τριτ|τεταρτ|πεμπτ|εκτ|εβδομ|ογδο|ενατ|δεκατ|ενδεκατ|δωδεκατ)(οσ|η|ον|ο|α)|[α-ω]{1,3}['ʹ΄´]").replace("\\w", LETTER) + ")");
     /** One, two …: only after the word, "Kapitel eins" ("un libro" is a book, not the first one). */
-    private static final Pattern CARDINAL = Pattern.compile("eins|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf|zwolf|\\w+zehn|\\w+zig"
+    private static final Pattern CARDINAL = Pattern.compile(("eins|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf|zwolf|\\w+zehn|\\w+zig"
             + "|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty"
             + "|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\\w+dici|dici\\w+|venti\\w*|trenta\\w*|quaranta\\w*"
             + "|un|deux|trois|quatre|cinq|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt(-\\w+)?"
-            + "|dos|tres|cuatro|cinco|seis|siete|ocho|diez|once|doce|trece|catorce|quince|veinte|dois|quatro|sete|oito|dez", Pattern.UNICODE_CHARACTER_CLASS);
+            + "|dos|tres|cuatro|cinco|seis|siete|ocho|diez|once|doce|trece|catorce|quince|veinte|dois|quatro|sete|oito|dez").replace("\\w", LETTER));
     private static final Pattern JA = Pattern.compile("^(第\\s*[0-9０-９一二三四五六七八九十百〇]+\\s*([章話回節]|[部巻編篇]))\\s*[：:　 ]*(.*)$");
     private static final Pattern WORD = Pattern.compile("\\S+"), BETWEEN = Pattern.compile("^[\\s:.,\\-–—·|/]+");
 
