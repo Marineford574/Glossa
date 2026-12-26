@@ -185,7 +185,7 @@ public final class WordStore {
             //noinspection ResultOfMethodCallIgnored
             log.delete();                                                    // (left behind, it would not count: it begins with the id of the file before)
             logged = -1;
-        } catch (IOException e) { id = was; }                               // (no room left: the file before and its log still stand)
+        } catch (IOException e) { id = was; logged = LOG_MOST; }            // (no room left: the file before and its log still stand; the log may end in half a line, so nothing more goes into it and every change tries the whole file)
     }
 
     // ---------------------------------------------------------------- colour

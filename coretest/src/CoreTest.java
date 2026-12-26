@@ -245,6 +245,17 @@ public class CoreTest {
     java.nio.file.Files.write(json.toPath(), "{\"lang\": \"it\", \"kno".getBytes());
     new File(json.getPath() + ".tmp").delete();
     check("word log: outlives a damaged file", Json.write(new WordStore(dir, "it").outgoing()).contains("salvo"), "");
+    // the phone is full for a while: half a line gets into the log, nothing else can be written; what is done once there is room again stays
+    WordStore full = new WordStore(dir, "it"); full.lookedUp("vorher");
+    byte[] half = java.nio.file.Files.readAllBytes(log.toPath());
+    log.delete(); log.mkdir();
+    File tmp = new File(json.getPath() + ".tmp"); tmp.mkdir();
+    full.lookedUp("voll");
+    log.delete(); tmp.delete();
+    java.io.ByteArrayOutputStream torn = new java.io.ByteArrayOutputStream(); torn.write(half); torn.write("{\"do\":\"se".getBytes());
+    java.nio.file.Files.write(log.toPath(), torn.toByteArray());
+    full.lookedUp("nachher1"); full.lookedUp("nachher2");
+    check("word log: nothing is lost after the phone was full", new WordStore(dir, "it").outgoing().equals(full.outgoing()) && Json.write(full.outgoing()).contains("voll"), Json.write(new WordStore(dir, "it").outgoing()));
     WordStore many = new WordStore(dir, "it");
     for (int i = 0; i < 1000; i++) many.lookedUp("w" + i);
     check("word log: never grows long", java.nio.file.Files.readAllLines(log.toPath()).size() <= 401 && new WordStore(dir, "it").outgoing().equals(many.outgoing()), "");
