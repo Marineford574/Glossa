@@ -4,9 +4,7 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import com.batchmine.pocket.core.Json;
@@ -497,13 +495,5 @@ public final class Cards {
         cands.sort((x, y) -> y[0] - x[0]);
         for (int[] c : cands) if (out[c[1]] < 0 && !used[c[2]]) { out[c[1]] = c[2]; used[c[2]] = true; }
         return out;
-    }
-
-    static <T> Spinner spinner(Activity a, List<T> items) {
-        Spinner s = new Spinner(a, Spinner.MODE_DROPDOWN);
-        ArrayAdapter<T> ad = new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, items);
-        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        s.setAdapter(ad);
-        return s;
     }
 }

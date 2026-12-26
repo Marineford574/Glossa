@@ -31,13 +31,14 @@ final class Related {
         String says() { return (sure ? "You know this from " : "Looks like ") + Lang.name(lang) + ": " + word; }
     }
 
-    private static final Map<String, Object[]> INDEX = new HashMap<>();          // language -> {how many words, Cousins}
+    private static final Map<String, Object[]> INDEX = new HashMap<>();          // language -> {which words, Cousins}
 
     private static synchronized Cousins index(String lang) {
         WordStore ws = App.get().store(lang);
         java.util.Set<String> known = ws.knownWords();
         Object[] have = INDEX.get(lang);
-        if (have == null || (Integer) have[0] != known.size()) INDEX.put(lang, have = new Object[]{known.size(), new Cousins(known)});
+        String now = known.size() + "/" + known.hashCode();                       // (26 Dec 2026: only how many: one word for another went unseen)
+        if (have == null || !now.equals(have[0])) INDEX.put(lang, have = new Object[]{now, new Cousins(known)});
         return (Cousins) have[1];
     }
 

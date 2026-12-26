@@ -45,6 +45,21 @@ public class RelatedTest {
         assertTrue(SwipeTest.find(row, "Looks like Croatian: mlijeko") != null);
     }
 
+    /** (26 Dec 2026) one word learnt, another forgotten: as many as before, but not the same ones. */
+    @Test public void oneWordForAnotherIsSeen() {
+        assertEquals("Looks like Croatian: mlijeko", Related.of("sl", "mlijeko", null).get(0).says());
+        WordStore s = app.store("hr");
+        Set<String> gone = new LinkedHashSet<>(Arrays.asList("mlijeko")), come = new LinkedHashSet<>(Arrays.asList("prozor"));
+        s.markUnknown(gone);
+        s.markKnown(come);
+        try {
+            assertTrue(Related.of("sl", "mlijeko", null).isEmpty());
+            assertEquals("Looks like Croatian: prozor", Related.of("sl", "prozor", null).get(0).says());
+        } finally {
+            s.markUnknown(come);
+        }
+    }
+
     @Test public void notOnceSwitchedOff() {
         app.prefs().edit().putBoolean("related_on", false).commit();
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();

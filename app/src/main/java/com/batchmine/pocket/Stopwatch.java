@@ -28,7 +28,6 @@ final class Stopwatch {
     private static boolean paused;                     // paused by a tap on the clock in the bar (until the screen is left)
     private static Busy busy;
     private static long lastActive;
-    private static int unsaved;
     private static final Runnable TICK = new Runnable() {
         @Override public void run() {
             if (kind == null) return;
