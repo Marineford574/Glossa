@@ -67,6 +67,8 @@ final class Grammar {
         });
     }
 
+    static void forgetForTest() { CACHE.clear(); }
+
     /** The points of a language (as the last sync brought them), with your status here laid over the PC's. */
     static List<Point> points(String lang) {
         List<Point> c = CACHE.get(lang);
@@ -293,6 +295,10 @@ final class Grammar {
         LinearLayout day = Ui.item(a, "Five minutes", GramDay.says(lang), v -> GramDay.daily(a, lang, () -> { if (five[0] != null) five[0].setText(GramDay.says(lang)); }));
         five[0] = (TextView) day.getChildAt(1);
         Ui.add(l, day, 8);
+        if (lang.equals("la") && a instanceof MainActivity) {
+            int ch = LatinPath.at();
+            Ui.add(l, Ui.item(a, "Latin by chapter", (ch == 0 ? "" : "You are at chapter " + com.batchmine.pocket.core.LatinForms.roman(ch) + ". ") + "Familia Romana from the start: each chapter's grammar and endings", v -> LatinPath.open((MainActivity) a)), 8);
+        }
         ts.add(Kit.tool(a, R.drawable.ic_mn_mic, "Say it yourself", "an English sentence that needs one of your weak points", null, v -> GramDay.make(a, lang, "say", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_mn_edit, "Rewrite", "another tense, the passive, indirect speech", null, v -> GramDay.make(a, lang, "rewrite", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_q_school, "Review", "the points you are learning that are due", due > 0 ? String.valueOf(due) : null, v -> Drill.mixed(a, lang, "reviews", null)));

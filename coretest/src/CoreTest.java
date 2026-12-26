@@ -338,6 +338,10 @@ public class CoreTest {
     found();
     whichLang();
     lineTape();
+    latinForms();
+    check("word by word: what was corrected", com.batchmine.pocket.core.WordDiff.of("Ich habe gestern nach Hause gegangen.", "Ich bin gestern nach Hause gegangen.", true).toString().equals("[Ich, -habe, +bin, gestern nach Hause gegangen.]"),
+        com.batchmine.pocket.core.WordDiff.of("Ich habe gestern nach Hause gegangen.", "Ich bin gestern nach Hause gegangen.", true));
+    check("letter by letter without spaces", com.batchmine.pocket.core.WordDiff.of("私が学生です", "私は学生です", false).toString().equals("[私, -が, +は, 学生です]"), "");
       youtube();
       dictation();
     }
@@ -817,6 +821,37 @@ public class CoreTest {
   }
 
   /** Lines of several videos in one audio. */
+  /** Endings as in Familia Romana's Grammatica Latina, and drills that ask for nothing of a later chapter. */
+  static void latinForms() {
+    String[][] n = com.batchmine.pocket.core.LatinForms.noun("rēs", "r", "5", "f"), c = com.batchmine.pocket.core.LatinForms.noun("corpus", "corpor", "3", "n");
+    check("latin: rēs", Arrays.deepToString(n).equals("[[rēs, rēs], [rem, rēs], [reī, rērum], [reī, rēbus], [rē, rēbus], [rēs, rēs]]"), Arrays.deepToString(n));
+    check("latin: corpus", Arrays.deepToString(c).equals("[[corpus, corpora], [corpus, corpora], [corporis, corporum], [corporī, corporibus], [corpore, corporibus], [corpus, corpora]]"), Arrays.deepToString(c));
+    String[][][] v = {com.batchmine.pocket.core.LatinForms.verb("cap", "3i", "cēp", "capt", "present"), com.batchmine.pocket.core.LatinForms.verb("aud", "4", "audīv", "audīt", "future"),
+        com.batchmine.pocket.core.LatinForms.verb("voc", "1", "vocāv", "vocāt", "present subjunctive"), com.batchmine.pocket.core.LatinForms.verb("hab", "2", "habu", "habit", "pluperfect")};
+    check("latin: capiō", Arrays.deepToString(v[0]).equals("[[capiō, capior], [capis, caperis], [capit, capitur], [capimus, capimur], [capitis, capiminī], [capiunt, capiuntur]]"), Arrays.deepToString(v[0]));
+    check("latin: audiam, audiēs", Arrays.deepToString(v[1]).equals("[[audiam, audiar], [audiēs, audiēris], [audiet, audiētur], [audiēmus, audiēmur], [audiētis, audiēminī], [audient, audientur]]"), Arrays.deepToString(v[1]));
+    check("latin: vocem, vocēs", Arrays.deepToString(v[2]).equals("[[vocem, vocer], [vocēs, vocēris], [vocet, vocētur], [vocēmus, vocēmur], [vocētis, vocēminī], [vocent, vocentur]]"), Arrays.deepToString(v[2]));
+    check("latin: habueram, habitus eram", v[3][0][0].equals("habueram") && v[3][5][1].equals("habitī erant"), Arrays.deepToString(v[3]));
+    check("latin: what a chapter brings", com.batchmine.pocket.core.LatinForms.fresh(2).toString().equals("[genitive]") && com.batchmine.pocket.core.LatinForms.fresh(20).get(0).equals("future") && com.batchmine.pocket.core.LatinForms.fresh(16).isEmpty(), "");
+    String later = "", thin = "", odd = "";
+    for (int ch = 1; ch <= 35; ch++) for (int k = 0; k < 2; k++) {
+      List<Object> q = com.batchmine.pocket.core.LatinForms.drill(ch, k == 0, 12, new Random(ch));
+      if (q.size() < 6) thin += ch + ":" + q.size() + " ";
+      String js = Json.write(q);
+      if (ch < 19 && js.contains("imperfect, 1st") && ch < 13 || ch < 7 && js.contains("dative") || ch < 21 && js.contains("perfect infinitive") || ch < 27 && js.contains("subjunctive") || ch < 9 && js.contains("pāstor")) later += ch + " ";
+      for (Object o : q) {
+        Map<String, Object> m = Json.obj(o);
+        boolean form = "form".equals(m.get("kind"));
+        if (Json.arr(m.get("want")).isEmpty() || form && (Json.arr(m.get("options")).size() < 3 || !Json.arr(m.get("options")).contains(Json.arr(m.get("want")).get(0)) && Collections.disjoint(Json.arr(m.get("options")), Json.arr(m.get("want"))))) odd += js;
+        if ("cell".equals(m.get("kind"))) { List<Object> at = Json.arr(m.get("cell")); if (!Json.arr(Json.arr(m.get("table")).get((int) Json.num(at.get(0), 0))).get((int) Json.num(at.get(1), 0)).equals(Json.arr(m.get("want")).get(0))) odd += Json.write(m); }
+      }
+    }
+    check("latin drills: nothing of a later chapter", later.isEmpty(), later);
+    check("latin drills: enough of them in every chapter", thin.isEmpty(), thin);
+    check("latin drills: each can be answered", odd.isEmpty(), odd);
+    check("latin: chapters in Roman numbers", com.batchmine.pocket.core.LatinForms.roman(34).equals("XXXIV") && com.batchmine.pocket.core.LatinForms.number("xix") == 19 && com.batchmine.pocket.core.LatinForms.number("no") == 0, "");
+  }
+
   static void lineTape() throws Exception {
     File f = File.createTempFile("tape", ".wav");
     short[] one = new short[44100], two = new short[8000];

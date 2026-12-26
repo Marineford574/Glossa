@@ -131,6 +131,8 @@ public final class Reader extends Activity {
         size = sp.getFloat(app.lk("fs"), sp.getFloat("fs", 19));
         chapter = Math.max(0, Math.min(sp.getInt("rc_" + id, 0), book.chapters.size() - 1));
         firstPara = Math.max(0, sp.getInt("rp_" + id, 0));
+        int to = getIntent().getIntExtra("chapter", -1);                        // opened at a chapter (Latin by chapter)
+        if (b == null && to >= 0 && to < book.chapters.size() && to != chapter) { chapter = to; firstPara = 0; }
         if (sp.getBoolean("rd_awake", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         Ui.bars(this);
