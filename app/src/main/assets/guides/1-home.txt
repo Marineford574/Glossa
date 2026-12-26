@@ -1,0 +1,238 @@
+// How these files are written: core/GuideText.java
+
+# around = Around Glossa
+group: Home
+on: page:first
+open: Home
+
+## Welcome to Glossa
+This is a short walk around the app. OK goes to the next step, Back to the one before, and Skip guide closes it.
+Every page explains itself like this the first time you open it. A tap on “1 of …” lists all the steps, so you can go straight to one.
+
+## The four tabs
+at: #tabs
+Everything is in one of these four. Tap the tab you are on again to go back to its first page.
+A quick swipe sideways goes to the tab beside it.
+- Home :: What to go on with, what waits today, and your week. :: #home
+- Read :: Your books, articles, and books for your level. :: #books
+- Watch :: Series, films, YouTube and podcasts. :: #videos
+- Words :: Your words, reviews, grammar and the tools around them. :: #words
+
+## The language you learn
+at: Language: *
+Everything in the app is for one language at a time: books, videos, words and cards.
+Tap for all languages, swipe it sideways for the next one, or hold it for the one you had before.
+
+## The PC
+at: *Tap for more | Not linked to the PC
+Glossa on the PC and on the phone exchange words, cards and where you stopped. A green dot means that the PC answers.
+Tap it to sync now, for the remote of the PC's player, or to take things along for a trip. Without a PC it says “Link PC”.
+
+## Search
+at: Search
+One search for everything: words, videos, podcasts, books, settings, and every line of the subtitles and books on this phone.
+
+## Settings
+at: Settings
+Look, dictionaries, cards, backup and the rest. All guides are listed there too, under Guides.
+
+## The guide of a page
+at: Guide to this page
+This ? opens the guide of the page you are on, whenever you want it again. Panels have one in their top line.
+If you don't want guides to open by themselves, switch that off here in the first step of any guide, or in Settings → Guides.
+
+# home = Home
+group: Home
+on: page:home
+open: Home
+
+## Go on where you stopped
+at: Continue * | Nothing open yet
+The video, book or podcast you had open last, at the place where you stopped. The one before it stands under it as a row.
+Nothing is here before you have opened something.
+
+## What waits today
+at: Today^ | about * min
+when: Today
+Everything that waits in this language, with about how long it takes: lines to review, AnkiDroid cards, the Mining queue and the Card tray.
+- Start :: Begins with the first one. After each one the list is shorter.
+- ?Go on :: The same, once you have done something today.
+
+## A session of 10, 20 or 30 minutes
+at: I have
+when: I have
+Say how much time you have and Glossa makes a plan of it: reviews first, then some grammar, reading and watching.
+Its card then shows the step you are at. Start opens it, Skip leaves it out.
+
+## Your goals
+at: Your goals today+
+when: Your goals today
+Cards made and minutes watched and read today, against the goals set on the PC, and how many days in a row you made a card.
+
+## This week
+at: This week+
+Minutes watched and read on each of the last seven days.
+- Calendar :: All months, with what you did on each day.
+A tap on a day opens that day in the calendar.
+
+## Link the PC
+at: Link the PC
+when: Link the PC
+Glossa works without the PC. With it you also get its videos and books, its AI, and one list of words on both.
+
+## Tools
+at: Look up a sentence: *^
+auto: yes
+
+## Lines without a card
+at: Lines without a card .. Hear them as one audio
+when: Lines without a card
+Lines you marked with ★, played again or looked a word up in, and made no card of. Tap a video for its lines.
+- Hear them as one audio :: Puts them in one sound file, for a walk.
+
+## Words that keep coming up
+at: Words that keep coming up+
+when: Words that keep coming up
+Words you do not know that came up in two or more of your videos. Tap one to look it up and make a card.
+
+## What to read next
+at: What to read next+
+when: What to read next
+Books that suit what you know now.
+- More :: All readers and classics.
+
+## Continue from the PC
+at: Continue from the PC+
+when: Continue from the PC
+What you had open on the PC. A tap goes on with it here, at the same place.
+
+# history = History
+group: Home
+on: page:home/history
+open: Home/History
+
+## What you watched, heard and read
+Everything you did here and on the PC, day by day, newest first. With the PC off you see the list as it was at the last time.
+- Everything, Watched, Heard, Read :: Choose what the list shows. :: Everything
+
+## Open something again
+Tap an entry to open it: a video plays, a book opens where you were. If it is only on the PC, it is streamed or copied first.
+- ?Show more :: Older entries.
+
+# calendar = Calendar
+group: Home
+on: sheet:Calendar
+open: Home > Calendar
+
+## The month
+at: Mo ; Today
+Each day has the time you spent with your languages and how many cards you made. Darker days had more.
+The arrows go to the month before and the next one, and Today comes back.
+
+## One day
+Tap a day to see what you watched, heard and read on it and the cards you made. Tap a video or a book there to open it.
+
+# search = Search everything
+group: Home
+on: sheet:Search
+open: Home > Search
+
+## One search for everything
+at: A title, a word, a line, a setting
+Type a part of what you look for. Accents and capitals do not matter.
+
+## What it finds
+Results are in groups: words, videos, podcasts, books and settings, then the lines on this phone that have it.
+- ?Search the lines on the PC :: Looks through every video and book on the PC as well.
+Tap a line of a video to watch it there, or a line of a book to look its words up.
+
+# languages = Changing the language
+group: Home
+on: sheet:Language
+open: Home > Language: *
+
+## Your languages
+The languages you use come first, with how many words you know. The one in use has a tick. Tap another to change to it.
+
+## More languages
+at: More languages
+when: More languages
+All the others Glossa knows. A tap starts one: its books, videos, words and cards are kept apart from the rest.
+
+## Quicker ways
+Swipe the language name at the top of any page sideways for the next language, or hold it for the one you had before.
+
+# pc = The link to the PC
+group: Home
+on: pcsheet
+open: Home > *Tap for more
+
+## Is the PC there?
+At the top you see whether the PC answers, and under it when things were synced last. Glossa syncs by itself when it is opened.
+
+## What you can do
+- ?Sync now :: Exchange words, cards and places right away.
+- ?Remote :: Play, pause and step the player on the PC from the phone.
+- ?Going away… :: Copy what you need for a trip.
+- ?Look again :: Asks the PC again whether it is there.
+- Link settings :: The address of the PC and how the phone syncs.
+
+# remote = Remote for the PC
+group: Home
+on: remote
+open: Watch/Discover > Remote
+
+## The player on the PC
+This page controls what plays on the PC: play and pause, the line before and after, louder and quieter. The line being said stands on it, and you can mine it.
+- ↻ :: Loads the page again when it got stuck.
+- ✕ :: Closes it. The video goes on.
+
+## The small bar
+While something plays on the PC, a bar with the line stands over the four tabs, on every page.
+- Mine :: The words of the line, to make a card. :: -
+
+# trip = Going away
+group: Home
+on: sheet:Going away, *
+open: Home > *Tap for more > Going away…
+
+## How long will you be away?
+at: How long will you be away?+
+Glossa picks episodes, podcasts and books for as many days, from what you are in the middle of.
+
+## Take along
+at: Take along+
+Tick what should come. Under the list you see how much it is and how much room the phone has.
+- Copy it to the phone :: Starts the copies. You can close the panel, it goes on.
+
+## Without internet
+at: Works without internet+ ; Not without internet or the PC*
+What you can still do on the way, and what has to wait. Cards you make wait on the phone and go over at the next sync.
+
+# lookup = Look up a sentence
+group: Home
+on: sheet:Look up a sentence
+open: Home > Look up a sentence
+
+## Type or paste
+at: Type or paste a sentence
+A word or a whole sentence, for example from a chat or a web page.
+- Read a picture instead… :: Takes the text from a photo or a screenshot.
+- Show the words :: Shows the sentence with your word colours. Tap a word for its meanings and a card.
+
+## Your own sentences
+Under the sentence you see lines of your books and subtitles with the word you tapped. The ones with no other new word come first.
+- ?▶ Hear these lines :: Plays them one after the other.
+
+# tile = Look up from any app
+group: Home
+on: sheet:Look up a word
+open: Tile
+how: the tile “Look up” in Android's quick settings (Settings → Dictionaries → Look up from any app)
+
+## A word from anywhere
+at: A word or a sentence
+This small window opens over any other app: from the tile in Android's quick settings, or when you select text and choose Glossa.
+- Paste :: Looks up what you copied.
+- Look up :: Looks up what you typed.
+If it is a sentence, tap a word in it.

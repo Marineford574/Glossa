@@ -46,7 +46,7 @@ import java.util.Set;
  * screen. Swipe up for the next one, tap to keep the word. The clips come from the subtitles on the phone, and from the PC's videos when it
  * answers (its list of common words you do not have yet, looked up in its sentence search).
  */
-public final class Swipe extends Activity {
+public final class Swipe extends Activity implements Guide.Host {
     /** One clip with its new word. */
     static final class Item {
         final Clips.Clip clip;
@@ -491,6 +491,8 @@ public final class Swipe extends Activity {
         if (code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_PAGE_UP) { swipe(false); return true; }
         return super.onKeyDown(code, e);
     }
+
+    @Override public void guide(boolean open) { if (at >= 0 && at < items.size() && open != held) hold(open); }
 
     @Override protected void onPause() { super.onPause(); film.pause(); h.removeCallbacksAndMessages(null); Stopwatch.stop(); }
 

@@ -144,6 +144,7 @@ final class SwipeQueue {
             Ui.edges(root);
             d.setOnDismissListener(x -> { stopSound(); if (closed != null) closed.run(); });
             try { d.show(); } catch (RuntimeException ignored) { return; }
+            Guide.on(d, "miningqueue");
             draw();
         }
 

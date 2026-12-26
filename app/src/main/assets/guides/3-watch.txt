@@ -1,0 +1,389 @@
+# watch = Watch: the first page
+group: Watch
+on: page:watch
+open: Watch/Home
+
+## The five pages of Watch
+at: Library^
+- Home :: What to go on with, and the newest from your PC.
+- Library :: All series and films, on the PC and on the phone.
+- Podcasts :: Yours, and series as sound only.
+- Up next :: The next episode of everything you have started.
+- Discover :: YouTube, your lists, search in all lines.
+
+## Go on watching
+at: Continue watching^
+when: Continue watching
+The video you had open last, with how much is left. A tap plays it from there.
+
+## From your PC
+at: From your PC+ | On the PC (it does not answer now)+
+when: From your PC | On the PC (it does not answer now)
+The series you watched last, or that suit you next. They play over the Wi-Fi without being copied. Tap one for its page.
+- ?Library :: All of them.
+
+## Coming next
+at: Coming next+
+when: Coming next
+Series you follow with a new episode soon, with the day it comes out.
+
+## Clip digest
+at: Clip digest^
+when: Clip digest
+Short scenes of your videos, each with one word that is new to you. Swipe up for the next one.
+
+## Something to hear
+at: Podcasts^ | Listen+
+when: Yours, and the condensed audio of your series
+Your listening queue and your podcasts, for when you cannot look at the screen.
+
+# library = Library
+group: Watch
+on: page:watch/library
+open: Watch/Library
+
+## Find a series
+at: Find a series+
+when: Find a series
+Type a part of the name. The lists under it show for example only what you are in the middle of, or what is new.
+
+## Order, filter and look
+at: Sorted by: * ; Filter the series ; Posters ; Wide pictures ; List
+when: Sorted by: *
+- Sorted by :: What to watch next, by name, by how easy it is and more. :: Sorted by: *
+- ?Filter :: Only one level or tag. :: Filter the series
+- Posters, Wide pictures, List :: Three ways to show them. :: Posters
+
+## The series
+at: From your PC+
+when: From your PC
+Tap a series for its page with all episodes. The number on a poster is how many of its words you know.
+- Refresh :: Asks the PC for new videos.
+
+## Your own videos
+at: Add a video .. New playlist
+when: Add a video
+- + Add a video :: A video of the phone. Choose its subtitle files together with it. :: Add a video
+- ?YouTube link :: Downloads a video from its address, with subtitles. :: Download a video from YouTube
+- Folder :: All videos of a folder, also new ones later. :: Add a folder
+- Playlist :: Your own list, to play one after the other. :: New playlist
+
+## What is on the phone
+at: On this phone+
+Series, single videos and playlists kept on this phone. Hold a video or tap its ⋮ for everything you can do with it, such as finding subtitles.
+
+# watchsort = Sort the series
+group: Watch
+on: sheet:Sort the series
+open: Watch/Library > Sorted by: *
+
+## What comes first
+at: Watch next: *
+“Watch next” puts the series you are in first, then new ones that suit you. The other choices order by one thing only.
+
+# series = The page of a series
+group: Watch
+on: page:watch/series
+open: Series
+
+## Play
+at: ▶ *
+Goes on where you stopped, or starts the next episode. Under it is how many you have watched.
+
+## The series itself
+at: Cover of *, change it ; Edit the details and the cover ; More for “*
+- The cover :: Tap it for another picture. :: Cover of *, change it
+- The pencil :: Name, stars, level, tags, description. :: Edit the details and the cover
+- The three dots :: Copy or remove all episodes, and more. :: More for “*
+Tap the stars to rate it.
+
+## What you can do with it
+at: Copy the next*^ | Subtitles^
+auto: yes
+- ?Copy next * | Copy the next :: + They then play without the PC.
+- ?Keep next :: + As you watch, new ones come and watched ones go.
+- ?Only the talk :: + Good for a walk.
+- ?Subtitles :: +
+
+## How hard it is
+at: *words known*
+when: *words known*
+How many of the words said in it you know.
+
+## What it is about
+at: No details yet
+when: No details yet
+Get a description, tags and a cover from the internet, or write them yourself.
+
+## Episodes
+at: Episodes+
+when: Episodes
+Tap an episode to play it. A tick means watched. With more than one season, choose it at the top.
+- ?↓ :: Copies one episode to the phone. A tap on its ✓ takes the copy off again. :: Copy to the phone*
+- ⋮ :: Play from the start, mark as watched, find or make subtitles, add to the listening queue. Holding the episode does the same. :: More for Episode *
+
+# seasonsubs = Subtitles for all episodes
+group: Watch
+on: sheet:Subtitles for *
+open: Series > Subtitles
+
+## Which episodes
+at: All seasons^ | Also where there are some
+Choose a season or all. Those that already have subtitles are left out unless you tick “Also where there are some”.
+
+## Find them
+at: Find *
+Looks on the internet and checks that the file is for the right episode and as long as the video. It goes on when you close this.
+
+## If one does not fit
+Afterwards the list says what was found. Tap an episode to try another file, take it away, choose from a list or have subtitles made from the sound.
+
+# playlist = A playlist
+group: Watch
+on: page:watch/playlist
+open: Playlist
+
+## Your own list
+Its videos play one after the other. Tap one to start there.
+- Edit the list :: Move videos up and down or take them out.
+- Rename :: Gives the list another name.
+- Delete :: Only the list goes, the videos stay.
+To add one, hold a video of the phone and choose “Add to a playlist…”.
+
+# podcasts = Podcasts
+group: Watch
+on: page:watch/podcasts
+open: Watch/Podcasts
+
+## Go on
+at: Continue listening^
+when: Continue listening
+The episode you are in. The big button plays it from where you stopped.
+
+## The listening queue
+at: Listening queue, *
+when: Listening queue, *
+Podcasts, audiobooks and the sound of videos, one after the other. Tap it to change the order.
+
+## On the phone
+at: Ready on the phone+
+when: Ready on the phone
+Episodes that play without internet.
+
+## Your podcasts
+at: Your podcasts*+
+when: Your podcasts*
+Tap one for its episodes. “Condensed” ones are your series as sound: only what is said, without the silence.
+Hold an episode to add it to the queue, to mark it as heard or to have it written down.
+
+## Find more
+at: Find more podcasts^ | Find podcasts^
+when: Find more podcasts | Find podcasts
+- Find :: Podcasts for learners, by name, or the most heard ones.
+
+# podcast = The page of a podcast
+group: Watch
+on: page:watch/podcast
+open: Podcast
+
+## The next episode
+at: Continue^ | Listen again^ | Next^ | Newest^
+Goes on where you stopped, or plays the newest one.
+
+## Take episodes along
+at: Copy the next episodes to the phone .. Stop following this podcast | Keep the * episodes on the phone by itself
+- ?↓ Next * :: Copies the next ones to the phone. :: Copy the next episodes to the phone
+- Keep new ones… :: How many are always on the phone. They come over Wi-Fi, heard ones go. :: Keep the * episodes on the phone by itself
+- ?Tidy up :: Takes heard copies off the phone. :: Take heard copies off the phone
+- ?Stop following :: The podcast leaves your list. :: Stop following this podcast
+
+## The episodes
+Tap one to play it. The arrow copies it to the phone, a tick means that it is there.
+Hold one for its menu: play from the start, play next, mark as heard, make a transcript.
+
+# findpodcasts = Find podcasts
+group: Watch
+on: sheet:Find podcasts in *
+open: Watch/Podcasts > Find
+
+## Three ways
+at: A name, a topic, or the address of a feed .. Most heard in *
+- Search :: By name or topic, or with the address of a feed. :: Search for podcasts
+- For learners :: Podcasts made for learners, by level. :: Podcasts for learners by level
+- Most heard :: What people there listen to. :: The most heard podcasts there
+
+## Follow one
+Tap a podcast to see its newest episodes. “+ Follow” adds it to your podcasts, here and on the PC.
+
+# podfeed = A podcast you found
+group: Watch
+on: podfeed
+open: Watch/Podcasts > Find > #podcast
+how: Watch → Podcasts → Find → a podcast in the list
+
+## Is it for you?
+What it is about and its newest episodes.
+- Follow :: Adds it to your podcasts. New episodes then come to the phone when you keep new ones. :: Follow | ✓ You follow it
+
+# queue = The listening queue
+group: Watch
+on: sheet:Listening queue
+open: Watch/Podcasts > Listening queue, *
+
+## One after the other
+What is in it plays from the top, also with the screen off. Tap one to play it now.
+- ?▶ Play the queue :: Starts at the top.
+
+## Change the order
+at: Drag to move *
+when: Drag to move *
+Hold the handle at the right and drag. The three dots have play now, move up, move down and take out.
+For an audiobook, tap its minutes to say how long a piece it is.
+
+## Put something in
+Hold a podcast episode, or open the menu of a video or an audiobook, and choose “Add to the listening queue”.
+
+# upnext = Up next
+group: Watch
+on: page:watch/next
+open: Watch/Up next
+
+## The next episodes
+at: Next episodes+ | The next episode of each series*
+One for each series you have started. Tap to play it. The arrow copies it to the phone.
+
+## Coming next
+at: Coming next+
+when: Coming next
+When the next episode of a series comes out, with subtitles or dubbed.
+
+## Playlists
+at: Playlists+
+when: Playlists
+Your own lists of videos. Tap one to open it.
+
+## To watch
+at: To watch^
+when: To watch
+- Open :: Links and titles you kept for later on the PC, and what is up next there.
+
+# towatch = To watch
+group: Watch
+on: sheet:To watch
+open: Watch/Up next > To watch
+
+## Keep something for later
+at: a link or a title to watch later ; + Add to To watch
+Paste a link or type a title. From other apps, Share → Glossa does the same with a link.
+
+## The list
+at: To watch+
+Tap an entry for what you can do with it.
+
+## Up next
+at: Up next+
+when: Up next
+The next episode of the series in progress on the PC.
+
+# discover = Discover
+group: Watch
+on: page:watch/discover
+open: Watch/Discover
+
+## Four tools
+at: Search lines: *^ | Link the PC^
+- ?MyAnimeList :: Your Watching and Plan to watch lists, with how much of each you would understand. :: MyAnime*
+- ?Search lines :: Finds a word or a sentence in every video and book on the PC.
+- ?Saved clips :: Clips you kept, from the PC and the phone.
+- ?Remote :: Controls mpv and the Player on the PC.
+
+## YouTube for you
+at: YouTube for you+
+when: YouTube for you
+Videos like the ones you watch, with subtitles in your language. The percentage is how many of the words you know.
+- ?Refresh :: The PC looks again. This takes a minute or so.
+- For you :: Suggestions from Glossa.
+- ?Recommended, Subscriptions, Watch later :: From your own YouTube channel, when one is set on the PC for this language. :: Recommended
+- + Topic :: Looks for a topic you type. :: Search YouTube for a topic
+Tap a video to download it, to open it in YouTube, or to say “more like this” or “not this one”.
+
+# mal = MyAnimeList
+group: Watch
+on: sheet:MyAnimeList
+open: Watch/Discover > MyAnime*
+
+## Your two lists
+at: Watching^ | Watching
+“Watching” and “Plan to watch” come from your account on the PC. Where Glossa has the subtitles, it says how much you would understand.
+
+# searchlines = Search lines on the PC
+group: Watch
+on: sheet:Search lines on the PC
+open: Watch/Discover > Search lines
+
+## Find a line
+Type a word or a few. Every video and book on the PC is searched.
+Tap a line to go there. If it is in a video on the PC, it is streamed.
+
+# savedclips = Saved clips
+group: Watch
+on: sheet:Saved clips
+open: Watch/Discover > Saved clips
+
+## Your clips
+at: On the phone+
+Moments you saved from the player's menu with “Save a clip”. Tap one to play it.
+
+## On the PC
+at: On the PC+
+when: On the PC
+The clips saved on the PC.
+
+# otherdub = The same episode in another language
+group: Watch
+on: sheet:This episode in another language
+open: Player > Menu > In another language…
+
+## Change the dub
+When the PC has another dub of this episode, it is listed here. It goes on at the line you are on, and Glossa changes to that language.
+Two dubs that were not matched can be linked in the PC's Player.
+
+# digest = Clip digest
+group: Watch
+on: act:Swipe
+open: Clip digest
+
+## One scene, one new word
+Each clip is a line of your own videos with one word that is new to you. It plays round and round.
+- Swipe up :: The next clip. Swipe down for the one before. :: -
+- Tap :: Keeps the word under Words → Saved. A second tap takes it back. :: -
+
+# clips = A word in your videos
+group: Watch
+on: clips
+open: Words > #word > ▶ In your videos
+how: any word card → “▶ In your videos”
+
+## Hear it in real scenes
+Every line of your videos with this word, one after the other. Tap a word in the line for its card.
+
+## The buttons
+when: One after the other
+at: Again ; The clip before ; Play | Pause ; The next clip
+- Again :: This clip once more.
+- The clip before :: Goes back one.
+- The next clip :: Goes on.
+
+## How they play
+at: One after the other^
+when: One after the other
+- One after the other :: The next clip starts by itself.
+- With what is around it :: Also the lines before and after.
+- Listen first :: The text is hidden until you tap.
+- Slower :: At three quarters of the speed.
+
+## Use a line
+when: One after the other
+at: Card from this line ; Open the episode here
+- Card from this line :: A card with this scene.
+- Open the episode here :: Goes on watching from this place.

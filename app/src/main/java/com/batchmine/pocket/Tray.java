@@ -95,8 +95,8 @@ final class Tray {
                 final int at = i;
                 Cards.Request r = l.get(i);
                 String sub = (r.sentence.isEmpty() ? "" : r.sentence.replaceAll("\\s+", " ")) + (r.lang.isEmpty() ? "" : "  [" + r.lang + "]");
-                Ui.srow(g, r.word, sub, Ui.small(a, "Drop", v -> { List<Cards.Request> n = all(); if (at < n.size()) n.remove(at); save(n); Ui.dismiss(d[0]); show(a, changed); if (changed != null) changed.run(); }),
-                        v -> { Ui.dismiss(d[0]); edit(a, at, changed); });
+                Guide.spot(Ui.srow(g, r.word, sub, Ui.small(a, "Drop", v -> { List<Cards.Request> n = all(); if (at < n.size()) n.remove(at); save(n); Ui.dismiss(d[0]); show(a, changed); if (changed != null) changed.run(); }),
+                        v -> { Ui.dismiss(d[0]); edit(a, at, changed); }), "card");
             }
             box.addView(g);
             box.addView(Ui.primary(a, "Make all " + l.size() + " cards", v -> { Ui.dismiss(d[0]); sendAll(a, changed); }));
@@ -156,6 +156,7 @@ final class Tray {
         }));
         box.addView(Ui.button(a, "Drop this card", v -> { List<Cards.Request> n = all(); if (at < n.size()) n.remove(at); save(n); Ui.dismiss(d[0]); show(a, changed); if (changed != null) changed.run(); }));
         d[0] = Ui.sheet(a, r.word, Ui.scroll(a, box), true);
+        Guide.on(d[0], "trayedit");
     }
 
     /** The whole tray goes to the PC to be made there (its audio and picture come from the PC's copy of the video, and it needs no AnkiDroid here);

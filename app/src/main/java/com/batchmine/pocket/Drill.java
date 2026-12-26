@@ -165,6 +165,7 @@ final class Drill {
         foot = Ui.col(a);
         l.addView(foot);
         d = Ui.sheet(a, title, l, true);
+        Guide.on(d, "drill");
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.setOnDismissListener(x -> { turn++; hush(); PcLink pc = App.get().pc(); if (ears != null) ears.stop(); if (pc != null) App.get().bg(() -> GramPack.send(pc, lang)); if (closed != null) closed.run(); });
         draw();

@@ -1,0 +1,404 @@
+# wordcard = The word card
+group: Words and cards
+on: wordcard
+open: Words > #word
+how: tap any word in a book, a subtitle or a list
+
+## The word
+at: word ; Hear the word ; The state of the word
+Here is the word in the form of the dictionary. Tap it to type another one.
+- 🔊 :: Says it. :: Hear the word
+- New ▾ :: How well you know it: New, Seen, Suggested, Learning, Known or Ignored. It colours the word everywhere. :: The state of the word
+Drag the line at the top up for more room, or down to close the card.
+
+## The sentence
+at: Change the sentence or the word | sentence for the card
+when: Change the sentence or the word
+The sentence goes on the card. The ✎ lets you change it: add the line before or after, keep only this line, or correct the text.
+
+## The meanings
+Tick the meanings that fit, and they become the short definition on the card. With nothing ticked, the first dictionary's entry is used.
+Above them are the languages of your dictionaries, when there is more than one.
+
+## More about the word
+at: ▶ In your videos .. Base form | ▶ In your videos
+Swipe this row sideways, there is more to the right.
+- ▶ In your videos :: Hear it in scenes of your own videos.
+- ?PC's dictionaries :: The entry of the PC's dictionaries.
+- ?Picture :: Which picture goes on the card. :: Picture | Picture ✓
+- ?Translate :: The whole sentence in English.
+- ?✨ Meaning here :: What the word means in this sentence, from the AI on the PC.
+- ?✨ Grammar, ✨ Examples, ✨ Simpler :: The AI explains the sentence, gives others, or says it more simply. :: ✨ Grammar
+- ?Memory hint :: Something to remember the word by.
+- ?Conjugation :: All its forms.
+- ?Base form :: Correct it when the wrong word was found.
+The names with ↗ open the word on web sites.
+
+## Where the card goes
+at: Where the card goes ; See the card before it is made
+when: Where the card goes
+- Card: to … :: To the PC, to AnkiDroid or to the tray. Tap it to change between the PC and AnkiDroid. :: Where the card goes
+- ?See it first :: On: you see the card and can correct it before it is made. :: See the card before it is made
+
+## The three buttons
+at: Make card ; Save ; Known | Not known
+- Make card :: The card with word, sentence, meaning, picture and sound.
+- Save :: Keeps the word for later, under Words → Saved.
+- Known :: Marks it as known. It is not coloured any more. :: Known | Not known
+
+# wordinfo = What the PC knows about a word
+group: Words and cards
+on: wordinfo
+open: Words > #word > #info
+how: a word card with the PC on → one of the small chips under the word
+
+## Your card
+Your card for the word, if you have one, and when it comes back.
+- ?Add this sentence to it :: This sentence then takes turns with the card's own one.
+
+## A clearer line
+- ?Make the card from this line :: The PC found a sentence with fewer new words. It makes the card from it, with its sound and picture.
+
+## In your library
+How many lines of your videos and books have the word.
+- ?Show :: Lists them.
+
+# cardsheet = The card before it is made
+group: Words and cards
+on: cardsheet
+open: Words
+how: a word card with “See it first: on” → Make card
+
+## Look it over
+Word, sentence, translation and meanings as they will be on the card. Tap a field to correct it.
+- ?Picture of the card :: The moment in the video. Tap another of the small pictures to take that one.
+- ?▶ Hear it :: The sound of the card. You can move its beginning and end. :: Hear the sound of the card
+
+## Make it
+at: Show every card like this first
+“Show every card like this first” switches this panel on or off for all cards. The button under it makes the card.
+
+# frame = Picture for the card
+group: Words and cards
+on: sheet:Picture for the card
+open: Words > #word > Picture
+how: a word card → Picture
+
+## Another moment, or your own
+Tap a picture of the video to take it.
+- Your pictures :: One from the phone.
+- Take a photo :: With the camera.
+- ?Take it off the card :: The video's picture comes back.
+
+# baseform = Base form
+group: Words and cards
+on: sheet:Base form
+open: Words > #word > Base form
+how: a word card → Base form
+
+## Which word is this a form of?
+Tap the right one. “(PC)” is what the PC thinks in this sentence. Your answer counts from now on, for colours and cards too.
+- Use this :: Takes the word you typed yourself. :: Use the base form typed in
+- ?Undo my correction :: The dictionaries decide again. :: As the dictionaries say again
+
+# hint = A memory hint
+group: Words and cards
+on: sheet:To remember *
+open: Words > #word > Memory hint
+how: a word card → Memory hint
+
+## Something to remember it by
+The AI on the PC writes it: a picture, a sound, or a word you already know. It then stands in the word card and in your reviews.
+- ?Another one :: Asks again. :: Ask the AI on the PC for another one
+- Write my own :: Your own hint is often the best. :: Write it yourself
+
+# tray = Card tray
+group: Words and cards
+on: sheet:Card tray
+open: Settings/Cards > Card tray
+
+## Cards that wait
+With “Hold new cards in the tray” on, new cards wait here until you have looked at them. Tap one to correct it.
+- ?Drop :: Throws one away.
+- ?Make all * cards :: Makes them all at once, on the phone.
+- ?Make them on the PC :: Sends them to the PC, which makes them with sound and picture.
+- ?Drop them all :: Empties the tray. You are asked first.
+
+## Made last
+at: Made last+
+when: Made last
+The newest cards.
+- ?Undo :: Takes a card back.
+
+# trayedit = Correct a waiting card
+group: Words and cards
+on: trayedit
+open: Settings/Cards > Card tray > #card
+how: Settings → Cards → Card tray → a card
+
+## The card
+at: Word ; Sentence ; Translation
+Change the word, the sentence or its translation. Sound and picture are cut when the card is made.
+- Save :: Keeps your changes. The card goes on waiting.
+- Drop this card :: It is not made.
+
+# fixcard = Fix this card
+group: Words and cards
+on: sheet:Fix this card
+open: AnkiDroid > wait Show the answer > More > Fix this card
+
+## Correct a finished card
+Its texts, as they are in Anki. Words between <b> and </b> are bold.
+- ?Show the other fields :: The ones that are rarely changed. :: Show the other fields*
+- Save :: Anki gets the change.
+
+# miningqueue = Mining queue
+group: Words and cards
+on: miningqueue
+open: Home > * in the Mining queue
+how: Home → Today → the row of the Mining queue
+
+## Keep or drop
+Lines the PC found for you, each with one new word.
+Swipe right to keep one, left to drop it. The sound plays by itself.
+- ?Tap for the translation :: What the line means.
+
+## Make the cards
+At the end, the PC makes the kept ones into cards with their sound and picture. If you stop before, the kept ones wait.
+
+# hardlines = Lines to review
+group: Words and cards
+on: reviewlines
+open: Home > #lines
+how: Home → Lines without a card → a video
+
+## The lines of one video
+★ is a line you marked. A “hard line” is one you played again or looked a word up in.
+Tap one to watch it there and make a card.
+- ?✕ :: Takes it off the list. :: Take it off the list
+- ?Clear all :: Empties the list. :: Clear all *
+
+# hardaudio = Hard lines as one audio
+group: Words and cards
+on: sheet:Hard lines as one audio
+open: Home > Hear them as one audio
+
+## Which lines
+at: From ; Lines ; Each line
+- ?From :: The last video, the last three, or all.
+- Lines :: All, only the ★ ones, or only those you played again.
+- Each line :: How many times each is said.
+
+## Make it
+at: Make it *
+Glossa cuts the lines and puts them in one sound file. It plays with the screen off.
+- ?Hear the last one again :: The one you made last time. :: Play the last one
+
+# mineline = Mine a line of the PC
+group: Words and cards
+on: sheet:Mine this line
+open: Home
+how: while the PC plays something: the bar over the tabs → Mine
+
+## The line being said on the PC
+Tap a word to look it up and make a card. The PC waits meanwhile and then goes on.
+- ‹ Line before, Line after › :: Go to another line. :: ‹ Line before
+
+# words = Words
+group: Words and cards
+on: page:words
+open: Words
+
+## Tools for your words
+at: Look up: *^
+auto: yes
+- Look up :: Type or paste a word or a sentence.
+- Clip digest :: + 
+- Read a picture :: Takes the text from a photo or a screenshot, to tap its words.
+
+## Your lists
+at: Saved *^
+- Saved :: Words you kept for later. :: Saved *
+- ?Tray :: Cards that wait to be looked over. :: Tray *
+- ?Waiting :: Cards made on the phone that go to the PC at the next sync. :: Waiting *
+- Known :: Asks whether a word counts as known, and changes it.
+
+## The saved words
+at: Search your words ; Sort your words
+when: Search your words
+Tap a word for its card, or the plus to make one. Hold it to remove it.
+- Search your words :: By word, sentence or source.
+- Sort :: Newest, oldest, by the alphabet, or by where they are from. :: Sort your words
+- ?▶ :: Hears the sentence. ▷ means that the sound has to be fetched first. :: Hear the sentence
+
+## Sentences without sound
+at: * no audio here^
+when: * no audio here
+- Download :: Gets the PC's voice for your saved sentences, so they play without internet.
+
+# wordstates = Word states
+group: Words and cards
+on: sheet:Word states
+open: Words > Word states
+
+## Your words by state
+Learning, Suggested, Seen, Known and Ignored, with how many are in each. Tap a word for its card.
+You set the state in the word card. On the PC it is the keys 1 to 4 and x.
+
+# worth = Worth mining
+group: Words and cards
+on: sheet:Worth mining: *
+open: Words > Worth mining
+
+## The best words to learn next
+Common words of your videos and books that you do not know and have no card for, the most useful first, each with the reason.
+Tap a word for its card, or tick a few.
+- Save for cards :: Keeps the ticked ones with a sentence of yours. :: Save the ticked words for cards, each with a sentence of your videos and books
+- I know these :: Marks the ticked ones as known. :: Mark the ticked words as known
+
+# nexttomine = Next to mine
+group: Words and cards
+on: sheet:Next to mine
+open: Words > Next to mine
+
+## Where new words are easy to pick up
+Videos and chapters on the PC with many sentences that have just one new word, the best first.
+- ?Swipe its sentences :: Shows them one by one, to keep or drop.
+
+# stats = Statistics
+group: Words and cards
+on: sheet:Statistics
+open: Words > Statistics
+
+## Your words
+at: Your words+
+How many are Seen, Suggested, Learning, known and Ignored.
+
+## This week
+at: This week+
+Minutes and cards of the last seven days, from the PC.
+
+## Missing words
+at: Missing words+
+when: Missing words
+Common words you do not know yet, with how often they come up in what you have. Tap one for its card.
+
+# writing = Correct my writing
+group: Words and cards
+on: sheet:Correct my writing ; sheet:What you wrote
+open: Words > Correct my writing
+
+## Write a few sentences
+at: Write in *
+A question at the top gives you something to write about.
+- Another idea :: A different question.
+- A task with my grammar :: A task that needs the grammar you are learning. :: A task that needs the grammar you are learning
+
+## Have it corrected
+at: Correct it
+The AI on the PC marks what is wrong, writes it better and says why.
+- ?What you wrote before :: Your earlier texts. Tap one to read it again.
+
+# quiz = Quiz: your words
+group: Words and cards
+on: sheet:Quiz: your words
+open: Home > Quiz me: *
+
+## A quiz by the AI
+Questions on words you saved or are learning. Tap an answer to see whether it is right.
+
+# review = Review
+group: Reviews
+on: reviewlength
+open: Words > Review
+
+## How long do you have?
+at: * minutes, * lines
+Lines you marked, saved words, and words you may be about to forget. Choose how many minutes you want to spend.
+
+## Other ways
+at: By ear^
+auto: yes
+
+# reviewround = A round of review
+group: Reviews
+on: reviewround
+open: Words > Review > #length
+how: Words → Review → how many minutes
+
+## Hear, guess, see
+at: Show the answer
+You hear the line and see it with a gap. Say the missing word to yourself, then tap Show the answer.
+- ?Tap for a hint :: The meaning of the word.
+- ?Hear it again :: The line once more. :: Hear the line again
+After that say how it went: Missed it, Got it or Easy. Missed ones come once more in this round, and again tomorrow.
+
+# ear = Review by ear
+group: Reviews
+on: sheet:Review by ear
+open: Words > Review > By ear
+
+## With the phone in your pocket
+You hear a line, have a moment to think, and then hear what it means.
+- Missed it :: It comes back tomorrow.
+- Got it :: It comes back later.
+- Hear it again :: The line once more.
+- Pause :: Stops until you go on. :: Pause or go on
+On the headphones, one press is Got it, two are Missed it, and back is Hear it again.
+
+# anki = AnkiDroid reviews
+group: Reviews
+on: act:AnkiReview
+open: AnkiDroid
+
+## Your cards, in Glossa
+at: Choose another deck ; Play the sound again ; Look up the text of the card ; More
+The cards come from AnkiDroid and your answers go back there.
+- The deck :: Tap its name for another one. :: Choose another deck
+- Play the sound again :: The sound of the card.
+- Look up the text of the card :: Tap its words for their meanings.
+- More :: Fix, bury, suspend or flag the card, and how reviews work.
+
+## Answer
+at: Show the answer | Again ; Hard ; Good ; Easy
+First try to remember, then tap Show the answer.
+- ?Again, Hard, Good, Easy :: How well you knew it. Under each stands when the card comes back. :: Again
+With “Only Fail and Pass” there are two buttons.
+
+## Extra help
+On cards made from a video you can watch the scene, or say the line yourself and compare. If you missed a card often, there is a memory hint.
+
+# ankimenu = Menu of a card
+group: Reviews
+on: sheet:This card
+open: AnkiDroid > wait Show the answer > More
+
+## This card
+at: Fix this card .. Flag it | Fix this card
+auto: yes
+
+## Reviews
+at: Play the sound by itself .. Scenes of your cards | Play the sound by itself
+auto: yes
+- Play the sound by itself :: Off: the sound waits for a tap.
+- ?Pause after :: How many cards or minutes a short session has.
+- ?Scenes of your cards :: Small clips of the moment each card is from.
+
+## Go elsewhere
+at: Cards you forget most .. Guide to this page | Cards you forget most
+- Cards you forget most :: Practise them in another way.
+- ?Another deck :: Choose what to review.
+- ?Sync AnkiDroid :: Exchanges with AnkiWeb.
+- ?Open AnkiDroid :: The app itself.
+
+# hardcards = Cards you forget most
+group: Reviews
+on: sheet:Cards you forget most
+open: AnkiDroid > wait Show the answer > More > Cards you forget most
+
+## Practise them differently
+The cards you failed most often. What you do here does not change their dates in Anki.
+- ?Dictation :: You hear them and write or say what you hear.
+- ?Watch the scenes :: The moments they are from.
+- ?Say it back :: You hear one and say it from memory.
+Tap a card to see its word in your videos.

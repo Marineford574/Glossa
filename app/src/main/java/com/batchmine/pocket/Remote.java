@@ -51,5 +51,6 @@ final class Remote {
         d.setOnDismissListener(x -> web.destroy());
         if (d.getWindow() != null) d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         d.show();
+        Guide.on(d, "remote");
     }
 }

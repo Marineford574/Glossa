@@ -160,7 +160,7 @@ jobs:
             adb install -r GlossaPocket.apk
             adb logcat -c
             adb shell am start -W -n com.batchmine.pocket/.MainActivity
-            sleep 8; adb exec-out screencap -p > screens/1-today.png
+            sleep 8; sh .github/check/noguides.sh; adb exec-out screencap -p > screens/1-today.png
             adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Il treno è in ritardo" -n com.batchmine.pocket/.MainActivity
             sleep 5; adb exec-out screencap -p > screens/2-shared-text.png
             adb shell input keyevent KEYCODE_BACK; sleep 2

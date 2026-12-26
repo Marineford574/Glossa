@@ -421,7 +421,7 @@ final class PcMore {
         LinearLayout row = Kit.pictureRow(a, Covers.of(a, x.get("key") == null ? "none" : "pc" + Json.str(x.get("key"), ""), title, author, 52, 78), title, sub, end, v -> about(a, x), null);
         row.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 12)));
         row.setPadding(0, Ui.dp(a, 7), 0, Ui.dp(a, 7));
-        return row;
+        return Guide.spot(row, "work");
     }
 
     /** What it is, why it matters, how hard it looks; and the button. */
@@ -447,6 +447,7 @@ final class PcMore {
         if (!making) Ui.add(l, Ui.primary(a, here(x) ? "Read" : "Get it on the phone", v -> { d[0].dismiss(); get(a, x); }), 20);
         if (!here(x) && !making && x.get("key") == null) l.addView(Ui.hint(a, "The PC fetches it and gets it ready: usually a minute or two, a long work takes longer. It lands in Your books here, and in the Reader on the PC."));
         d[0] = Ui.sheet(a, Json.str(x.get("title"), "?"), Ui.scroll(a, l), false);
+        Guide.on(d[0], "work");
     }
 
     /** A reading time at an easy pace for a learner (120 words a minute). */
