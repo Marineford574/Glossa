@@ -53,7 +53,7 @@ public final class Backup {
         int n = 0;
         for (File f : fs) {
             if (f.isDirectory()) n += tree(z, name + "/" + f.getName(), f);
-            else if (f.isFile() && !f.getName().endsWith(".tmp")) {
+            else if (f.isFile() && !f.getName().endsWith(".tmp") && !f.getName().matches("words_\\w+\\.log")) {       // (the log of a word file is put into it first: App.settleStores)
                 z.putNextEntry(new ZipEntry(name + "/" + f.getName()));
                 try (InputStream in = new java.io.FileInputStream(f)) {
                     byte[] b = new byte[1 << 16];
@@ -120,6 +120,8 @@ public final class Backup {
                 if (dest.exists()) //noinspection ResultOfMethodCallIgnored
                     dest.delete();
                 if (!tmp.renameTo(dest)) throw new IOException("could not write " + dest.getName());
+                if (dest.getName().matches("words_\\w+\\.json")) //noinspection ResultOfMethodCallIgnored
+                    new File(dest.getPath().replaceAll("json$", "log")).delete();              // what was done after the backup does not go on top of it
                 r.files++;
             }
         }
