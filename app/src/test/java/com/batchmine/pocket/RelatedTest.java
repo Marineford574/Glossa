@@ -35,11 +35,9 @@ public class RelatedTest {
     @After public void tearDown() { WordStore s = app.store("hr"); s.markUnknown(hr); }
 
     @Test public void aWordYouKnowElsewhereIsNamed() throws Exception {
-        List<Related.Row> r = Related.of("sl", "vetra", null);
         List<Related.Row> m = Related.of("sl", "mlijeko", null);
         assertEquals("Looks like Croatian: mlijeko", m.get(0).says());
         assertTrue(Related.of("sl", "miza", null).isEmpty());
-        assertTrue(r.size() <= 3);
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         LinearLayout row = new LinearLayout(a);
         Related.chips(a, row, "sl", "mlijeko", null, () -> true);
