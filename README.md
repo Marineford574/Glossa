@@ -35,6 +35,25 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## New look for lists, books and series, and twelve new things (26 Dec 2026)
+
+- **Changing the language**: the button at the top has the flag and the name; the panel under it shows for each language what you read and watched last, and how many words you know (`Langs`, `Flag`).
+- **How hard it is**: one mark with a word, a colour and the share of words you know, the same on books, series, episodes and in the lists (`Ease`).
+- **Editing**: title, author, stars, level, tags and more on one page; the cover from the internet, your pictures, the camera or a scene of the video (`EditInfo`, `CoverPick`). A book or series from the PC takes the changes along with the sync.
+- **Series pages, list rows and menus** drawn anew (`SeriesPage`, `Kit.pictureRow`, `Menu`).
+- **Latin by chapter** (Words, in Latin): Familia Romana from the first chapter: its points, its text when the book is in your library, drills of the endings it brings (`LatinPath`, `core/LatinForms`).
+- **Correct my writing** (Words): a few sentences, corrected by the AI on the PC, each change with its reason (`Writing`).
+- **In another language…** (player menu): the other dub of the episode, at the same line (`DubSwitch`).
+- **Your grammar books** (Words → Grammar, and on the page of a point): the page of your PDF on the PC that treats it, with zoom, contents and search. The last 150 pages stay on the phone (`GramBooks`, `Zoom`).
+- **Loop a stretch…** (player menu): several lines round and round, with a pause if you like (`Stretch`).
+- **Calendar** (Home → This week): what each day held, on the phone and the PC (`DayCal`).
+- **Look up over other apps**: the tile and marked text open the word card on top of the app you are in (`Quick`).
+- **Hear them as one audio**: your marked and replayed lines one after the other (`HardAudio`).
+- **Listening queue**: podcasts, episodes and audiobooks in your order (`Later`).
+- **Speed** is kept for each series, podcast and audiobook (`core/Speeds`).
+- **Say when the PC is done** (Settings → The PC): a notification when a transcript or a video is ready (`Ready`).
+- **Your own picture on a card**: from the gallery or the camera (`FramePick`). On cards the PC makes it needs the newest Glossa there.
+
 ## Grammar explained in more depth (25 Dec 2026)
 
 - **The page of a grammar point** (Words → Grammar) shows the PC's long explanation for German, Italian, Ancient Greek and Latin: the idea, how to get it more easily, examples by use with the form in colour (tap one to hear it), how Croatian and English do it, and how to tell it from the points it is mixed up with. Once opened, it stays on the phone.

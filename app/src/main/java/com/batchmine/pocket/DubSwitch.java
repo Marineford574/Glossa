@@ -109,8 +109,7 @@ final class DubSwitch {
     }
 
     private static void row(Player a, LinearLayout rows, Dialog d, File file, String lang, Version v, String own, double at) {
-        TextView[] sub = new TextView[1];
-        LinearLayout r = Kit.pictureRow(a, Flag.view(a, v.lang, 40), Lang.name(v.lang), v.title, null, x -> {
+        LinearLayout r = Kit.pictureRow(a, Kit.sized(Flag.view(a, v.lang, 40), 40, 40), Lang.name(v.lang), v.title, null, x -> {
             if (v.path.isEmpty()) { track(a, file, v.lang, own, at, d); return; }
             rows.setAlpha(0.5f);
             for (int k = 0; k < rows.getChildCount(); k++) rows.getChildAt(k).setEnabled(false);

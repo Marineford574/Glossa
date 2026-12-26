@@ -103,14 +103,9 @@ final class Writing {
             task = Ui.text(a, "", 18, Ui.TEXT);
             task.setTypeface(Ui.medium());
             Ui.add(l, task, 8);
-            LinearLayout row = Ui.row(a);
+            Flow row = new Flow(a, 8);                                          // under each other where they do not fit beside each other
             row.addView(Kit.textButton(a, "Another idea", "Another idea", false, v -> { idea++; idea(); }));
-            if (App.get().pc() != null) {
-                TextView t = Kit.textButton(a, "A task with my grammar", "A task that needs the grammar you are learning", false, v -> grammar());
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                p.leftMargin = Ui.dp(a, 8);
-                row.addView(t, p);
-            }
+            if (App.get().pc() != null) row.addView(Kit.textButton(a, "A task with my grammar", "A task that needs the grammar you are learning", false, v -> grammar()));
             Ui.add(l, row, 12);
             in = Ui.input(a, sp().getString(draft, ""), "Write in " + Lang.name(lang) + "…");
             in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);

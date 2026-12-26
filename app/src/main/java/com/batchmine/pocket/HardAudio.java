@@ -159,7 +159,7 @@ final class HardAudio {
         LinearLayout g = Ui.group(a);
         int[] vs = {1, 3, 0};
         if (all > 1) Menu.segRow(g, "From", new String[]{"The last video", "The last 3", "All " + all}, n[0] == 1 ? 0 : n[0] == 3 ? 1 : 2, i -> { n[0] = vs[i]; sp.edit().putInt("hard_videos", n[0]).apply(); draw.run(); });
-        Menu.segRow(g, "Lines", new String[]{"All", "★ only", "Replayed only"}, n[1], i -> { n[1] = i; sp.edit().putInt("hard_kind", i).apply(); draw.run(); });
+        Menu.segRow(g, "Lines", new String[]{"All", "★ only", "Replayed"}, n[1], i -> { n[1] = i; sp.edit().putInt("hard_kind", i).apply(); draw.run(); });
         Menu.segRow(g, "Each line", new String[]{"Once", "Twice", "3 times"}, n[2] - 1, i -> { n[2] = i + 1; sp.edit().putInt("hard_times", n[2]).apply(); draw.run(); });
         Ui.add(l, g, 14);
         l.addView(go);

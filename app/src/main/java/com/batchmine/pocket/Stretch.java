@@ -22,7 +22,7 @@ final class Stretch {
     interface Then { void loop(int from, int to); }
 
     static final int[] GAPS = {0, 1, 3, -1};                             // seconds of quiet between two rounds; -1: as long as the lines took
-    private static final String[] GAP_NAMES = {"None", "1 s", "3 s", "As long again"};
+    private static final String[] GAP_NAMES = {"None", "1 s", "3 s", "As long"};
 
     static int gap() { return App.get().prefs().getInt("stretch_gap", 0); }
 
@@ -78,11 +78,11 @@ final class Stretch {
             draw.run();
         });
         int tall = Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.42f);
-        l.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall));
+        l.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall, 1f));      // smaller where the letters are big: the button stays in sight
         LinearLayout g = Ui.group(a);
         int cur = 0;
         for (int i = 0; i < GAPS.length; i++) if (GAPS[i] == gap()) cur = i;
-        Menu.segRow(g, "Quiet between the rounds", GAP_NAMES, cur, i -> App.get().prefs().edit().putInt("stretch_gap", GAPS[i]).apply());
+        Menu.segRow(g, "Quiet between the rounds (As long: time to say it yourself)", GAP_NAMES, cur, i -> App.get().prefs().edit().putInt("stretch_gap", GAPS[i]).apply());
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         gp.topMargin = gp.bottomMargin = Ui.dp(a, 10);
         l.addView(g, gp);
