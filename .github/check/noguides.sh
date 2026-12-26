@@ -6,5 +6,8 @@ adb exec-out screencap -p > screens/0-guide.png
 adb shell am force-stop com.batchmine.pocket
 adb root; sleep 3
 adb shell "sed -e 's#<map />#<map></map>#' -e '/name=\"guide_auto\"/d' -e 's#</map>#<boolean name=\"guide_auto\" value=\"false\" /></map>#' $P > /data/local/tmp/p.xml && cat /data/local/tmp/p.xml > $P; grep -c guide_auto $P"
+# Back to the ordinary user: Android lets nobody pass a file on as root, so the books that books.sh opens as from the Files app would not be readable.
+adb unroot; sleep 3; adb wait-for-device
+echo "adb is user $(adb shell id -u)"
 adb shell am start -W -n com.batchmine.pocket/.MainActivity
 sleep 5
