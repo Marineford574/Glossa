@@ -56,6 +56,7 @@ public class AnkiTest {
             String p = String.valueOf(u.getPath());
             MatrixCursor c = new MatrixCursor(cols);
             if (p.equals("/decks")) { deck(c, cols, 1, "Deutsch", cards.size()); deck(c, cols, 2, "Deutsch::Film", 0); deck(c, cols, 3, "Italiano", 4); }
+            else if (p.equals("/models")) c.addRow(new Object[]{5L, "Deutsch", names});
             else if (p.startsWith("/decks/")) deck(c, cols, 1, "Deutsch", cards.size());
             else if (p.equals("/schedule")) {
                 assertEquals("limit=?, deckID=?", sel);

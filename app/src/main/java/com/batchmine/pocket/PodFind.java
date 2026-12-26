@@ -101,7 +101,7 @@ final class PodFind {
         boolean has = !h.feed.isEmpty() && PcPods.follows(lang, Feed.id(h.feed));
         TextView add = Kit.assist(a, has ? "✓" : "+ Follow", has ? "You follow it" : "Follow " + h.title, false, null);
         if (!has) add.setOnClickListener(v -> { add.setText("…"); get(h, x -> { follow(x); add.setText("✓"); add.setOnClickListener(null); }, () -> add.setText("+ Follow")); });
-        Ui.add(res, Kit.pictureRow(a, null, h.title, h.sub, add, v -> look(h), null), 8);
+        Ui.add(res, Guide.spot(Kit.pictureRow(a, null, h.title, h.sub, add, v -> look(h), null), "podcast"), 8);
     }
 
     // ---------------------------------------------------------------- one podcast
@@ -154,6 +154,7 @@ final class PodFind {
                 Ui.add(l, Ui.item(a, i.title, when + (i.dur > 0 ? (when.isEmpty() ? "" : " · ") + Ui.time(i.dur) : ""), null), 6);
             }
             d[0] = Ui.sheet(a, x.feed.title, Ui.scroll(a, l), false);
+            Guide.on(d[0], "podfeed");
         }, () -> { });
     }
 

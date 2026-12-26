@@ -270,6 +270,11 @@ final class Clips {
         l.addView(body);
         page.addView(Ui.scroll(a, l), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d = Ui.sheet(a, title, page, true);
+        boolean[] was = {false};
+        Guide.on(d, "clips", open -> {                                          // it waits while the guide is open
+            if (open) was[0] = film.isPlaying();
+            if (was[0] && film.isPlaying() == open) pause();
+        });
         if (d.getWindow() != null) d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         drawChips();
         film.exo.onReady = () -> skipped = 0;

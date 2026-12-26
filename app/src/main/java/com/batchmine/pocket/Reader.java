@@ -704,6 +704,7 @@ public final class Reader extends Activity {
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         });
+        Ui.pickRow(g3, "Guide to this page", "Step by step", v -> { Ui.dismiss(opts[0]); Guide.ask(this, getWindow().getDecorView(), "act:Reader"); });
         l.addView(g3);
         opts[0] = Ui.sheet(this, "Reader options", Ui.scroll(this, l), true);
     }
@@ -1076,7 +1077,7 @@ public final class Reader extends Activity {
                     t.setText(deco(k, ch.paras.get(k)));                              // at once, plain; the colours follow a moment later
                     if (!asked.contains(k)) colour(k, k + 12);                // and the next paragraphs are got ready as you read on
                 }
-                return t;
+                return Guide.spot(t, "paragraph");
             }
         };
         list.setAdapter(ad);

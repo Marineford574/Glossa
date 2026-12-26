@@ -41,10 +41,10 @@ public final class App extends Application {
         @Override public void onActivityStarted(android.app.Activity a) { shown++; }
         @Override public void onActivityStopped(android.app.Activity a) { shown--; }
         @Override public void onActivityCreated(android.app.Activity a, android.os.Bundle b) { }
-        @Override public void onActivityResumed(android.app.Activity a) { }
+        @Override public void onActivityResumed(android.app.Activity a) { Guide.resumed(a); }
         @Override public void onActivityPaused(android.app.Activity a) { }
         @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) { }
-        @Override public void onActivityDestroyed(android.app.Activity a) { }
+        @Override public void onActivityDestroyed(android.app.Activity a) { Guide.destroyed(a); }
     }
 
     @Override public void onCreate() {

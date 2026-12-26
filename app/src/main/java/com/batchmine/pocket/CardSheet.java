@@ -78,6 +78,7 @@ final class CardSheet {
         foot.addView(bs);
         page.addView(foot);
         d = Ui.sheet(a, title, page, true);
+        Guide.on(d, "cardsheet");
         d.setOnDismissListener(x -> { closed = true; quiet(); });
     }
 

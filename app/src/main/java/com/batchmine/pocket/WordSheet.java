@@ -558,6 +558,7 @@ public final class WordSheet {
         });
         if (d.getWindow() != null) d.getWindow().getDecorView().setOnGenericMotionListener((v, e) -> Pad.motion(a, e, "word", padAct));
         d.show();
+        Guide.on(d, "wordcard");
         d.setOnDismissListener(x -> { if (webF != null) try { webF.destroy(); } catch (RuntimeException ignored) { } if (closed != null) closed.run(); });
         lookup[0] = () -> {
             final String wd = wIn.getText().toString().trim();

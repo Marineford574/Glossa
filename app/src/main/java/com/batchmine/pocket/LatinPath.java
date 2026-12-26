@@ -223,6 +223,7 @@ final class LatinPath {
         l.addView(was && more ? Ui.primary(a, "On to chapter " + LatinForms.roman(next), v -> { Ui.dismiss(d[0]); chapter(a, next, changed); })
                 : Ui.primary(a, more ? "Done: on to chapter " + LatinForms.roman(next) : "Done", v -> { done(ch, true); Ui.dismiss(d[0]); if (changed != null) changed.run(); if (more) chapter(a, next, changed); }));
         d[0] = Ui.sheet(a, name, Ui.scroll(a, l), true);
+        Guide.on(d[0], "latinchapter");
         d[0].setOnDismissListener(x -> { if (changed != null) changed.run(); });
         if (PcMore.raw(LIST).isEmpty()) PcMore.refresh(LIST, "/api/grammar?lang=la", 0, () -> { });
     }

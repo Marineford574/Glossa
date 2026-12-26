@@ -101,14 +101,21 @@ public final class MainActivity extends Activity {
         top.addView(gear, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         root.addView(top);
         status = Ui.text(this, "", 13, Ui.DIM);
-        status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 10));
+        status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 8), 0);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        root.addView(status);
+        LinearLayout under = Ui.row(this);                                      // the ? for the guide of the page stands at the end of the quiet line
+        under.setGravity(Gravity.CENTER_VERTICAL);
+        under.setPadding(0, 0, Ui.dp(this, 4), Ui.dp(this, 6));
+        under.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View q = Guide.button(this, "", () -> getWindow().getDecorView());
+        q.setOnClickListener(v -> Guide.ask(this, getWindow().getDecorView(), "page:" + pageKey()));
+        under.addView(q, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
+        root.addView(under);
         body = new FrameLayout(this);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         // bottom bar: the PC side-menu icons (ICON.home / film / book / letters in mine_gui.js) with their names under them
-        LinearLayout bar = Ui.row(this);
+        LinearLayout bar = Guide.spot(Ui.row(this), "tabs");
         bar.setBackgroundColor(Ui.mix(Ui.BG, Ui.CARD, 0.65f));                 // the bottom bar: a step off the page, no line over it
         // four tabs (21 Dec 2026), named as on the PC: Home first, then Read, Watch, Words; the app opens on Home
         int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_book, R.drawable.ic_nav_film, R.drawable.ic_nav_letters};
@@ -136,7 +143,7 @@ public final class MainActivity extends Activity {
                 x.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             });
             bar.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            tabs.add(v);
+            tabs.add(Guide.spot(v, t[0]));
         }
         pcBar = new PcBar(this);
         pcBar.changed = this::pcChanged;
@@ -608,6 +615,7 @@ public final class MainActivity extends Activity {
         f.addView(Kit.assist(this, "Link settings", "The settings of the link to the PC", false, v -> { Ui.dismiss(d[0]); openSettings(); settingsSec = "THE PC"; show(); }));
         l.addView(f);
         d[0] = Ui.sheet(this, pcSays(), Ui.scroll(this, l), false);
+        Guide.on(d[0], "pcsheet");
     }
 
     /** While the app is open it syncs every 15 minutes by itself (and when it is opened after 5 minutes away). */
@@ -662,9 +670,84 @@ public final class MainActivity extends Activity {
                 now.post(() -> now.scrollTo(0, keepY));                  // and again once its content is measured
             }
         }
+        Guide.page(this, pageKey());
     }
 
     private String shownPage = "";
+
+    void redraw() { settingIx = null; show(); }
+
+    /** The page that is open, as the guides name it ("books", "watch/series", "settings/LOOK"). */
+    String pageKey() {
+        switch (tab) {
+            case "books": return openBookId != null ? "books/book" : inReaders() ? "books/readers" : "books";
+            case "videos": return openList != null ? "watch/playlist" : openPc != null || openShow != null ? "watch/series" : openPod != null ? "watch/podcast"
+                    : new String[]{"watch", "watch/library", "watch/next", "watch/discover", "watch/podcasts"}[watchTab];
+            case "words": return "words";
+            case "settings": return settingsSec.isEmpty() ? "settings" : "settings/" + settingsSec;
+            default: return "history".equals(openMore) ? "home/history" : "home";
+        }
+    }
+
+    /** The book read last (null: none on the phone). */
+    private BookInfo lastBook() {
+        BookInfo b = null;
+        long at = -1;
+        for (BookInfo x : bookList(app.lang())) { long t = app.prefs().getLong("rt_" + x.id, 0); if (t > at) { b = x; at = t; } }
+        return b;
+    }
+
+    /** To the page or screen a guide begins at (the first word of its "open"); false: it cannot be opened now (no book, no video). */
+    boolean guideTo(String place, com.batchmine.pocket.core.GuideText.Guide g) {
+        if (place.equals("Reader") || place.equals("Player")) {
+            boolean book = place.equals("Reader");
+            BookInfo b; File f = null; long ft = -1;
+            File[] fs = myVideos();
+            b = lastBook();
+            if (fs != null) for (File x : fs) { long t = app.prefs().getLong("vpost_" + x.getName(), 0); if (t > ft) { f = x; ft = t; } }
+            if (book ? b == null : f == null) return false;
+            if (book) openBook(b); else openVideo(f);
+            return true;
+        }
+        if (Arrays.asList("Book", "Series", "Podcast", "Playlist").contains(place)) {            // the page of one of them: the one used last, else the first
+            openShow = null; openPc = null; openPod = null; openBookId = null; openList = null; openMore = null;
+            if (place.equals("Book")) {
+                BookInfo b = lastBook();
+                if (b == null) return false;
+                toBook(b.id);
+                return true;
+            }
+            if (place.equals("Series")) {
+                List<PcVideos.Series> ss = pcSeries();
+                PcVideos.Series s = null;
+                for (PcVideos.Series x : ss) if (x.eps.size() > 1 && (s == null || x.touched() > s.touched())) s = x;
+                File[] fs = myVideos();
+                if (s != null) openPc = s.key;
+                else for (String k : showGroups(fs == null ? new File[0] : fs).keySet()) { openShow = k; break; }
+                if (openPc == null && openShow == null) return false;
+            } else if (place.equals("Podcast")) { List<PcPods.Show> ps = pods(); if (ps.isEmpty()) return false; openPod = ps.get(0).id; }
+            else { List<Lists.PL> ls = Lists.all(); if (ls.isEmpty()) return false; openList = ls.get(0).id; }
+            tab = "videos";
+            show();
+            return true;
+        }
+        if (place.equals("AnkiDroid")) { if (!AnkiDroid.installed(this) || !AnkiDroid.allowed(this)) return false; AnkiReview.open(this); return true; }
+        if (place.equals("Clip digest")) { Swipe.open(this); return true; }
+        if (place.equals("Tile")) { startActivity(new Intent(this, Quick.class)); return true; }
+        String[] p = place.split("/", 2);
+        String sub = p.length > 1 ? p[1] : "";
+        openShow = null; openPc = null; openPod = null; openBookId = null; openList = null; openMore = null;
+        switch (p[0]) {
+            case "Home": tab = "home"; if (sub.equals("History")) openMore = "history"; break;
+            case "Read": tab = "books"; break;
+            case "Watch": tab = "videos"; watchTab = Math.max(0, Arrays.asList("", "Library", "Up next", "Discover", "Podcasts").indexOf(sub)); break;
+            case "Words": tab = "words"; break;
+            case "Settings": if (!"settings".equals(tab)) before = tab; tab = "settings"; settingsSec = sub.toUpperCase(Locale.ROOT); break;
+            default: return false;
+        }
+        show();
+        return true;
+    }
 
     /** The quiet line under the page's title. */
     private String pageLine() {
@@ -1047,6 +1130,7 @@ public final class MainActivity extends Activity {
             ct.setPadding(Ui.dp(this, 10), 0, 0, 0);
             r.addView(ct);
             r.setOnClickListener(v -> reviewLines(f));
+            Guide.spot(r, "lines");
             g.addView(r);
         }
         Ui.add(l, Kit.textButton(this, "▶  Hear them as one audio", "Hear them as one audio", false, v -> HardAudio.show(this, this::show)), 8);
@@ -1083,6 +1167,7 @@ public final class MainActivity extends Activity {
         Ui.add(l, Ui.flat(this, "Clear all " + ls.size(), v -> { Marks.clear(f.getName()); Ui.dismiss(d[0]); show(); }), 6);
         String ep = vepisode(f);
         d[0] = Ui.sheet(this, vtitle(f) + (ep.isEmpty() ? "" : " · " + ep.replace("Season ", "S").replace(" · Episode ", " E")), Ui.scroll(this, l), true);
+        Guide.on(d[0], "reviewlines");
     }
 
     private File coverFile(String id) { return new File(app.dir("books"), id + ".jpg"); }
@@ -2622,6 +2707,7 @@ public final class MainActivity extends Activity {
             }
             LinearLayout it = wordRow(w, sn, sn.isEmpty() ? null : ends, open);
             it.setTag("saved");
+            Guide.spot(it, "word");
             it.setOnLongClickListener(v -> {
                 Ui.choose(this, w, new String[]{"Remove it from the saved words", "I know it: remove it and mark it as known"}, -1, i -> {
                     WordStore ws = app.store();
@@ -2864,6 +2950,9 @@ public final class MainActivity extends Activity {
         Ui.add(l, g, 0);
         l.addView(Ui.hint(this, "Dictionaries are not in it (import them again, a minute or two each); videos stay where they are. The weekly backup also leaves out the link to the PC and your keys."));
 
+        l.addView(Ui.section(this, "Guides"));
+        Guide.settings(this, l);
+
         // ---- controller
         l.addView(Ui.section(this, "Game controller"));
         g = Ui.group(this);
@@ -2905,7 +2994,8 @@ public final class MainActivity extends Activity {
     private static final Object[][] SEC = {{"LOOK", R.drawable.ic_mn_picture, "Theme, colours, app icon"}, {"THE PC", R.drawable.ic_q_screen, "The link, syncing, going away"}, {"REMINDER", R.drawable.ic_mn_clock, "Once a day, at your time"},
             {"WATCHING AND READING", R.drawable.ic_nav_film, "Player, podcasts, stopwatch"}, {"TRANSCRIPTION", R.drawable.ic_pl_cc, "Subtitles by Groq or Azure"}, {"DICTIONARIES", R.drawable.ic_nav_book, "Which ones, and their order"},
             {"CARDS", R.drawable.ic_mn_cards, "AnkiDroid, the tray, the sound"}, {"SENTENCE AUDIO", R.drawable.ic_pl_audio, "Kept for when the PC is off"}, {"BACKUP", R.drawable.ic_mn_copy, "Weekly, or now"},
-            {"STORAGE", R.drawable.ic_q_folder, "What takes space"}, {"GAME CONTROLLER", R.drawable.ic_pl_tune, "What its buttons do"}, {"THIS APP", R.drawable.ic_mn_lyrics, "Version, updates, problem report"}};
+            {"STORAGE", R.drawable.ic_q_folder, "What takes space"}, {"GAME CONTROLLER", R.drawable.ic_pl_tune, "What its buttons do"}, {"THIS APP", R.drawable.ic_mn_lyrics, "Version, updates, problem report"},
+            {"GUIDES", R.drawable.ic_mn_help, "Every page, step by step"}};
 
     private String settingsSec = "";                       // the settings group that is open ("" = the list of groups)
 
@@ -2960,7 +3050,7 @@ public final class MainActivity extends Activity {
 
         // groups named and ordered as on the PC; a section nobody placed still shows, in the last one
         String[][] order = {{"Look and phone", "LOOK", "THE PC", "REMINDER"}, {"Reading, watching and words", "WATCHING AND READING", "TRANSCRIPTION", "DICTIONARIES"},
-                {"Cards and sound", "CARDS", "SENTENCE AUDIO"}, {"App and files", "BACKUP", "STORAGE", "GAME CONTROLLER", "THIS APP"}};
+                {"Cards and sound", "CARDS", "SENTENCE AUDIO"}, {"App and files", "GUIDES", "BACKUP", "STORAGE", "GAME CONTROLLER", "THIS APP"}};
         Map<String, String> hints = new java.util.HashMap<>();
         hints.put("LOOK", Ui.themeName(app.prefs().getString("theme", "pc")));
         hints.put("DICTIONARIES", String.valueOf(app.dicts.list().size()));

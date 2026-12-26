@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Watching a video with its subtitles: tap a word for its card, repeat a line, step between lines. */
-public final class Player extends Activity {
+public final class Player extends Activity implements Guide.Host {
     private App app;
     private Film video;
     private TextView subText, trText;
@@ -1041,6 +1041,14 @@ public final class Player extends Activity {
         }
     }
 
+    private boolean before;                                             // it played when the guide opened
+
+    @Override public void guide(boolean open) {
+        if (video == null) return;
+        if (open) { before = video.isPlaying(); if (before) video.pause(); setUi(true); }
+        else if (before) { before = false; video.start(); }
+    }
+
     private void toggle() {
         sheetUp = false;
         if ("read".equals(primePhase)) { primePhase = "listen"; shown = -2; video.start(); return; }       // read enough: play the line
@@ -1444,7 +1452,8 @@ public final class Player extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 26) m.item(R.drawable.ic_mn_pip, "Small window on top of other apps", null, null, this::smallWindow);
         m.item(R.drawable.ic_mn_picture, "Save a picture of this moment", null, null, this::screenshot);
         m.item(R.drawable.ic_mn_lock, "Lock the screen against touches", null, null, this::lock);
-        m.show();
+        m.item(R.drawable.ic_mn_help, "Guide to the player", "Every button, step by step", null, () -> { setUi(true); Guide.ask(this, getWindow().getDecorView(), "act:Player"); });
+        Guide.on(m.show(), "playermenu");
     }
 
     private void cardsMenu() {
@@ -1674,7 +1683,7 @@ public final class Player extends Activity {
             writeSubs();
             Ui.toast(this, String.format(Locale.ROOT, "Every line moved %+.1f s in the file", was));
         });
-        b.show();
+        Guide.on(b.show(), "sheet:Subtitle timing");
     }
 
     private void linesDialog() {

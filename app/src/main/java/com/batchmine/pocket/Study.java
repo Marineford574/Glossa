@@ -122,9 +122,9 @@ final class Study {
                 if (Ui.gone(p)) return;
                 if (words.size() < 2) { then.run(); return; }
                 if (mode("warmup").equals("ask")) {
-                    Ui.dialog(p).setTitle("Warm up first?").setMessage(words.size() + " words you don't know yet come up most in this episode. A minute with them makes it easier to follow.")
+                    Guide.on(Ui.dialog(p).setTitle("Warm up first?").setMessage(words.size() + " words you don't know yet come up most in this episode. A minute with them makes it easier to follow.")
                             .setPositiveButton("Warm up", (d, w) -> warmCards(p, lang, cues, title, words, hear, EPISODE, then))
-                            .setNegativeButton("Just watch", (d, w) -> then.run()).setOnCancelListener(d -> then.run()).show();
+                            .setNegativeButton("Just watch", (d, w) -> then.run()).setOnCancelListener(d -> then.run()).show(), "ask");
                 } else warmCards(p, lang, cues, title, words, hear, EPISODE, then);
             });
         });
@@ -218,9 +218,9 @@ final class Study {
                 if (Ui.gone(p)) return;
                 if (words.isEmpty() && gram.isEmpty()) { then.run(); return; }
                 if (mode("wrapup").equals("ask")) {
-                    Ui.dialog(p).setTitle("Wrap up this episode?").setMessage((words.isEmpty() ? "" : words.size() + " words to mine") + (words.isEmpty() || gram.isEmpty() ? "" : ", ") + (gram.isEmpty() ? "" : gram.size() + " grammar points") + (app.pc() != null ? ", and a quiz." : "."))
+                    Guide.on(Ui.dialog(p).setTitle("Wrap up this episode?").setMessage((words.isEmpty() ? "" : words.size() + " words to mine") + (words.isEmpty() || gram.isEmpty() ? "" : ", ") + (gram.isEmpty() ? "" : gram.size() + " grammar points") + (app.pc() != null ? ", and a quiz." : "."))
                             .setPositiveButton("Wrap up", (d, w) -> wrapSheet(p, lang, cues, title, words, gram, card, then))
-                            .setNegativeButton("Skip", (d, w) -> then.run()).setOnCancelListener(d -> then.run()).show();
+                            .setNegativeButton("Skip", (d, w) -> then.run()).setOnCancelListener(d -> then.run()).show(), "ask");
                 } else wrapSheet(p, lang, cues, title, words, gram, card, then);
             });
         });

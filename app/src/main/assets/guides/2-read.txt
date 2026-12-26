@@ -1,0 +1,478 @@
+# books = Read: your books
+group: Read
+on: page:books
+open: Read
+
+## Read on
+at: Continue reading^
+when: Continue reading
+The book you read last, how far you are and about how much time is left. The button opens it at your place, a tap on the card opens its page.
+
+## Also reading
+at: Also reading+
+when: Also reading
+Other books you have begun. Tap one to go on.
+
+## More to read
+at: Articles: *^
+- ?Readers & classics :: Free books from the PC, sorted by how well they fit what you know, and the great works.
+- Articles :: New articles from web sites you follow.
+- Highlights :: The sentences you highlighted, from all books.
+- Add a book :: A file, a folder, photos of pages, or one for your level.
+
+## Search and lists
+at: Title, author or tag+
+when: Title, author or tag
+Type a part of a title, an author or a tag. Under it are lists such as the books you are reading and the finished ones, with how many are in each.
+
+## Order, filter and look
+at: Sorted by: * ; Filter | * filters on ; Covers ; Shelves ; List
+when: Sorted by: *
+- Sorted by :: By last read, title, author, how easy it is and more. Also groups, and how many covers stand in a row. :: Sorted by: *
+- Filter :: Only some books: on the phone, easy ones, one level, one tag.
+- Covers, Shelves, List :: Three ways to show them. :: Covers
+
+## The books
+at: Your books+
+Books of the phone and of the PC stand together. The number on a cover is how many of the book's words you know.
+Tap a cover for the page of the book. Hold it for its menu. A book that is only on the PC is copied when you open it.
+
+# booksort = Sort and view
+group: Read
+on: sheet:Sort and view
+open: Read > Sorted by: *
+
+## The order
+at: Sort by+
+What stands first. The choice counts at once, the panel stays open.
+
+## Groups
+at: In groups by+
+Puts the books under headings, for example by author, level or whether you have finished them.
+
+## How many covers
+at: Covers in a row+
+Two big ones, three, or four small ones in a row.
+
+## The numbers and colours
+at: *Easy* ; *omfortable* ; *tretch* ; *ard*
+How many words of the book you know. From 98% it is easy, from 95% comfortable, from 90% a stretch, and below that hard.
+
+# bookfilter = Filter books and series
+group: Read
+on: sheet:Filter
+open: Read > Filter
+
+## Only some of them
+Choose one or more. The line at the bottom says how many are left. Only what your books or series have is offered here.
+- ?Where :: On the phone, or only on the PC.
+- ?Kind :: Books, graded readers, web pages, photos of pages.
+- ?How easy :: By how many words you know.
+- ?Level :: From A1 to C2, as set on the page of the book or series.
+- ?My shelves :: Your shelves from the PC.
+- ?Tag :: Your own tags.
+- ?Clear the filters :: Shows everything again.
+
+# book = The page of a book
+group: Read
+on: page:books/book
+open: Book
+
+## The book
+at: Cover of *, change it
+Tap the cover to change it, and the stars to rate the book.
+- Edit the details and the cover :: Title, author, level, tags, description.
+- More for this book :: Finished, put away, contents, delete.
+
+## Read
+at: Read on | Start reading | Read it again
+Opens the book at your place. The line over it says how far you are.
+
+## How hard it is
+at: *sentences known in full* | sentences known
+when: *sentences known in full* | sentences known
+How many of its words and whole sentences you know. Tap it to choose which of the two counts are shown.
+
+## How long it is
+at: * words in the book ; * words read | * word read
+when: * words in the book
+Words in the book and words you have read. Parts in other languages, such as an introduction, are left out.
+
+## Details
+at: No details yet
+when: No details yet
+- Add :: A description, tags, a level and a cover, from the internet or by hand.
+
+## Chapters
+at: Chapters+
+when: Chapters
+The chapters around the one you are in, each with its length and how much of it you know. Tap one to open the book there.
+- ?All * :: The whole list. :: All *
+
+# bookinfo = Edit a book or series
+group: Read
+on: sheet:Edit the book ; sheet:Edit the series
+open: Book > Edit the details and the cover
+
+## Cover
+at: Change cover
+From the internet, one of your pictures, a photo, or a drawn one.
+
+## Fill it in by itself
+at: *internet*
+when: *internet*
+Looks for the details on the internet and fills in only what is still empty. Nothing is kept before you tap Save.
+
+## The details
+Title, author, description and the rest can all be changed. Your title counts only in Glossa, the file stays as it is.
+- ?More fields :: Year, original title, country, notes.
+
+## Stars, status and level
+at: Want to read .. Dropped | Want to watch .. Dropped
+How you liked it, whether you want to read it, are reading it or have finished it, and its level. You can sort and filter by these.
+
+## Tags
+at: Add a tag
+Your own words for it, such as a topic. Tap one that is suggested to add it, tap one of yours to take it off.
+
+## Save
+at: Save
+Nothing changes before this. With the PC linked, the details go there too.
+
+# cover = Change the cover
+group: Read
+on: sheet:Change the cover
+open: Book > Cover of *, change it
+
+## Where the picture comes from
+at: From the internet^
+- From the internet :: Covers found by title and author. Change the words if none fits.
+- Your pictures :: One from the phone.
+- Take a photo :: Photograph the book.
+
+## A picture of an episode
+at: A picture of an episode+
+when: A picture of an episode
+Pictures from the video itself, for a series.
+
+## A drawn cover
+at: A drawn cover+
+Title and author on a colour. Tap a colour to take it.
+
+## On the PC too
+at: Change it on the PC too
+when: Change it on the PC too
+The new picture is also used on the PC.
+
+## Back to the first one
+at: Back to the book's own cover | Back to the first picture
+when: Back to the book's own cover | Back to the first picture
+Takes your picture off again.
+
+# readers = Readers and classics
+group: Read
+on: page:books/readers
+open: Read > Readers & classics
+has: For you
+
+## Find one
+at: Find a title or an author*
+Searches the whole list by title or author.
+
+## Four ways in
+at: For you^
+- For you :: Suggestions that suit the words you know now, and the ones you already have.
+- Essentials :: The books people who know the literature would name first.
+- Routes :: Books in an order that makes sense, one step after the other.
+- All :: Everything, by level, period and theme.
+
+## One text
+Tap a text to see what it is about, how hard it is for you and why it matters.
+The PC gets it ready, usually in a minute or two. Then it stands with your books on the phone and on the PC.
+
+# work = A reader or classic
+group: Read
+on: work
+open: Read > Readers & classics > #work
+how: Read → Readers & classics → a book in it
+
+## About this text
+What it is, how long it is, its level and how many of its words you know.
+
+## Get it
+at: Read | Get it on the phone
+- Get it on the phone :: The PC fetches it and gets it ready. You can go on with something else meanwhile. :: Get it on the phone | Read
+Once it is here the button says Read.
+
+# articles = Articles
+group: Read
+on: sheet:Articles
+open: Read > Articles
+
+## The newest articles
+New ones from the sites you follow, newest first. A few are kept on the phone, so you can read them without internet.
+Tap one: it opens like a book, with your word colours.
+
+## Your sites
+at: Add a site ; The sites you follow ; Look for new articles
+- + Add a site :: The address of a newspaper, magazine or blog, such as www.site.com. :: Add a site
+- Your sites :: The list. Tap one there to stop following it. :: The sites you follow
+- Refresh :: Looks for new articles now. :: Look for new articles
+
+# highlights = Highlights
+group: Read
+on: sheet:Highlights
+open: Read > Highlights
+
+## Your sentences
+at: On the phone+ | No highlights yet
+The sentences you highlighted in books on this phone, with your notes. Tap one to go to its place in the book.
+In a book, hold a paragraph to highlight a sentence of it.
+
+## From the PC
+at: On the PC+
+when: On the PC
+Highlights you made in the Reader on the PC.
+
+# reader = Inside a book
+group: Read
+on: act:Reader
+open: Reader
+
+## Tap a word
+Tap any word to see what it means, to hear it and to make a card. The colours show which words you do not know, looked up or have cards of.
+
+## Turn the page
+at: Back ; Next
+Scroll, or go on with the buttons. The bars slide away while you scroll down and come back when you scroll up.
+- Next :: The next part or chapter.
+- Back :: The part before.
+In Reader options you can also turn pages by tapping at the side.
+
+## Hold a paragraph
+Hold your finger on a paragraph for its own menu: highlight a sentence, add a note, show the English, learn it by heart, listen from there, or copy it.
+
+## Where you are
+at: * / *
+Chapter, page and how far you are in the book. Under it is how many new words this chapter has.
+Tap it for the list of those words with their meanings, to learn or save them.
+
+## The top line
+at: Back to the books .. Reader options
+- Back to the books :: Closes the book. Your place is kept.
+- The title :: Tap it to give the book another name. :: Back to the books
+- Listen :: The audiobook if there is one, else the phone's voice reads to you.
+- EN :: English beside the text. :: English beside the text
+- Reader options :: Letters, page, words, voice.
+The clock counts your reading time. Hold it for today's total.
+
+## Chapter, search and bookmark
+at: Find in the book ; Bookmark this page | Take the bookmark off ; Contents. Chapter *
+- The chapter line :: Tap it for the contents, your bookmarks and highlights. :: Contents. Chapter *
+- Find in the book :: Every place a word is in.
+- Bookmark this page :: Marks the page. You find it again under the contents. :: Bookmark this page | Take the bookmark off
+
+## English under a paragraph
+The small EN after a paragraph shows its English. Tap one of the English sentences to light the sentence it belongs to.
+Slanted English means that the match is only likely.
+
+## Poems
+After a stanza stands “by heart ›”. It hides more and more words while you learn it.
+
+# readeroptions = Reader options
+group: Read
+on: sheet:Reader options
+open: Reader > Reader options
+
+## Letters
+at: Text size .. Font
+- Text size :: A− smaller, A+ bigger. Kept for this language.
+- Font :: Eleven kinds of letters.
+
+## The page
+at: Page+
+Colours of the paper, space between the lines, margins, and how the pages turn.
+- ?On one page :: How much text is loaded at once: a whole chapter or less.
+- ?At the bottom of the page :: Chapter and page, or how many words you have read.
+
+## Words
+at: Colour the unknown words .. Words you don't know yet
+auto: yes
+- ?Words first: a new chapter's commonest new words before you read it :: Always, only offered, or off.
+- Words first for this chapter :: Shows the commonest new words now, one by one.
+- Words you don't know yet :: + The list of this chapter or the whole book, to save or tick off.
+
+## English and help
+at: English beside the text .. ✨ What is this chapter about?
+auto: yes
+- English beside the text :: When the English is shown and where it comes from.
+- Mark this chapter's words as known… :: For a chapter you understood. You are asked first.
+
+## Reading aloud
+at: Reading aloud (the phone's voice)+
+when: Reading aloud (the phone's voice)
+- ?Voice :: One of the voices on the phone.
+- ?Pause after each sentence :: Time to say it yourself.
+
+## Screen
+at: Open the word card at once .. Guide to this page
+auto: yes
+- Guide to this page :: The guide of the page itself, not of these options.
+
+# contents = Contents of a book
+group: Read
+on: sheet:Contents
+open: Reader > Contents. Chapter *
+
+## The chapters
+Tap a chapter to go there. The one you are in is lit. Each has its length, and how many of its words you know when that is counted.
+
+## Find, bookmarks, highlights
+at: Find in the book ; Bookmarks* ; Highlights* ; Talk about this chapter*
+when: Find in the book
+- Find :: Every place a word is in. :: Find in the book
+- Bookmarks :: Pages you marked. :: Bookmarks*
+- Highlights :: Sentences you highlighted, with your notes. :: Highlights*
+- ?Talk about it :: Speak about this chapter with the AI on the PC. :: Talk about this chapter with the speaking partner
+
+# findinbook = Find in the book
+group: Read
+on: sheet:Find in the book
+open: Reader > Find in the book
+
+## A word or a few words
+at: A word or a few words
+Accents and capitals do not matter. The places are listed with their chapter; tap one to go there.
+In the book, the arrows at the bottom then go from place to place, and ✕ ends the search.
+
+# chapterwords = Words you don't know yet
+group: Read
+on: sheet:Words you don't know yet
+open: Reader > Reader options > Words you don't know yet
+
+## Which words
+at: This chapter^ ; Most frequent first^
+- This chapter, The whole book :: How far to look. :: This chapter
+- Most frequent first, As they come :: The order. The most frequent ones help most. :: Most frequent first
+
+## Tick some
+Tap the box of a word to tick it, or the word itself for its card.
+- Tick the first * | Untick all :: The ones at the top, twenty at most.
+
+## What to do with them
+- Save for cards :: Keeps the ticked words with their best sentence under Words → Saved. :: Save the ticked words for cards, each with its best sentence
+- I know these :: Marks the ticked words as known. :: Mark the ticked words as known
+- Learn them first :: Shows the commonest ones one by one before you read. :: The commonest words one by one
+
+# english = English beside the text
+group: Read
+on: sheet:English beside the text
+open: Reader > English beside the text
+
+## When you see it
+at: When I tap EN^
+- When I tap EN :: A small EN stands after each paragraph.
+- Always :: Under every paragraph, as you read.
+- Off :: No English. Holding a paragraph still shows it.
+
+## Which English
+at: Which English+
+when: Which English
+- ?Published :: A printed translation, matched sentence by sentence.
+- ?By the computer :: Translated by the PC.
+
+## This chapter
+at: This chapter+
+when: This chapter
+- ?Get the English of the whole chapter :: Keeps it on the phone, to read with the PC off.
+- ?Translation without internet :: A rough translation by the phone, for when the PC does not answer.
+- ?Read the published translation :: The whole chapter in English.
+
+## A published translation
+at: A published translation^
+when: A published translation
+The PC looks for a printed English translation of this book and matches it with the text. You can also choose the English book yourself.
+
+# listenbook = The audiobook
+group: Read
+on: sheet:Audiobook · *
+open: Reader > Audiobook options
+how: Read → a book → the headphones, once an audiobook plays: the … in its bar
+
+## The menu of the audiobook
+auto: yes
+at: Volume boost^
+- ?Speed :: How fast it is read.
+- ?This speed for every audiobook :: Sets it for all of them. Otherwise each book keeps its own.
+- ?Sleep timer :: Stops after some minutes or at the end of the chapter.
+- ?Read from the page I am on :: When you scrolled ahead.
+- ?The phone's voice instead :: A computer voice reads the text.
+
+# heart = Learn by heart
+group: Read
+on: sheet:Learn by heart
+open: Reader > hold #paragraph > Learn it by heart
+how: Read → a book → hold a paragraph → Learn it by heart
+
+## Fewer words each time
+at: All^
+- All :: Read it a few times, aloud.
+- Some, Few :: Words are hidden. Tap a gap to see its word. :: Some
+- Letters :: Only the first letter of each word.
+- None :: Say all of it.
+
+## Hear it and go on
+at: Hear it ; The stanza before ; The next stanza
+- Hear it :: The line read aloud.
+- ?The whole poem :: All its stanzas at once.
+- ?Syllables :: How many each line has, to hear the metre.
+- I know it :: Ticks this stanza off. :: I know it | ✓ You know it
+
+# bookmarks = Bookmarks
+group: Read
+on: sheet:Bookmarks
+open: Reader > Contents. Chapter * > Bookmarks*
+
+## Pages you marked
+Tap one to go there. To mark a page, tap the bookmark at the top of the book. A second tap takes it off.
+
+# note = A note on a sentence
+group: Read
+on: sheet:Add a note ; sheet:Your note
+open: Reader
+how: Read → a book → hold a paragraph → a highlighted sentence
+
+## Write or say it
+at: A line of your own | Your note
+A line of your own under a highlight.
+- ?Say it :: Speak it instead of typing. “I speak” says in which language.
+- Keep :: Saves it. The note also stands under Highlights. :: Keep the note
+- ?Take the note off :: The highlight stays.
+
+# englishbook = Choose the English book
+group: Read
+on: sheet:Choose the English book
+open: Reader > English beside the text > Choose the English book | Another English book
+how: Read → a book → Reader options → English beside the text → Choose the English book
+
+## Which translation
+at: Gutenberg number or link
+It has to be a translation of this very book.
+- Use this one :: Takes the book with this number from Project Gutenberg.
+Or tap an English book that you already have in the PC's Reader.
+
+# listenmenu = Listen to a book
+group: Read
+on: sheet:Listen
+open: Reader > Listen
+how: Read → a book with an audiobook on the PC → the headphones
+
+## With the audiobook
+at: Copy it to the phone ; Play it from the PC now
+- ?Copy it to the phone :: It then plays with the PC off too.
+- ?Play it from the PC now :: Over the Wi-Fi, without a copy.
+- ?Light up the text as it is read :: The PC matches the voice with the text once.
+
+## Without it
+at: The phone's voice
+- The phone's voice :: The phone reads the text aloud, sentence by sentence.

@@ -60,6 +60,7 @@ final class PopInfo {
         t.setPadding(Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10), Ui.dp(a, 4));
         t.setContentDescription(label);
         t.setOnClickListener(v -> tap.run());
+        Guide.spot(t, "info");
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = Ui.dp(a, 6);
         row.addView(t, lp);
@@ -131,6 +132,7 @@ final class PopInfo {
                 a instanceof MainActivity ? "Show" : null, a instanceof MainActivity ? v -> PcMedia.search((MainActivity) a, lemma) : null));
         if (Json.num(r.get("rank"), 0) > 0) l.addView(Ui.hint(a, String.format(Locale.ENGLISH, "Number %,d in your list of the commonest words", (int) Json.num(r.get("rank"), 0))));
         d[0] = Ui.sheet(a, lemma, Ui.scroll(a, l), false);
+        Guide.on(d[0], "wordinfo");
         PcLink pc = app.pc();
         if (pc != null) app.bg(() -> {
             Map<String, Object> m;
