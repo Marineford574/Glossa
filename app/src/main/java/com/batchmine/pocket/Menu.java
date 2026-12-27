@@ -106,14 +106,14 @@ final class Menu {
             TextView n = Ui.text(c, t.name, 12.5f, Ui.TEXT);
             n.setTypeface(Ui.medium());
             n.setGravity(Gravity.CENTER);
-            n.setSingleLine(true);
+            Ui.oneLine(n);
             n.setEllipsize(TextUtils.TruncateAt.END);
             n.setPadding(0, Ui.dp(c, 5), 0, 0);
             b.addView(n);
             if (!t.value.isEmpty()) {
                 TextView v = Ui.text(c, t.value, 11.5f, t.on ? Ui.onTonal() : Ui.DIM);
                 v.setGravity(Gravity.CENTER);
-                v.setSingleLine(true);
+                Ui.oneLine(v);
                 v.setEllipsize(TextUtils.TruncateAt.END);
                 b.addView(v);
             }
@@ -146,8 +146,7 @@ final class Menu {
             ts[i] = Ui.text(c, names[i], 13.5f, Ui.TEXT);
             ts[i].setTypeface(Ui.medium());
             ts[i].setGravity(Gravity.CENTER);
-            ts[i].setSingleLine(true);
-            ts[i].setEllipsize(TextUtils.TruncateAt.END);
+            Ui.oneLine(ts[i]);
             ts[i].setPadding(Ui.dp(c, 10), 0, Ui.dp(c, 10), 0);
             ts[i].setOnClickListener(v -> { light(ts, k); then.pick(k); });
             track.addView(ts[i], new LinearLayout.LayoutParams(0, Ui.dp(c, 38), 1f));

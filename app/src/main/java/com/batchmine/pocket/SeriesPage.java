@@ -37,6 +37,11 @@ final class SeriesPage {
         Runnable play, menu;
     }
 
+    static final class Tab {
+        final int at, done, of; final String label; final boolean on;
+        Tab(int at, String label, int done, int of, boolean on) { this.at = at; this.label = label; this.done = done; this.of = of; this.on = on; }
+    }
+
     static final class Act {
         final int icon; final String name, says; final Runnable then;
         Act(int icon, String name, String says, Runnable then) { this.icon = icon; this.name = name; this.says = says; this.then = then; }
@@ -44,7 +49,9 @@ final class SeriesPage {
 
     private final MainActivity a;
     String name = "", resume = "", more = "", offline = "";
-    int known = -1, done, next;
+    int known = -1, done, next, total;                                       // total: how many episodes count
+    String key = "";
+    final List<Tab> tabs = new ArrayList<>();                                // the seasons of the PC, each with its own page; empty: the episodes say theirs
     boolean film;
     EditInfo.Of info;
     final List<Ep> eps = new ArrayList<>();
@@ -57,6 +64,9 @@ final class SeriesPage {
     private static final java.util.Set<String> OPEN = new java.util.HashSet<>();   // descriptions shown whole
 
     SeriesPage(MainActivity a) { this.a = a; }
+
+    /** The season that was opened on the page of KEY, else OTHER. */
+    static int season(String key, int other) { return SEASON.getOrDefault("pc:" + key, other); }
 
     // ---------------------------------------------------------------- how much of an episode you know, from the PC
     /** {id of a video: % of its words you know}. */
@@ -83,6 +93,7 @@ final class SeriesPage {
         LinearLayout page = new Columns(a);
         page.setPadding(0, 0, 0, Ui.dp(a, 24));
         Map<String, Object> m = EditInfo.known(info);
+        if (total == 0) total = eps.size();
         page.addView(Columns.across(top(m)));
         int side = Ui.dp(a, 16);
 
@@ -90,10 +101,10 @@ final class SeriesPage {
         go.setPadding(side, Ui.dp(a, 14), side, 0);
         go.addView(Ui.primary(a, "▶  " + resume, v -> play.run()));
         if (!film && !eps.isEmpty()) {
-            View bar = Ui.progress(a, done / (float) eps.size());
+            View bar = Ui.progress(a, done / (float) total);
             ((LinearLayout.LayoutParams) bar.getLayoutParams()).topMargin = Ui.dp(a, 12);
             go.addView(bar);
-            TextView t = Ui.text(a, done == 0 ? eps.size() + " episodes, none watched yet" : done >= eps.size() ? "All " + eps.size() + " episodes watched" : done + " of " + eps.size() + " episodes watched", 13, Ui.DIM);
+            TextView t = Ui.text(a, done == 0 ? total + " episodes, none watched yet" : done >= total ? "All " + total + " episodes watched" : done + " of " + total + " episodes watched", 13, Ui.DIM);
             t.setPadding(0, Ui.dp(a, 6), 0, 0);
             go.addView(t);
         }
@@ -164,6 +175,7 @@ final class SeriesPage {
         h.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(h);
         List<String> bits = new ArrayList<>();
+        for (Tab x : tabs) if (x.on) bits.add(x.label);
         for (String k : new String[]{"aired", "creator", "country"}) { String s = Json.str(m.get(k), ""); if (!s.isEmpty() && s.length() < 40) bits.add(s); }
         if (known < 0 && !Json.str(m.get("level"), "").isEmpty()) bits.add(Json.str(m.get("level"), ""));
         bits.add(film ? "Film" : eps.size() + " episodes");
@@ -205,7 +217,7 @@ final class SeriesPage {
     private void menu() {
         String[] names = new String[rest.size()];
         for (int i = 0; i < names.length; i++) names[i] = rest.get(i).name + (rest.get(i).says.isEmpty() ? "" : "\n" + rest.get(i).says);
-        Ui.actions(a, new Ui.Head(cover(40, 58), name, film ? "Film" : done + " of " + eps.size() + " watched"), names, k -> rest.get(k).then.run());
+        Ui.actions(a, new Ui.Head(cover(40, 58), name, film ? "Film" : done + " of " + total + " watched"), names, k -> rest.get(k).then.run());
     }
 
     /** What it is about, and its tags. null: nothing is known yet and there is nothing to ask. */
@@ -252,35 +264,39 @@ final class SeriesPage {
         View head = Kit.sectionHead(a, "Episodes", null, null);
         block(page, head, 20);
         LinearLayout tabs = Ui.col(a), list = Ui.col(a);
-        if (by.size() > 1) block(page, tabs, 8);
+        if (by.size() > 1 || !this.tabs.isEmpty()) block(page, tabs, 8);
         block(page, list, 10);
         Runnable[] draw = new Runnable[1];
         int[] at = {on};
         draw[0] = () -> {
             tabs.removeAllViews();
             LinearLayout r = Ui.row(a);
-            for (Map.Entry<Integer, List<Ep>> s : by.entrySet()) {
+            for (Tab x : this.tabs) r.addView(chip(x.label, x.done, x.of, x.on, v -> { SEASON.put("pc:" + key, x.at); a.changed(); }));
+            if (this.tabs.isEmpty()) for (Map.Entry<Integer, List<Ep>> s : by.entrySet()) {
                 int seen = 0;
                 for (Ep e : s.getValue()) if (e.done) seen++;
-                boolean full = seen == s.getValue().size(), here = s.getKey() == at[0];
-                TextView t = Ui.text(a, (s.getKey() <= 0 ? "Others" : "Season " + s.getKey()) + "  " + (full ? "✓" : seen + "/" + s.getValue().size()), 14, here ? Ui.onTonal() : Ui.DIM);
-                t.setTypeface(Ui.medium());
-                t.setGravity(Gravity.CENTER);
-                t.setSingleLine(true);
-                t.setPadding(Ui.dp(a, 15), 0, Ui.dp(a, 15), 0);
-                t.setBackground(Ui.press(here ? Ui.tonal() : Ui.mix(Ui.BG, Ui.TEXT, 0.08f), 0, Ui.dp(a, 99)));
-                t.setSelected(here);
-                t.setContentDescription((s.getKey() <= 0 ? "Other episodes" : "Season " + s.getKey()) + ", " + seen + " of " + s.getValue().size() + " watched");
-                t.setOnClickListener(v -> { at[0] = s.getKey(); SEASON.put(info.key, s.getKey()); draw[0].run(); });
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 38));
-                p.rightMargin = Ui.dp(a, 8);
-                r.addView(t, p);
+                r.addView(chip(s.getKey() <= 0 ? "Others" : "Season " + s.getKey(), seen, s.getValue().size(), s.getKey() == at[0], v -> { at[0] = s.getKey(); SEASON.put(info.key, s.getKey()); draw[0].run(); }));
             }
             tabs.addView(ReadLib.side(a, r));
             list.removeAllViews();
             for (Ep e : by.get(at[0])) { View v = row(e, eps.indexOf(e) == next && !e.done); if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v); Ui.add(list, v, 6); }
         };
         draw[0].run();
+    }
+
+    private View chip(String label, int seen, int of, boolean here, View.OnClickListener l) {
+        TextView t = Ui.oneLine(Ui.text(a, label + "  " + (seen >= of ? "✓" : seen + "/" + of), 14, here ? Ui.onTonal() : Ui.DIM));
+        t.setTypeface(Ui.medium());
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(Ui.dp(a, 15), 0, Ui.dp(a, 15), 0);
+        t.setBackground(Ui.press(here ? Ui.tonal() : Kit.soft(), 0, Ui.dp(a, 99)));
+        t.setSelected(here);
+        t.setContentDescription((label.equals("Others") ? "Other episodes" : label) + ", " + seen + " of " + of + " watched");
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 38));
+        p.rightMargin = Ui.dp(a, 8);
+        t.setLayoutParams(p);
+        return t;
     }
 
     private final Map<Ep, View> rows = new HashMap<>();

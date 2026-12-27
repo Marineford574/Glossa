@@ -39,7 +39,8 @@ final class CoverPick {
     /** What the cover belongs to. */
     static final class Of {
         final boolean book;
-        final String own, title, who, lang;
+        final String own, who, lang;
+        String title;
         /** The PC's key of a series ("series:<folder>"): its cover can be changed there too. "" = none. */
         String pc = "";
         /** Videos of the phone to take a moment from, or ids of the PC's ("poster:<id>" pictures). */
@@ -237,7 +238,7 @@ final class CoverPick {
                 t.setPadding(0, Ui.dp(a, 6), 0, 0);
                 c.addView(t);
                 TextView s = Ui.text(a, h.from, 11.5f, Ui.DIM);
-                s.setSingleLine(true);
+                Ui.oneLine(s);
                 s.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 c.addView(s);
                 c.setContentDescription("Cover: " + h.title + ", from " + h.from);

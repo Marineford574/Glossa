@@ -72,7 +72,7 @@ final class Langs {
             addView(flag, new LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)));
             name = Ui.text(c, "", 14, Ui.TEXT);
             name.setTypeface(Ui.medium());
-            name.setSingleLine(true);
+            Ui.oneLine(name);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setMaxWidth(Ui.dp(c, 104));
             name.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 2), 0);
@@ -171,7 +171,7 @@ final class Langs {
             w.setPadding(0, Ui.dp(c, 1), 0, 0);
             tx.addView(w);
             TextView b = Ui.text(c, "", 13, Ui.mix(Ui.DIM, Ui.TEXT, on ? 0.35f : 0f));
-            b.setSingleLine(true);
+            Ui.oneLine(b);
             b.setEllipsize(TextUtils.TruncateAt.END);
             b.setVisibility(View.GONE);
             tx.addView(b);
@@ -248,7 +248,7 @@ final class Langs {
         r.addView(Flag.view(c, lang, 24), new LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)));
         TextView t = Ui.text(c, Lang.name(lang), 14, Ui.TEXT);
         t.setTypeface(Ui.medium());
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setPadding(Ui.dp(c, 8), 0, 0, 0);
         r.addView(t);
         r.setContentDescription(Lang.name(lang));

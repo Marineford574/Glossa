@@ -80,7 +80,7 @@ final class Ease {
         r.addView(new Bars(c, known, col, Ui.mix(Ui.BG, Ui.TEXT, 0.2f)), new LinearLayout.LayoutParams(Ui.dp(c, 14), Ui.dp(c, 11)));
         TextView t = Ui.text(c, longer ? word(known) + " · " + known + "%" : word(known), 12, col);
         t.setTypeface(Ui.medium());
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(Ui.dp(c, 6), 0, 0, 0);
         r.addView(t);

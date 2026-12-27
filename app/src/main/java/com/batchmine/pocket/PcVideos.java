@@ -24,6 +24,7 @@ final class PcVideos {
         final Map<String, Object> raw;
         final String id, name, title, sid;
         final Shows.Ep ep;
+        final PcShows.Place place;                    // where it stands on the PC's Watch page, null: not said
         final long size;
         double pos;
         boolean done;
@@ -31,11 +32,16 @@ final class PcVideos {
         File here;                                    // its file on the phone (a copy, or the small link of a streamed one), or null
         boolean copy;                                 // it plays without the PC
 
-        Item(Known k) {
-            raw = k.raw; id = k.id; name = k.name; title = k.title; sid = k.sid; ep = k.ep; size = k.size;
+        Item(Known k, PcShows.Place at) {
+            raw = k.raw; id = k.id; name = k.name; sid = k.sid; size = k.size; place = at;
+            ep = at == null ? k.ep : at.ep(k.ep);
+            title = at == null || at.title.isEmpty() ? k.title : at.title;
         }
 
-        String label() { return ep.episode >= 0 ? ep.longLabel().replace("Season ", "S").replace(" · Episode ", " · Ep ") : title.isEmpty() ? Shows.pretty(name) : title; }
+        boolean before() { return place != null && place.before; }
+        private String season() { return place == null ? "" : place.season.label; }
+
+        String label() { return ep.episode >= 0 && !season().isEmpty() ? place.season.brief() + " · Ep " + ep.episode : ep.episode >= 0 ? ep.longLabel().replace("Season ", "S").replace(" · Episode ", " · Ep ") : title.isEmpty() ? Shows.pretty(name) : title; }
         String subject() { return ep.episode >= 0 && !title.isEmpty() ? label() + " · " + title : label(); }
         int subs() { return Json.arr(raw.get("subs")).size(); }
         String job() { return Stream.jobId(raw); }
@@ -84,11 +90,28 @@ final class PcVideos {
 
     static final class Series {
         final String key, name;
+        final PcShows.Show show;                       // the PC's own entry with its seasons, null: not said
         final List<Item> eps = new ArrayList<>();
-        Series(String key, String name) { this.key = key; this.name = name; }
+        Series(String key, String name, PcShows.Show show) { this.key = key; this.name = name; this.show = show; }
+
+        /** Several seasons under one name. */
+        boolean seasons() { return show != null && show.seasons.size() > 1; }
+
+        /** Only season AT of it, as a series of its own. */
+        Series only(int at) {
+            Series s = new Series(key + "/" + at, name + " · " + show.seasons.get(at).label, show);
+            for (Item i : eps) if (i.place != null && i.place.season.at == at) s.eps.add(i);
+            return s;
+        }
+
+        /** The name its folder has in the PC's list: what the phone keeps for a season (details, cover) is under it. */
+        String folder(Item i) { String s = Json.str(i.raw.get("show"), ""); return s.isEmpty() ? name : s; }
 
         long touched() { long t = 0; for (Item i : eps) t = Math.max(t, i.touched); return t; }
-        int done() { int n = 0; for (Item i : eps) if (i.done) n++; return n; }
+        int done() { int n = 0; for (Item i : eps) if (i.done && !i.before()) n++; return n; }
+        /** How many count: not those before the one you began with. */
+        int total() { int n = 0; for (Item i : eps) if (!i.before()) n++; return n == 0 ? eps.size() : n; }
+        boolean finished() { return show != null && show.completed || done() >= total(); }
         int copies() { int n = 0; for (Item i : eps) if (i.copy) n++; return n; }
 
         /** The one to go on with: left in the middle last, else the first not watched after the last watched one. */
@@ -98,8 +121,8 @@ final class PcVideos {
             int last = -1;
             for (int k = 0; k < eps.size(); k++) if (eps.get(k).done) last = k;
             if (mid != null) return mid;
-            for (int k = last + 1; k < eps.size(); k++) if (!eps.get(k).done) return eps.get(k);
-            for (Item i : eps) if (!i.done) return i;
+            for (int k = last + 1; k < eps.size(); k++) if (!eps.get(k).done && !eps.get(k).before()) return eps.get(k);
+            for (Item i : eps) if (!i.done && !i.before()) return i;
             return eps.get(0);
         }
 
@@ -111,12 +134,32 @@ final class PcVideos {
         }
 
         /** The picture: the one you chose, the series' own cover, else a frame of the episode to go on with. */
-        String[] pictures() { Item n = next(); String own = "own:" + OwnCover.series(name); return n.sid.isEmpty() ? new String[]{own, "poster:" + n.id} : new String[]{own, "cover:" + n.sid, "poster:" + n.id}; }
+        String[] pictures() { return pictures(next(), "tall", "card", "wide"); }
+
+        /** The same for a wide place. */
+        String[] broad() { return pictures(next(), "card", "wide", "tall"); }
+
+        /** A moment of episode I, else a picture of the series. */
+        String[] frame(Item i) {
+            List<String> out = new ArrayList<>(java.util.Arrays.asList(pictures(i, "card", "wide", "tall")));
+            java.util.Collections.rotate(out, 1);
+            return out.toArray(new String[0]);
+        }
+
+        String[] pictures(Item n, String... kinds) {
+            List<String> out = new ArrayList<>();
+            out.add("own:" + OwnCover.series(folder(n)));                  // yours for this season, else for the whole
+            out.add("own:" + OwnCover.series(show == null ? name : show.name));
+            if (n.place != null) out.addAll(n.place.season.pics(kinds));
+            else if (!n.sid.isEmpty()) out.add("cover:" + n.sid);
+            out.add("poster:" + n.id);
+            return out.toArray(new String[0]);
+        }
     }
 
     private static final Map<String, Listed> LISTS = new HashMap<>();
     static final Map<String, Long> ASKED = new HashMap<>();
-    static void forgetForTest() { synchronized (LISTS) { LISTS.clear(); } ASKED.clear(); }
+    static void forgetForTest() { synchronized (LISTS) { LISTS.clear(); } ASKED.clear(); SHOWS_AT.clear(); PcShows.forgetForTest(); }
     private static boolean busy;
     /** The PC did not answer the last time it was asked. */
     static boolean offline;
@@ -186,22 +229,40 @@ final class PcVideos {
                     try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's video list was not kept", e); }
                 }
             }
+            boolean arranged = got != null && shows(pc, lang, now || is != null);
             Listed l = is;
             boolean none = got == null;
             app.post(() -> {
-                boolean first = !ASKED.containsKey(lang), was = offline, other = l != null;
+                boolean first = !ASKED.containsKey(lang), was = offline, other = l != null || arranged;
                 busy = false;
                 offline = none;
                 ASKED.put(lang, System.currentTimeMillis());
-                if (other) {
+                if (l != null) {
                     List<Object> had = list(lang);
                     synchronized (LISTS) { LISTS.put(lang, l); }
+                    PcPics.drop(had, l.raw);
                     Ready.videos(lang, had, l.raw);
                 }
                 if (first || other || now || was != offline) changed.run();
             });
         });
         return true;
+    }
+
+    private static final Map<String, Long> SHOWS_AT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Asks how the PC's Watch page has its series: when the videos changed or NOW, else every ten minutes. -> whether that changed. */
+    private static boolean shows(PcLink pc, String lang, boolean now) {
+        Long at = SHOWS_AT.get(lang);
+        if (!now && at != null && System.currentTimeMillis() - at < 10 * 60000L) return false;
+        try {
+            Map<String, Object> r = pc.get("/api/pocket/shows?lang=" + PcLink.enc(lang), 90000);
+            SHOWS_AT.put(lang, System.currentTimeMillis());
+            return r.get("shows") instanceof List && PcShows.take(lang, Json.arr(r.get("shows")));
+        } catch (IOException e) {                                       // an older Glossa on the PC: the folders are the series, as before
+            SHOWS_AT.put(lang, System.currentTimeMillis());
+            return false;
+        }
     }
 
     /** The PC's series of LANG with what is known here put in, the one you watched last first. */
@@ -219,10 +280,11 @@ final class PcVideos {
             File h = to.get(k);
             if (h == null || Stream.isStream(h)) to.put(k, f);
         }
+        PcShows.All pcs = PcShows.of(lang);
         Map<String, Series> by = new LinkedHashMap<>();
-        for (Map.Entry<String, String> s : l.shows.entrySet()) by.put(s.getKey(), new Series(s.getKey(), s.getValue()));
         for (Known v : l.videos) {
-            Item i = new Item(v);
+            PcShows.Place at = pcs.places.get(v.id);
+            Item i = new Item(v, at);
             i.pos = Json.num(i.raw.get("pos"), 0);
             i.done = Json.bool(i.raw.get("done"), false);
             i.touched = Math.max((long) Json.num(i.raw.get("t"), 0), (long) (Json.num(i.raw.get("last"), 0) * 1000));
@@ -238,8 +300,13 @@ final class PcVideos {
                 if (t > (long) Json.num(i.raw.get("t"), 0)) { i.pos = sp.getFloat("vpos_" + n, 0); i.touched = Math.max(i.touched, t); i.done = sp.getBoolean("vdone_" + n, i.done); }
                 else if (sp.getBoolean("vdone_" + n, false)) i.done = true;
             }
-            by.get(v.key).eps.add(i);
+            PcShows.Show sh = at != null ? at.season.show : pcs.seasons.containsKey(v.sid) ? pcs.seasons.get(v.sid).show : null;
+            Series s = by.get(sh != null ? sh.id : v.key);
+            if (s == null) by.put(sh != null ? sh.id : v.key, s = new Series(sh != null ? sh.id : v.key, sh != null ? sh.name : l.shows.get(v.key), sh));
+            s.eps.add(i);
         }
+        for (Series s : by.values()) if (s.show != null)               // in the PC's order; one it has not placed yet comes last
+            s.eps.sort(java.util.Comparator.comparingLong(i -> i.place == null ? Long.MAX_VALUE : i.place.season.at * 1000000L + i.place.at));
         List<Series> out = new ArrayList<>(by.values());
         out.sort((a, b) -> a.touched() != b.touched() ? Long.compare(b.touched(), a.touched()) : a.name.compareToIgnoreCase(b.name));
         return out;

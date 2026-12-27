@@ -390,7 +390,7 @@ final class Guide {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(p, Ui.dp(a, 8), Ui.dp(a, 8), 0);
         TextView nm = Ui.text(a, g.name, 13, Ui.DIM);
-        nm.setSingleLine(true);
+        Ui.oneLine(nm);
         nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(nm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView of = Ui.text(a, (at + 1) + " of " + ss.size() + (list ? "  ▴" : "  ▾"), 13, Ui.onTonal());

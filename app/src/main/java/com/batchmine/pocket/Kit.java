@@ -24,16 +24,15 @@ final class Kit {
 
     static int soft() { return Ui.mix(Ui.BG, Ui.TEXT, 0.08f); }            // the fill of quiet buttons and unselected chips
 
-    /** Material 3 assist chip (14 Dec 2026): 32 dp high, 8 dp corners, a thin outline; PRIMARY is filled tonal (the page's main action).
-     *  The rows of actions at the top of Library and Words are made of these. */
+    /** A small action: softly filled, the page's main one (PRIMARY) in the theme's colour. The rows of actions of a page are made of these
+     *  (27 Dec 2026: filled and 40 dp high; the thin outlines looked like the choices beside them). */
     static TextView assist(Context c, String s, String label, boolean primary, View.OnClickListener l) {
-        TextView t = Ui.text(c, s, 14, primary ? Ui.onTonal() : Ui.TEXT);
+        TextView t = Ui.springy(Ui.oneLine(Ui.text(c, IconSpan.of(c, s), 14, primary ? Ui.onTonal() : Ui.TEXT)));
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
-        t.setMinHeight(dp(c, 32)); t.setMinimumHeight(dp(c, 32));
-        t.setPadding(dp(c, 14), 0, dp(c, 14), 0);
-        t.setBackground(Ui.press(primary ? Ui.tonal() : 0x00000000, primary ? 0 : Ui.outlineVar(), dp(c, 8)));
+        t.setMinHeight(dp(c, 40)); t.setMinimumHeight(dp(c, 40));
+        t.setPadding(dp(c, 15), 0, dp(c, 15), 0);
+        t.setBackground(Ui.press(primary ? Ui.tonal() : soft(), 0, dp(c, Ui.RB)));
         t.setContentDescription(label);
         t.setOnClickListener(l);
         return t;
@@ -74,14 +73,15 @@ final class Kit {
     /** A 44 dp button with a short text ("+", "Aa") where there is no drawing for it. */
     static TextView textButton(Context c, String s, String label, boolean primary, View.OnClickListener l) {
         boolean sym = s.length() <= 2;                     // "+", "▶", "✕": a round Material 3 icon button; words: a 40 dp pill button
-        TextView t = Ui.text(c, s, sym ? 18 : 14, primary ? Ui.ON_ACC : sym ? Ui.mix(Ui.TEXT, Ui.DIM, 0.3f) : Ui.onTonal());
+        TextView t = Ui.text(c, IconSpan.of(c, s), sym ? 18 : 14, primary ? Ui.ON_ACC : sym ? Ui.mix(Ui.TEXT, Ui.DIM, 0.3f) : Ui.onTonal());
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setMinWidth(dp(c, 40));
         t.setMinHeight(dp(c, 40));
         t.setPadding(dp(c, sym ? 0 : 20), 0, dp(c, sym ? 0 : 20), 0);
-        t.setBackground(Ui.press(primary ? Ui.ACCENT : sym ? 0x00000000 : Ui.tonal(), 0, dp(c, 99)));
+        t.setBackground(Ui.press(primary ? Ui.ACCENT : sym ? 0x00000000 : Ui.tonal(), 0, dp(c, sym ? 99 : Ui.RB)));
+        Ui.springy(t);
         t.setContentDescription(label);
         t.setOnClickListener(l);
         return t;
@@ -94,10 +94,13 @@ final class Kit {
         t.setTypeface(Ui.bold());
         r.addView(Columns.head(t), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && l != null) {
-            TextView a = Ui.text(c, action, 14, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f));
-            a.setPadding(dp(c, 12), dp(c, 10), 0, dp(c, 10));
+            TextView a = Ui.springy(Ui.text(c, action, 13, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.3f)));
+            a.setTypeface(Ui.medium());
+            a.setGravity(Gravity.CENTER);
+            a.setBackground(new android.graphics.drawable.InsetDrawable(Ui.press(soft(), 0, dp(c, 99)), 0, dp(c, 5), 0, dp(c, 5)));
+            a.setPadding(dp(c, 13), 0, dp(c, 13), 0);                    // after the background, which brings its own
             a.setOnClickListener(l);
-            r.addView(a);
+            r.addView(a, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 42)));
         }
         return r;
     }
@@ -122,13 +125,13 @@ final class Kit {
     /** One choice of a row of chips: the chosen one is filled with the text colour (as on the canvas), the others soft. */
     static TextView chip(Context c, CharSequence s, boolean on, View.OnClickListener l) {
         // Material 3 filter chip: 32 dp, 8 dp corners; selected = tonal fill with a tick, otherwise a thin outline
-        TextView t = Ui.text(c, on ? "✓  " + s : s, 14, on ? Ui.onTonal() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
+        TextView t = Ui.text(c, on ? IconSpan.of(c, "✓  " + s) : s, 14, on ? Ui.onTonal() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
-        t.setMinHeight(dp(c, 32)); t.setMinimumHeight(dp(c, 32));
-        t.setPadding(dp(c, on ? 12 : 16), 0, dp(c, 16), 0);
-        t.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 8)));
+        Ui.oneLine(t);
+        t.setMinHeight(dp(c, 36)); t.setMinimumHeight(dp(c, 36));
+        t.setPadding(dp(c, on ? 11 : 15), 0, dp(c, 15), 0);
+        t.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 10)));
         t.setSelected(on);
         t.setOnClickListener(l);
         return t;
@@ -170,7 +173,7 @@ final class Kit {
         android.content.SharedPreferences sp = c.getSharedPreferences("pocket", Context.MODE_PRIVATE);
         String bs = sp.getString("banner_btn", "glow"), bf = sp.getString("banner_font", "app");
         boolean glass = "glass".equals(bs);
-        TextView b = Ui.text(c, "▶  " + ("app".equals(bf) ? label : label.toUpperCase(java.util.Locale.ROOT)), "narrow".equals(bf) ? 16 : 14, glass ? 0xFFFFFFFF : Ui.ON_ACC);
+        TextView b = Ui.text(c, IconSpan.of(c, "▶  " + ("app".equals(bf) ? label : label.toUpperCase(java.util.Locale.ROOT))), "narrow".equals(bf) ? 16 : 14, glass ? 0xFFFFFFFF : Ui.ON_ACC);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(c, 18), 0, dp(c, 20), 0);
         if ("wide".equals(bf)) { b.setTypeface(Ui.black()); b.setLetterSpacing(0.16f); }
@@ -183,7 +186,7 @@ final class Kit {
             g.setCornerRadius(dp(c, 14));
             b.setBackground(g);
         } else {
-            b.setBackground(Ui.press(Ui.ACCENT, 0, dp(c, "pill".equals(bs) ? 99 : 12)));
+            b.setBackground(Ui.press(Ui.ACCENT, 0, dp(c, "pill".equals(bs) ? 99 : Ui.RB)));
             if ("glow".equals(bs)) {
                 b.setElevation(dp(c, 10));
                 if (android.os.Build.VERSION.SDK_INT >= 28) { b.setOutlineAmbientShadowColor(Ui.ACCENT); b.setOutlineSpotShadowColor(Ui.ACCENT); }
@@ -424,7 +427,7 @@ final class Kit {
             TextView t = Ui.text(c, names[i], 14, i == on ? Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f) : Ui.DIM);
             t.setTypeface(Ui.medium());
             t.setGravity(Gravity.CENTER);
-            t.setSingleLine(true);
+            Ui.oneLine(t);
             f.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
             if (i == on) {
                 View line = new View(c);
@@ -454,18 +457,26 @@ final class Kit {
     static View iconChip(Context c, int icon, String name, String says, boolean on, View.OnClickListener l) {
         LinearLayout r = Ui.row(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(c, 10), 0, dp(c, 14), 0);
-        r.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 8)));
+        r.setPadding(dp(c, 12), 0, dp(c, 15), 0);
+        r.setBackground(Ui.press(on ? Ui.tonal() : soft(), 0, dp(c, Ui.RB)));
+        Ui.springy(r);
         r.addView(Ui.icon(c, icon, 18, on ? Ui.onTonal() : Ui.DIM), new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18)));
         TextView t = Ui.text(c, name, 14, on ? Ui.onTonal() : Ui.TEXT);
         t.setTypeface(Ui.medium());
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setPadding(dp(c, 7), 0, 0, 0);
         r.addView(t);
-        r.setMinimumHeight(dp(c, 36));
+        r.setMinimumHeight(dp(c, 40));
         r.setContentDescription(says);
         r.setOnClickListener(l);
         return r;
+    }
+
+    /** How a list is sorted: the button says it, a tap lets you choose. KEY: where the choice is kept (the place in NAMES). */
+    static View sorter(Context c, String key, String[] names, Runnable then) {
+        android.content.SharedPreferences sp = App.get().prefs();
+        int on = Math.min(names.length - 1, Math.max(0, sp.getInt(key, 0)));
+        return iconChip(c, R.drawable.ic_q_sort, names[on], "Sorted by: " + names[on], false, v -> Ui.choose(c, "Sort by", names, on, i -> { sp.edit().putInt(key, i).apply(); then.run(); }));
     }
 
     /** The parts of a library as round chips with how many are in each; an empty one is left out (the first and the open one stay). */
@@ -494,16 +505,16 @@ final class Kit {
     /** Ways to look at a list, as icons side by side, the one in use lit. */
     static View views(Context c, int[] icons, String[] names, int on, Picked then) {
         LinearLayout r = Ui.row(c);
-        r.setBackground(Ui.round(Ui.mix(Ui.BG, Ui.TEXT, 0.08f), dp(c, 8)));
+        r.setBackground(Ui.round(soft(), dp(c, Ui.RB)));
         for (int i = 0; i < icons.length; i++) {
             final int k = i;
             android.widget.ImageView v = Ui.icon(c, icons[i], 20, i == on ? Ui.onTonal() : Ui.DIM);
-            v.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
-            v.setBackground(Ui.press(i == on ? Ui.tonal() : 0x00000000, 0, dp(c, 8)));
+            v.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+            v.setBackground(Ui.press(i == on ? Ui.tonal() : 0x00000000, 0, dp(c, Ui.RB)));
             v.setSelected(i == on);
             v.setContentDescription(names[i]);
             v.setOnClickListener(x -> then.at(k));
-            r.addView(v, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 36)));
+            r.addView(v, new LinearLayout.LayoutParams(dp(c, 42), dp(c, 40)));
         }
         return r;
     }
