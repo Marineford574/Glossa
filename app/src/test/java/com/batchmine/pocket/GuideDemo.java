@@ -51,6 +51,7 @@ final class GuideDemo {
                 {"/api/pocket/now", "{\"connected\":false,\"v\":1}"}, {"/api/remote/state", "{\"connected\":false,\"v\":1}"},
                 {"/api/pocket/videos", "{\"videos\":[" + video(1, true, 0) + "," + video(2, false, 400) + "," + video(3, false, 0) + ",{\"id\":\"f1\",\"sid\":\"sf\",\"show\":\"Der Film\",\"name\":\"Der Film.mkv\",\"size\":900000000,\"subs\":[]}"
                         + ",{\"id\":\"c1\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E01.mkv\",\"size\":900,\"subs\":[]},{\"id\":\"c2\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E02.mkv\",\"size\":900,\"subs\":[]}]}"},
+                {"/api/pocket/shows", "{\"shows\":[{\"id\":\"dark\",\"name\":\"Dark\",\"seasons\":[" + season("90b26468df1ea972", "Season 1", "A boy is missing in a small town.", "v1", "v2", "v3") + "," + season("sc", "Babylon", "Another town.", "c1", "c2") + "]}]}"},
                 {"/api/series", "{\"series\":[{\"dir\":\"/v/Dark\",\"meta\":{\"desc\":\"A boy is missing in a small town.\",\"level\":\"B2\",\"tags\":[\"mystery\"],\"aired\":\"2017\"},\"ease\":{\"pct\":91},\"cards\":12}]}"},
                 {"/api/video/known", "{\"map\":{}}"},
                 {"/api/pocket/podcasts", "{\"shows\":[{\"show\":\"p1\",\"title\":\"Slow German\",\"src\":\"feed\",\"episodes\":[{\"ep\":\"e1\",\"title\":\"Die Bahn\",\"pos\":100,\"t\":" + now + ",\"date\":" + now + ",\"dur\":600,\"url\":\"http://127.0.0.1/a.mp3\",\"size\":9000000,\"subs\":[]},{\"ep\":\"e2\",\"title\":\"Das Brot\",\"date\":" + (now - 90000)
@@ -96,6 +97,12 @@ final class GuideDemo {
 
     private static String video(int n, boolean done, int pos) {
         return "{\"id\":\"v" + n + "\",\"sid\":\"90b26468df1ea972\",\"show\":\"Dark\",\"series\":\"Dark\",\"name\":\"Dark S01E0" + n + ".mkv\",\"title\":\"\",\"size\":500000000,\"done\":" + done + ",\"pos\":" + pos + ",\"last\":" + (System.currentTimeMillis() / 1000 - 100 * n) + ",\"subs\":" + (n == 3 ? "[]" : "[{\"id\":\"b" + n + "\",\"name\":\"Dark S01E0" + n + ".de.srt\"}]") + "}";
+    }
+
+    private static String season(String sid, String label, String desc, String... ids) {
+        StringBuilder e = new StringBuilder();
+        for (int i = 0; i < ids.length; i++) e.append(i > 0 ? "," : "").append("{\"id\":\"").append(ids[i]).append("\",\"num\":").append(i + 1).append(",\"title\":\"").append(new String[]{"Geheimnisse", "Lügen", "Gestern und heute"}[i]).append("\"}");
+        return "{\"sid\":\"" + sid + "\",\"key\":\"series:/v/Dark/" + label + "\",\"label\":\"" + label + "\",\"meta\":{\"desc\":\"" + desc + "\",\"level\":\"B2\",\"tags\":[\"mystery\"],\"aired\":\"2017\"},\"pics\":[],\"v\":\"\",\"eps\":[" + e + "]}";
     }
 
     private static String doc(String key, String title, String author, int pct, int screen) {

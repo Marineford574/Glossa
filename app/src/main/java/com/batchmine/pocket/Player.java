@@ -691,7 +691,7 @@ public final class Player extends Activity implements Guide.Host {
         pillLoop = quickPill("☆ Mark line", this::thirdTap, this::thirdPick);
         TextView[] ps = {pillTr, pillAuto, pillLoop};
         for (int i = 0; i < 3; i++) {
-            ps[i].setSingleLine(true); ps[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
+            Ui.oneLine(ps[i]);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f);
             if (i > 0) lp.leftMargin = Ui.dp(this, 8);
             pills.addView(ps[i], lp);

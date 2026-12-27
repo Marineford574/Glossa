@@ -52,6 +52,7 @@ final class EditInfo {
     static Map<String, Object> known(Of of) {
         Map<String, Object> m = Details.get(of.key);
         if (m.isEmpty() && !of.pc.isEmpty()) { m = new LinkedHashMap<>(of.pc); m.remove("t"); }
+        else if (!of.pc.isEmpty()) Meta.takeNewer(m, new LinkedHashMap<>(of.pc));        // changed on the PC since the last sync
         if (!of.pckey.isEmpty() && m.get("pckey") == null) m.put("pckey", of.pckey);
         return m;
     }

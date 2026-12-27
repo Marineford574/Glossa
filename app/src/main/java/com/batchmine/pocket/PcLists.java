@@ -71,10 +71,22 @@ final class PcLists {
         });
     }
 
+    private static final String[] TW_SORTS = {"As on the PC", "Turned round", "By name", "On the PC first"};
+
     private static void drawToWatch(MainActivity a, LinearLayout res, Map<String, Object> r, String lang, Runnable reload) {
         res.removeAllViews();
         List<Object> items = Json.arr(r.get("items")), next = Json.arr(r.get("next"));
         Kit.add(res, Kit.sectionHead(a, "To watch", null, null), 12);
+        if (items.size() > 3) {
+            LinearLayout bar = Ui.row(a);
+            bar.addView(Kit.sorter(a, "towatch_sort", TW_SORTS, () -> drawToWatch(a, res, r, lang, reload)));
+            Ui.add(res, bar, 10);
+            items = new java.util.ArrayList<>(items);
+            int by = App.get().prefs().getInt("towatch_sort", 0);
+            if (by == 1) java.util.Collections.reverse(items);
+            else if (by == 2) items.sort((x, y) -> Json.str(Json.obj(x).get("title"), "").compareToIgnoreCase(Json.str(Json.obj(y).get("title"), "")));
+            else if (by == 3) items.sort(java.util.Comparator.comparing(x -> !Boolean.TRUE.equals(Json.obj(x).get("series"))));
+        }
         if (items.isEmpty()) res.addView(Ui.hint(a, "Nothing on the list yet. Add a link or a title above, or Share a link to Glossa from any app."));
         for (Object o : items) {
             Map<String, Object> x = Json.obj(o);
@@ -275,6 +287,49 @@ final class PcLists {
         });
     }
 
+    private static final String[] MAL_SORTS = {"As on MyAnimeList", "By name", "Fewest episodes left", "Easiest for you", "Best score"};
+
+    private static void drawMal(MainActivity a, LinearLayout res, Map<String, Object> r) {
+        res.removeAllViews();
+        List<Object> items = new java.util.ArrayList<>(Json.arr(r.get("items")));
+        if (items.size() > 3) {
+            LinearLayout bar = Ui.row(a);
+            bar.addView(Kit.sorter(a, "mal_sort", MAL_SORTS, () -> drawMal(a, res, r)));
+            Ui.add(res, bar, 10);
+            int by = App.get().prefs().getInt("mal_sort", 0);
+            if (by == 1) items.sort((x, y) -> Json.str(Json.obj(x).get("title"), "").compareToIgnoreCase(Json.str(Json.obj(y).get("title"), "")));
+            else if (by > 1) items.sort(java.util.Comparator.comparingDouble(o -> {
+                Map<String, Object> x = Json.obj(o);
+                double all = Json.num(x.get("total"), 0);
+                return by == 2 ? all > 0 ? all - Json.num(x.get("done"), 0) : 1e9 : by == 3 ? -Json.num(Json.obj(x.get("library")).get("coverage"), -1) : -Json.num(x.get("mean"), 0);
+            }));
+        }
+        String[][] parts = {{"watching", "Watching"}, {"plan_to_watch", "Plan to watch"}};
+        for (String[] part : parts) {
+            Kit.add(res, Kit.sectionHead(a, part[1], null, null), 12);
+            int n = 0;
+            for (Object o : items) {
+                Map<String, Object> x = Json.obj(o);
+                if (!part[0].equals(Json.str(x.get("status"), ""))) continue;
+                n++;
+                int done = (int) Json.num(x.get("done"), 0), total = (int) Json.num(x.get("total"), 0);
+                Map<String, Object> lib = Json.obj(x.get("library"));
+                String sub = done + " / " + (total > 0 ? total : "?") + " episodes"
+                        + (Json.num(x.get("score"), 0) > 0 ? " · your score " + (int) Json.num(x.get("score"), 0) : "")
+                        + (x.get("mean") instanceof Number ? " · MAL " + x.get("mean") : "")
+                        + (lib.isEmpty() ? " · not on the PC" : " · " + Json.num(lib.get("coverage"), 0) + " % known");
+                LinearLayout it = Ui.item(a, Json.str(x.get("title"), "?"), sub, null);
+                if (total > 0 && done > 0) {
+                    android.view.View pr = Ui.progress(a, done / (float) total);
+                    ((LinearLayout.LayoutParams) pr.getLayoutParams()).topMargin = Ui.dp(a, 6);
+                    it.addView(pr);
+                }
+                Ui.add(res, it, 6);
+            }
+            if (n == 0) res.addView(Ui.hint(a, "Nothing here."));
+        }
+    }
+
     // ---------------------------------------------------------------- Watch: MyAnimeList, Saved clips
     static void mal(MainActivity a) {
         App app = App.get();
@@ -290,30 +345,7 @@ final class PcLists {
                 app.post(() -> {
                     res.removeAllViews();
                     if (r.containsKey("error")) { res.addView(Ui.hint(a, Json.str(r.get("error"), "") + (Boolean.TRUE.equals(r.get("reconnect")) ? "\nSign in to MyAnimeList again on the PC (Watch → MyAnimeList → Reconnect)." : ""))); return; }
-                    String[][] parts = {{"watching", "Watching"}, {"plan_to_watch", "Plan to watch"}};
-                    for (String[] part : parts) {
-                        Kit.add(res, Kit.sectionHead(a, part[1], null, null), 12);
-                        int n = 0;
-                        for (Object o : Json.arr(r.get("items"))) {
-                            Map<String, Object> x = Json.obj(o);
-                            if (!part[0].equals(Json.str(x.get("status"), ""))) continue;
-                            n++;
-                            int done = (int) Json.num(x.get("done"), 0), total = (int) Json.num(x.get("total"), 0);
-                            Map<String, Object> lib = Json.obj(x.get("library"));
-                            String sub = done + " / " + (total > 0 ? total : "?") + " episodes"
-                                    + (Json.num(x.get("score"), 0) > 0 ? " · your score " + (int) Json.num(x.get("score"), 0) : "")
-                                    + (x.get("mean") instanceof Number ? " · MAL " + x.get("mean") : "")
-                                    + (lib.isEmpty() ? " · not on the PC" : " · " + Json.num(lib.get("coverage"), 0) + " % known");
-                            LinearLayout it = Ui.item(a, Json.str(x.get("title"), "?"), sub, null);
-                            if (total > 0 && done > 0) {
-                                android.view.View pr = Ui.progress(a, done / (float) total);
-                                ((LinearLayout.LayoutParams) pr.getLayoutParams()).topMargin = Ui.dp(a, 6);
-                                it.addView(pr);
-                            }
-                            Ui.add(res, it, 6);
-                        }
-                        if (n == 0) res.addView(Ui.hint(a, "Nothing here."));
-                    }
+                    drawMal(a, res, r);
                 });
             } catch (IOException e) { app.post(() -> { res.removeAllViews(); res.addView(Ui.hint(a, MainActivity.explain(e))); }); }
         });

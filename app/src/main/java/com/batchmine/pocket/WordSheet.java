@@ -46,7 +46,7 @@ public final class WordSheet {
         TextView t = Ui.text(a, s, 13, Ui.TEXT);
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setMinHeight(Ui.dp(a, 36));
         t.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), 0);
         t.setBackground(Ui.press(Ui.mix(Ui.BG, Ui.TEXT, 0.11f), 0, Ui.dp(a, 10)));
@@ -375,7 +375,7 @@ public final class WordSheet {
         btns.setPadding(0, Ui.dp(a, 8), 0, 0);
         WordStore ws = app.store(lang);
         Button known = Ui.button(a, "Known", null), save = Ui.button(a, "Save", null), card = Ui.primary(a, "Make card", null);
-        for (Button b : new Button[]{card, save, known}) { b.setMinHeight(Ui.dp(a, 48)); b.setMinimumHeight(Ui.dp(a, 48)); b.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0); b.setSingleLine(true); }
+        for (Button b : new Button[]{card, save, known}) { b.setMinHeight(Ui.dp(a, 48)); b.setMinimumHeight(Ui.dp(a, 48)); b.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0); Ui.oneLine(b); }
         btns.addView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         sl.leftMargin = Ui.dp(a, 8);

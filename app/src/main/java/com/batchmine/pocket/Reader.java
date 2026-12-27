@@ -287,7 +287,7 @@ public final class Reader extends Activity {
         bar.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 44)));
         TextView t = Ui.text(this, book.title, 17, Ui.TEXT);
         t.setTypeface(Ui.medium());
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setOnClickListener(v -> rename(t));
         bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -335,7 +335,7 @@ public final class Reader extends Activity {
         posText = Ui.text(this, "", 13 * less, Ui.TEXT);
         posText.setGravity(Gravity.CENTER);
         unkText = Ui.text(this, "", 12 * less, Ui.DIM);
-        for (TextView t : new TextView[]{posText, unkText}) { t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); }
+        for (TextView t : new TextView[]{posText, unkText}) { Ui.oneLine(t); }
         unkText.setGravity(Gravity.CENTER);
         mid.addView(posText);
         mid.addView(unkText);

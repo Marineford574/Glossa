@@ -306,6 +306,25 @@ public final class Ui {
         return t;
     }
 
+    static final int RB = 14;             // the corners of every button (27 Dec 2026: there were pills, 12 and 8 dp side by side)
+
+    /** One line, cut off with "…". Not setSingleLine: that lays centred words out a million dots wide and scrolls them into view before the first
+     *  drawing, and where a phone leaves that scroll out the words are not there (the names over Watch, 26 Dec 2026). */
+    static <T extends TextView> T oneLine(T t) { t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); return t; }
+
+    /** A button gives way a little under the finger. */
+    static <T extends View> T springy(T v) {
+        android.animation.StateListAnimator s = new android.animation.StateListAnimator();
+        s.addState(new int[]{android.R.attr.state_pressed}, scale(v, 0.96f, 80));
+        s.addState(new int[0], scale(v, 1f, 160));
+        v.setStateListAnimator(s);
+        return v;
+    }
+
+    private static android.animation.Animator scale(View v, float to, int ms) {
+        return android.animation.ObjectAnimator.ofPropertyValuesHolder(v, android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, to), android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, to)).setDuration(ms);
+    }
+
     /** A drawable icon tinted with one colour (the bottom bar and the gear use the PC's side-menu drawings). */
     public static android.widget.ImageView icon(Context c, int res, int sizeDp, int color) {
         android.widget.ImageView v = new android.widget.ImageView(c);
@@ -365,18 +384,18 @@ public final class Ui {
     /** A button like the PC's .btn: a soft fill of the text colour, 8 dp corners, medium weight. */
     public static Button button(Context c, CharSequence s, View.OnClickListener l) {
         Button b = new Button(c);
-        b.setText(s);
+        b.setText(IconSpan.of(c, s));
         b.setAllCaps(false);
         b.setTextColor(TEXT);
         b.setTextSize(14);
         b.setTypeface(Ui.medium());
         b.setLetterSpacing(0.01f);
-        b.setBackground(press(tonal(), 0, dp(c, 99)));        // Material 3 filled tonal button
+        b.setBackground(press(tonal(), 0, dp(c, RB)));
         b.setTextColor(onTonal());
-        b.setStateListAnimator(null);
-        b.setPadding(dp(c, 20), 0, dp(c, 20), 0);
-        b.setMinHeight(dp(c, 40));
-        b.setMinimumHeight(dp(c, 40));
+        springy(b);
+        b.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+        b.setMinHeight(dp(c, 44));
+        b.setMinimumHeight(dp(c, 44));
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setOnClickListener(l);
         return b;
@@ -385,7 +404,7 @@ public final class Ui {
     /** The PC's .btn.suggested: the accent colour, bold. */
     public static Button primary(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
-        b.setBackground(press(ACCENT, 0, dp(c, 99)));            // Material 3 filled button
+        b.setBackground(press(ACCENT, 0, dp(c, RB)));
         b.setTextColor(ON_ACC);
         return b;
     }
@@ -393,7 +412,7 @@ public final class Ui {
     /** The PC's .btn.flat: no fill until pressed. */
     public static Button flat(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
-        b.setBackground(press(0x00000000, 0, dp(c, 99)));        // Material 3 text button
+        b.setBackground(press(0x00000000, 0, dp(c, RB)));
         b.setTextColor(LIGHT ? ACCENT : mix(ACCENT, TEXT, 0.2f));
         b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         return b;

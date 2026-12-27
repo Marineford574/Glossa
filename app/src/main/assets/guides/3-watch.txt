@@ -3,11 +3,10 @@ group: Watch
 on: page:watch
 open: Watch/Home
 
-## The five pages of Watch
+## The four pages of Watch
 at: Library^
 - Home :: What to go on with, and the newest from your PC.
 - Library :: All series and films, on the PC and on the phone.
-- Podcasts :: Yours, and series as sound only.
 - Up next :: The next episode of everything you have started.
 - Discover :: YouTube, your lists, search in all lines.
 
@@ -32,11 +31,6 @@ at: Clip digest^
 when: Clip digest
 Short scenes of your videos, each with one word that is new to you. Swipe up for the next one.
 
-## Something to hear
-at: Podcasts^ | Listen+
-when: Yours, and the condensed audio of your series
-Your listening queue and your podcasts, for when you cannot look at the screen.
-
 # library = Library
 group: Watch
 on: page:watch/library
@@ -59,6 +53,7 @@ at: From your PC+
 when: From your PC
 Tap a series for its page with all episodes. The number on a poster is how many of its words you know.
 - Refresh :: Asks the PC for new videos.
+Seasons, names and covers are those of the PC. They stay on the phone until you delete the series there.
 
 ## Your own videos
 at: Add a video .. New playlist
@@ -118,7 +113,7 @@ Get a description, tags and a cover from the internet, or write them yourself.
 ## Episodes
 at: Episodes+
 when: Episodes
-Tap an episode to play it. A tick means watched. With more than one season, choose it at the top.
+Tap an episode to play it. A tick means watched. With more than one season, choose it here: cover and description follow, as on the PC.
 - ?↓ :: Copies one episode to the phone. A tap on its ✓ takes the copy off again. :: Copy to the phone*
 - ⋮ :: Play from the start, mark as watched, find or make subtitles, add to the listening queue. Holding the episode does the same. :: More for Episode *
 
@@ -150,10 +145,16 @@ Its videos play one after the other. Tap one to start there.
 - Delete :: Only the list goes, the videos stay.
 To add one, hold a video of the phone and choose “Add to a playlist…”.
 
-# podcasts = Podcasts
+# podcasts = Listen
 group: Watch
-on: page:watch/podcasts
-open: Watch/Podcasts
+on: page:listen
+open: Listen
+
+## Three pages
+at: For you^
+- For you :: What to go on with and what is new.
+- Episodes :: Those of all your podcasts in one list, to filter and sort.
+- Podcasts :: Every podcast, and your series as sound.
 
 ## Go on
 at: Continue listening^
@@ -173,7 +174,13 @@ Episodes that play without internet.
 ## Your podcasts
 at: Your podcasts*+
 when: Your podcasts*
-Tap one for its episodes. “Condensed” ones are your series as sound: only what is said, without the silence.
+Tap a cover for its episodes. The number on it says how many you have not heard.
+“Your series as sound” are series of the PC with only what is said, without the silence.
+
+## New episodes
+at: New episodes+
+when: New episodes
+The newest you have not heard. Tap one to play it, the arrow copies it to the phone.
 Hold an episode to add it to the queue, to mark it as heard or to have it written down.
 
 ## Find more
@@ -183,7 +190,7 @@ when: Find more podcasts | Find podcasts
 
 # podcast = The page of a podcast
 group: Watch
-on: page:watch/podcast
+on: page:listen/podcast
 open: Podcast
 
 ## The next episode
@@ -201,10 +208,23 @@ at: Copy the next episodes to the phone .. Stop following this podcast | Keep th
 Tap one to play it. The arrow copies it to the phone, a tick means that it is there.
 Hold one for its menu: play from the start, play next, mark as heard, make a transcript.
 
+# podepisodes = All episodes
+group: Watch
+on: page:listen/episodes
+open: Listen/Episodes
+
+## Which ones
+at: Not heard*^ | Find an episode+
+Choose what you want to hear: not heard, begun, on the phone, or short ones under 15 minutes. Only lists with something in them show.
+
+## Find and sort
+at: Sorted by: *
+- Sorted by :: By date, by length or by podcast. :: Sorted by: *
+
 # findpodcasts = Find podcasts
 group: Watch
 on: sheet:Find podcasts in *
-open: Watch/Podcasts > Find
+open: Listen > Find
 
 ## Three ways
 at: A name, a topic, or the address of a feed .. Most heard in *
@@ -218,8 +238,8 @@ Tap a podcast to see its newest episodes. “+ Follow” adds it to your podcast
 # podfeed = A podcast you found
 group: Watch
 on: podfeed
-open: Watch/Podcasts > Find > #podcast
-how: Watch → Podcasts → Find → a podcast in the list
+open: Listen > Find > #podcast
+how: Listen → Find → a podcast in the list
 
 ## Is it for you?
 What it is about and its newest episodes.
@@ -228,7 +248,7 @@ What it is about and its newest episodes.
 # queue = The listening queue
 group: Watch
 on: sheet:Listening queue
-open: Watch/Podcasts > Listening queue, *
+open: Listen > Listening queue, *
 
 ## One after the other
 What is in it plays from the top, also with the screen off. Tap one to play it now.

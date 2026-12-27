@@ -292,7 +292,7 @@ final class ReadLib {
 
     private static TextView line(MainActivity a, String s, float sp) {
         TextView t = Ui.text(a, s, sp, Ui.DIM);
-        t.setSingleLine(true);
+        Ui.oneLine(t);
         t.setEllipsize(TextUtils.TruncateAt.END);
         return t;
     }

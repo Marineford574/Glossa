@@ -9,13 +9,14 @@ open: Home
 This is a short walk around the app. OK goes to the next step, Back to the one before, and Skip guide closes it.
 Every page explains itself like this the first time you open it. A tap on “1 of …” lists all the steps, so you can go straight to one.
 
-## The four tabs
+## The five tabs
 at: #tabs
-Everything is in one of these four. Tap the tab you are on again to go back to its first page.
+Everything is in one of these five. Tap the tab you are on again to go back to its first page.
 A quick swipe sideways goes to the tab beside it.
 - Home :: What to go on with, what waits today, and your week. :: #home
 - Read :: Your books, articles, and books for your level. :: #books
-- Watch :: Series, films, YouTube and podcasts. :: #videos
+- Watch :: Series, films and YouTube. :: #videos
+- Listen :: Podcasts, and your series as sound. :: #pods
 - Words :: Your words, reviews, grammar and the tools around them. :: #words
 
 ## The language you learn
