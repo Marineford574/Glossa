@@ -26,6 +26,25 @@ final class ReadEraTest {
         return f;
     }
 
+    private static void shelves() {
+        Shelves pc = Shelves.fromPc(Json.obj(Json.parse("{\"shelves\":[{\"id\":\"1\",\"name\":\"Crime\",\"lang\":\"de\"},{\"id\":\"2\",\"name\":\"Gialli\",\"lang\":\"it\"},{\"id\":\"3\",\"name\":\"Old\"}],\"of\":{\"aa\":[\"1\",\"2\",\"3\"]}}")), "de");
+        check("shelves: the PC's, only those of the language", pc.names.toString().equals("[Crime, Old]") && pc.of.toString().equals("{pcaa=[Crime, Old]}"), pc.of);
+        Shelves own = new Shelves();
+        own.apply(Shelves.change("on", " crime ", null, "ph1"));
+        pc.merge(own);
+        check("shelves: the same name is the same shelf", pc.names.size() == 2 && pc.on("Crime").toString().equals("[pcaa, ph1]"), pc.names + "" + pc.of);
+        pc.apply(Shelves.change("rename", "crime", "Krimis", null));
+        check("shelves: another name, at the same place", pc.names.toString().equals("[Krimis, Old]") && pc.of.get("ph1").toString().equals("[Krimis]"), pc.names);
+        pc.apply(Shelves.change("rename", "Old", "krimis", null));
+        check("shelves: renamed to one that is there, they become one", pc.names.toString().equals("[Krimis]") && pc.of.get("pcaa").toString().equals("[Krimis]"), pc.of);
+        pc.apply(Shelves.change("off", "Krimis", null, "ph1"));
+        pc.apply(Shelves.change("off", "Nothing", null, "ph1"));
+        Shelves back = Shelves.fromJson(Json.obj(Json.parse(Json.write(pc.toJson()))));
+        check("shelves: kept and read again", back.names.equals(pc.names) && back.of.equals(pc.of) && !back.of.containsKey("ph1"), back.of);
+        pc.apply(Shelves.change("delete", "Krimis", null, null));
+        check("shelves: taken away", pc.names.isEmpty() && pc.of.isEmpty(), pc.of);
+    }
+
     static void run() throws Exception {
         String a = doc("a", "wald_1", "EPUB", 100, ",\"doc_title\":\"Der Wald und die Stadt\",\"doc_lang\":\"en\",\"user_series\":\"Wälder #2\",\"doc_last_read_time\":5000,\"doc_position\":" + pos(0.5),
                 "").replace("\"citations\":[]", "\"citations\":[{\"note_body\":\"schläft tief. Am\\u00ad Morgen\",\"note_extra\":\"schön\",\"note_data\":" + pos(0.5) + ",\"note_insert_time\":7}]").replace("\"reviews\":[]", "\"reviews\":[{\"note_body\":\"Gut.\",\"note_mark\":4}]");
@@ -38,7 +57,7 @@ final class ReadEraTest {
         ReadEra.Rec r = d.books.get(0), la = d.books.get(2);
         check("readera: what it knows of a book", r.title.equals("Der Wald und die Stadt") && r.series.equals("Wälder") && r.stars == 4 && r.review.equals("Gut.") && r.ratio == 0.5 && r.last == 5000 && !r.ownTitle && r.used(), r.series + r.stars);
         check("readera: a quote with its note", r.quotes.get(0).text.equals("schläft tief. Am Morgen") && r.quotes.get(0).note.equals("schön") && r.quotes.get(0).at == 7, r.quotes.get(0).text);
-        check("readera: collections are counted without deleted books", d.colls.toString().equals("{My trees=2}") && ReadEra.tags(la).toString().equals("[my trees, to read]"), d.colls + "" + ReadEra.tags(la));
+        check("readera: collections are counted without deleted books", d.colls.toString().equals("{My trees=2}") && ReadEra.shelves(la).toString().equals("[My trees, To read]"), d.colls + "" + ReadEra.shelves(la));
         check("readera: words and folders", d.words.get(0).sentence.equals("Il bosco è grande.") && d.words.get(0).from.equals("Bosco") && d.folders.toString().equals("[Books, My, old/Texts]"), d.folders);
 
         Set<String> de = new HashSet<>(Arrays.asList("de")), en = new HashSet<>(Arrays.asList("en")), grc = new HashSet<>(Arrays.asList("grc"));
@@ -51,7 +70,7 @@ final class ReadEraTest {
 
         String s1 = "Der Wald schläft tief.", s2 = "Am Morgen kam die Frau aus der Stadt und sah, dass der Weg nicht mehr da war, den sie gestern gegangen ist.", s3 = "Sie ging nach Hause.";
         Book w = Book.fromText("Kapitel 1\n\n" + s2 + "\n\n" + s1 + "\n\nKapitel 2\n\n" + s2 + "\n\n" + s3, "Wald");
-        check("readera: the language of a text", ReadEra.langOf(w).equals("de") && ReadEra.langOf(Book.fromText("It was the best of times, it was the worst of times, it was the age of wisdom and of all that.", "T")).equals("en"), ReadEra.langOf(w));
+        check("readera: the language of a text", BookLang.of(w).equals("de") && BookLang.of(Book.fromText("It was the best of times, it was the worst of times, it was the age of wisdom and of all that.", "T")).equals("en"), BookLang.of(w));
         ReadEra.Places p = new ReadEra.Places(w);
         List<Object[]> q = p.quote(r.quotes.get(0));
         check("readera: a quote over two paragraphs becomes two highlights with the book's own letters", q.size() == 2 && q.get(0)[2].equals("schläft tief") && q.get(1)[2].equals("Am Morgen") && q.get(1)[0].equals(1) && q.get(1)[1].equals(0), q.size() + (q.isEmpty() ? "" : "" + q.get(0)[2]));
@@ -63,6 +82,10 @@ final class ReadEraTest {
         n.text = "Das steht nicht da";
         check("readera: a quote that is not there", p.quote(n).isEmpty(), "");
         check("readera: a share of the way is a place", p.of(0)[2] == 0 && p.of(1)[2] == 3 && p.of(0.6)[0] == 1 && new ReadEra.Places(new Book()).of(0.5) == null, p.of(1)[2]);
+
+        Book loeb = Book.fromText((s2 + "\n\n").repeat(6) + "Arma virumque cano, Troiae qui primus ab oris Italiam fato profugus Laviniaque venit litora, et multum ille iactatus est.\n\n".repeat(3), "Lehrbuch");
+        check("language: a German book that teaches Latin is Latin for one who learns it", BookLang.of(loeb, Arrays.asList("de", "la")).equals("la") && BookLang.of(loeb, Arrays.asList("de")).equals("de"), BookLang.of(loeb, Arrays.asList("de", "la")));
+        shelves();
 
         ReadEra.Files<String> f = new ReadEra.Files<>();
         f.add("1", "Wald_1.epub", 100); f.add("2", "renamed.pdf", 200); f.add("3", "Bosco.pdf", 999); f.add("4", "other.txt", 300);

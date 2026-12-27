@@ -69,7 +69,8 @@ Choose one or more. The line at the bottom says how many are left. Only what you
 - ?Kind :: Books, graded readers, web pages, photos of pages.
 - ?How easy :: By how many words you know.
 - ?Level :: From A1 to C2, as set on the page of the book or series.
-- ?My shelves :: Your shelves from the PC.
+- ?My shelves :: Shelves of your own, from here and from the PC.
+- ?Change my shelves :: Makes, renames and fills them. :: Change my shelves | Make shelves of your own
 - ?Tag :: Your own tags.
 - ?Clear the filters :: Shows everything again.
 
@@ -496,7 +497,7 @@ Tap the ones you want. Each book goes to the language its text is in, whatever i
 at: Only books you have used .. Collections
 - Only books you have used :: Leaves out those you never opened.
 - ?Look into books that do not say their language :: Opens each one to see. With many PDFs this takes long.
-- ?Collections :: Only the books of some collections. In Glossa they become tags.
+- ?Collections :: Only the books of some collections. In Glossa they become shelves.
 
 ## Their folder
 at: Where the books are+
@@ -505,3 +506,31 @@ Choose the folder ReadEra uses. Glossa only reads there: nothing is moved or cha
 ## Bring them in
 at: Bring in *
 It goes on in the background. When it is done, this page says what came in and what did not.
+
+# ownshelves = Your shelves
+group: Read
+on: sheet:Your shelves
+open: Read > Filter > Change my shelves | Make shelves of your own
+how: Read → Filter → Change my shelves
+
+## Shelves of your own
+at: Your shelves^
+A book can stand on several. Tap a shelf to choose its books, give it another name or remove it. Its books stay in the library.
+
+## A new one
+at: Name of a new shelf .. Make the shelf
+Type a name and make it. With the PC linked, a shelf with the same name there is the same shelf.
+
+# bookshelves = The shelves of one book
+group: Read
+on: sheet:On your shelves
+open: Book > More for this book > Shelves
+how: Read → a book → More for this book → Shelves
+
+## Where it stands
+at: On your shelves^
+Switch on every shelf the book belongs to. In the library, “Shelves” and “In groups by: My shelves” show them side by side.
+
+## A new shelf
+at: Name of a new shelf .. Make the shelf
+The book is put on it at once.

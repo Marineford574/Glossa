@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The books of the reading app ReadEra (26 Dec 2026): its backup says how far each was read, its bookmarks, quotes, notes and collections; the books are
+ * The books of the reading app ReadEra (26 Dec 2026): its backup says how far each was read, its bookmarks, quotes, notes and collections (they become shelves); the books are
  * taken from their folder on the phone. The work goes on in the background, and where it stopped after the app was closed. Doing it again with a newer
  * backup adds what is new. What each book came to is written down in readera/log.txt, a line "id TAB what": the id of the book in Glossa, "~de" for
  * a book in another language, "!scan", "!bad", or nothing when it was not tried to the end.
@@ -305,7 +305,7 @@ final class FromReadEra {
                 try {
                     String likely = ReadEra.choose(r, "", w.langs);
                     String id = BookAdd.from(app, it.uri, it.name, likely.isEmpty() ? w.langs.iterator().next() : likely, b -> {
-                        text[0] = ReadEra.langOf(b);
+                        text[0] = com.batchmine.pocket.core.BookLang.of(b, w.langs);
                         String l = ReadEra.choose(r, text[0], w.langs);
                         return l.isEmpty() ? null : l;
                     });
@@ -392,16 +392,17 @@ final class FromReadEra {
         }
         if (fresh > 0) ed.putString("hl_" + id, Json.write(hl));
         ed.apply();
-        // author, description, collections (as tags), stars, your note
+        // author, description, stars, your note
         String key = Details.bookKey(id);
         Map<String, Object> e = Details.get(key), up = new LinkedHashMap<>();
         if (!r.author.isEmpty() && Json.str(e.get("creator"), "").isEmpty()) up.put("creator", r.author);
         if (!r.desc.isEmpty() && Json.str(e.get("desc"), "").isEmpty()) up.put("desc", r.desc);
         if (!r.review.isEmpty() && Json.str(e.get("notes"), "").isEmpty()) up.put("notes", r.review);
         if (r.stars > 0 && Json.num(e.get("rating"), 0) == 0) up.put("rating", r.stars);
-        List<String> tags = Meta.list(e, "tags"), all = new ArrayList<>(tags);
-        for (String t : ReadEra.tags(r)) if (!all.contains(t)) all.add(t);
-        if (all.size() > tags.size()) up.put("tags", all);
+        Set<String> put = new LinkedHashSet<>(sp.getStringSet("re_shelves_" + id, new LinkedHashSet<>())), all = new LinkedHashSet<>(put);
+        List<String> on = new ArrayList<>();
+        for (String x : ReadEra.shelves(r)) if (all.add(x)) on.add(x);          // (a shelf you took it off again does not come back)
+        if (!on.isEmpty()) { OwnShelves.put(b.lang.isEmpty() ? App.get().lang() : b.lang, id, on); sp.edit().putStringSet("re_shelves_" + id, all).apply(); }
         boolean series = !r.series.isEmpty() && !e.containsKey("series");
         if (series) e.put("series", r.series);
         if (!up.isEmpty() || series) { Meta.update(e, up, now); Details.put(key, e); }

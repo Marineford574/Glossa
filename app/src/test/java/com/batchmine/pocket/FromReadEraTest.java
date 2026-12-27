@@ -16,7 +16,6 @@ import android.view.View;
 
 import com.batchmine.pocket.core.Book;
 import com.batchmine.pocket.core.Json;
-import com.batchmine.pocket.core.Meta;
 import com.batchmine.pocket.core.ReadEra;
 
 import org.junit.Before;
@@ -94,7 +93,8 @@ public class FromReadEraTest {
     @Before public void setUp() throws Exception {
         app = App.get();
         app.prefs().edit().clear().putString("lang", "de").putBoolean("auto_update", false).putBoolean("guide_auto", false).commit();
-        for (String d : new String[]{"books", "readera"}) for (File f : app.dir(d).listFiles()) assertTrue(f.delete());
+        for (String d : new String[]{"books", "readera", "words", "pclists"}) for (File f : app.dir(d).listFiles()) assertTrue(f.delete());
+        app.forgetStores();
         Extras.register();
         Jobs.forgetForTest();
         FILES.clear();
@@ -130,7 +130,7 @@ public class FromReadEraTest {
         Map<String, Object> d = Details.get(Details.bookKey(b.id));
         assertEquals("A. Muster", d.get("creator"));
         assertEquals("Sehr gut.", d.get("notes"));
-        assertEquals("[my novels]", Meta.list(d, "tags").toString());
+        assertEquals("[My novels]", OwnShelves.view("de").of.get(b.id).toString());
         assertEquals(4, (int) Json.num(d.get("rating"), 0));
         Map<String, Object> h = Json.obj(Json.arr(Json.parse(app.prefs().getString("hl_" + b.id, "[]"))).get(0));
         assertEquals("Das Haus stand leer.", h.get("text"));
@@ -143,11 +143,13 @@ public class FromReadEraTest {
         String id = books().get(0).id;
         app.prefs().edit().putInt("rc_" + id, 1).putInt("rp_" + id, 5).putFloat("rf_" + id, 0.8f).putLong("rt_" + id, 1800000000000L).commit();
         String hl = app.prefs().getString("hl_" + id, ""), bm = app.prefs().getString("bm_" + id, "");
+        OwnShelves.change("de", com.batchmine.pocket.core.Shelves.change("off", "My novels", null, id));
         work(true);                                                            // now the one that says no language too: its text is German
         assertEquals(2, books().size());
         assertTrue(app.prefs().getString("re_result", ""), app.prefs().getString("re_result", "").startsWith("1 book brought in, 1 already here and brought up to date."));
         assertEquals("you read on in Glossa: that place stays", 5, app.prefs().getInt("rp_" + id, 0));
         assertEquals(hl, app.prefs().getString("hl_" + id, ""));
+        assertNull("taken off the shelf: it stays off", OwnShelves.view("de").of.get(id));
         assertEquals(bm, app.prefs().getString("bm_" + id, ""));
         for (MainActivity.BookInfo b : books()) if (b.id.equals(id)) assertTrue(b.file.delete());
         work(true);
@@ -191,6 +193,34 @@ public class FromReadEraTest {
             page.draw(new android.graphics.Canvas(bm));
             try (FileOutputStream o = new FileOutputStream(shot)) { bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
         }
+    }
+
+    private void folder(String into) throws Exception {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("tree", tree.toString()); m.put("name", "Books"); m.put("into", into);
+        Jobs.Job j = BookFolder.job(m);
+        Jobs.add(app, j);
+        for (int i = 0; i < 300 && j.active(); i++) { Thread.sleep(20); ShadowLooper.idleMainLooper(); }
+        assertEquals(j.error, "done", j.state);
+    }
+
+    @Test public void aFolderIsSortedByTheLanguageOfTheBooks() throws Exception {
+        app.store("it").markKnown(new java.util.HashSet<>(Arrays.asList("casa")));      // German and Italian are learned here, English is not
+        FILES.remove("unsaid.txt");
+        folder("");
+        assertEquals("Books from “Books”: 1 German. 1 in languages you do not learn left out", app.prefs().getString("bookfolder_said", ""));
+        folder("");
+        assertEquals("Nothing new in “Books”", app.prefs().getString("bookfolder_said", ""));
+        app.store("en").markKnown(new java.util.HashSet<>(Arrays.asList("house")));     // now it is
+        folder("");
+        assertEquals("Books from “Books”: 1 English", app.prefs().getString("bookfolder_said", ""));
+        new File(app.dir("words"), "words_en.json").delete();
+        app.forgetStores();
+    }
+
+    @Test public void orAllIntoOneLanguage() throws Exception {
+        folder("de");
+        assertEquals(3, books().size());
     }
 
     @Test public void aFileThatTookTheAppDownIsPassedOver() throws Exception {

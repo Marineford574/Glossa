@@ -207,24 +207,6 @@ public final class ReadEra {
         return WhichLang.sure(t);
     }
 
-    /** The language most of the text is in, "" when it does not say: a metadata field or a file name is wrong too often to sort books by. */
-    public static String langOf(Book b) {
-        List<String> ps = new ArrayList<>();
-        for (Book.Chapter c : b.chapters) for (String p : c.paras) if (p.length() >= 80) ps.add(p);
-        if (ps.isEmpty()) for (Book.Chapter c : b.chapters) for (String p : c.paras) if (p.length() >= 20) ps.add(p);
-        Map<String, Integer> votes = new HashMap<>();
-        int n = Math.min(60, ps.size()), all = 0;
-        for (int i = 0; i < n; i++) {
-            String p = ps.get((int) ((long) i * ps.size() / n)), l = WhichLang.of(p.length() > 600 ? p.substring(0, 600) : p, WhichLang.all(), "-");
-            if (l.isEmpty()) continue;
-            votes.merge(l, 1, Integer::sum);
-            all++;
-        }
-        String best = "";
-        for (Map.Entry<String, Integer> v : votes.entrySet()) if (best.isEmpty() || v.getValue() > votes.get(best)) best = v.getKey();
-        return best.isEmpty() || votes.get(best) * 2 <= all ? "" : best;
-    }
-
     /** Which of WANT the book R is in, now that its text is there: "" for none of them. A language given by hand counts most, then the text, then what the file claims. */
     public static String choose(Rec r, String text, Set<String> want) {
         if (!r.langs.isEmpty()) {
@@ -327,12 +309,12 @@ public final class ReadEra {
         }
     }
 
-    /** The collections, "favourites" and "to read" as tags. */
-    public static List<String> tags(Rec r) {
+    /** The collections, favourites and "to read" as shelves, with the names the PC gives them. */
+    public static List<String> shelves(Rec r) {
         Set<String> t = new LinkedHashSet<>();
-        for (String c : r.colls) { String x = Meta.tag(c); if (!x.isEmpty()) t.add(x); }
-        if (r.fav) t.add("favourites");
-        if (r.want) t.add("to read");
+        t.addAll(r.colls);
+        if (r.fav) t.add("Favourites");
+        if (r.want) t.add("To read");
         return new ArrayList<>(t);
     }
 

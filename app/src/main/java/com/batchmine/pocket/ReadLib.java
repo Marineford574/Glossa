@@ -66,9 +66,8 @@ final class ReadLib {
         Map<String, Map<String, Object>> docs = new LinkedHashMap<>();
         boolean pc = App.get().pc() != null;
         if (pc) for (Object o : PcBooks.docs(lang)) { Map<String, Object> d = Json.obj(o); docs.put(Json.str(d.get("key"), ""), d); }
-        Map<String, Object> raw = pc ? PcBooks.raw(lang) : new LinkedHashMap<>(), of = Json.obj(raw.get("of")), series = Json.obj(raw.get("series"));
-        Map<String, String> shelves = new LinkedHashMap<>();
-        for (Object o : Json.arr(raw.get("shelves"))) shelves.put(Json.str(Json.obj(o).get("id"), ""), Json.str(Json.obj(o).get("name"), ""));
+        Map<String, Object> raw = pc ? PcBooks.raw(lang) : new LinkedHashMap<>(), series = Json.obj(raw.get("series"));
+        com.batchmine.pocket.core.Shelves shelves = OwnShelves.view(lang);
         List<B> out = new ArrayList<>();
         for (MainActivity.BookInfo bk : MainActivity.bookList(lang)) {
             B b = new B();
@@ -84,7 +83,8 @@ final class ReadLib {
             if (b.known < 0 && Json.obj(b.doc.get("rate")).get("pct") != null) b.known = (int) Math.floor(Json.num(Json.obj(b.doc.get("rate")).get("pct"), -1));      // not counted here yet: the PC's count
             Map<String, Object> m = det.get(Details.bookKey(bk.id));
             meta(b, m == null || m.isEmpty() ? Json.obj(b.doc.get("meta")) : m);
-            fromPc(b, of, series, shelves);
+            fromPc(b, series);
+            b.shelves.addAll(shelves.of.getOrDefault(b.id, new ArrayList<>()));
             out.add(b);
         }
         for (Map<String, Object> d : docs.values()) {
@@ -101,7 +101,8 @@ final class ReadLib {
             meta(b, mine == null || mine.isEmpty() ? Json.obj(d.get("meta")) : mine);
             String own = p.getString("btitle_" + b.id, "");
             if (!own.isEmpty()) b.title = own;
-            fromPc(b, of, series, shelves);
+            fromPc(b, series);
+            b.shelves.addAll(shelves.of.getOrDefault(b.id, new ArrayList<>()));
             out.add(b);
         }
         return out;
@@ -116,13 +117,12 @@ final class ReadLib {
         b.series = Json.str(m.get("series"), "");
     }
 
-    private static void fromPc(B b, Map<String, Object> of, Map<String, Object> series, Map<String, String> shelves) {
+    private static void fromPc(B b, Map<String, Object> series) {
         if (b.doc.isEmpty()) return;
         b.audio = Json.bool(b.doc.get("audio"), false);
         b.kind = Json.bool(b.doc.get("manga"), false) ? "manga" : Json.str(b.doc.get("kind"), "book");
         String sr = Json.str(Json.obj(series.get(b.key())).get("name"), "");
         if (!sr.isEmpty()) b.series = sr;
-        for (Object o : Json.arr(of.get(b.key()))) { String n = shelves.get(Json.str(o, "")); if (n != null && !n.isEmpty()) b.shelves.add(n); }
     }
 
     private static boolean kindIs(B b, String k) { return k.isEmpty() || (k.equals("audio") ? b.audio : b.kind.equals(k)); }
@@ -175,7 +175,7 @@ final class ReadLib {
         bar.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
         bar.addView(Kit.views(a, new int[]{R.drawable.ic_q_covers, R.drawable.ic_q_shelf, R.drawable.ic_q_list}, new String[]{"Covers", "Shelves", "List"}, view(), i -> {
             SharedPreferences.Editor e = sp().edit().putInt("lib_view", i);
-            if (i == 1 && group().equals("none")) e.putString("lib_group", "status");       // shelves need something to be put on
+            if (i == 1 && group().equals("none")) e.putString("lib_group", OwnShelves.view(lang).of.isEmpty() ? "status" : "shelves");       // shelves need something to be put on
             e.apply();
             a.changed();
         }));
@@ -348,11 +348,7 @@ final class ReadLib {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static List<B> cast(List<BookSort.Row> r) { return (List) r; }
 
-    private static List<String> shelfNames() {
-        List<String> out = new ArrayList<>();
-        for (Object o : Json.arr(PcBooks.raw(App.get().lang()).get("shelves"))) out.add(Json.str(Json.obj(o).get("name"), ""));
-        return out;
-    }
+    private static List<String> shelfNames() { return OwnShelves.view(App.get().lang()).names; }
 
     private static View groupHead(MainActivity a, String name, int n, String act, View.OnClickListener l) {
         LinearLayout h = Kit.sectionHead(a, name, act, l);
@@ -564,6 +560,7 @@ final class ReadLib {
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Dialog[] dl = new Dialog[1];
         t.addView(Kit.iconChip(a, R.drawable.ic_mn_edit, "Edit", "Edit the details and the cover", false, v -> { Ui.dismiss(dl[0]); EditInfo.show(a, info(a, b), a::changed); }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        t.addView(Ui.flat(a, "Shelves", v -> OwnShelves.of(a, b.id, App.get().lang())), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         Ui.add(l, top, 14);
         if (b.known >= 0) Ui.add(l, Ease.card(a, b.known, b.level, "", null), 14);
         String d = Json.str(EditInfo.known(info(a, b)).get("desc"), "");
@@ -645,6 +642,7 @@ final class ReadLib {
         if (rated) chips(a, l, "How easy", new String[][]{{"-1", "Any"}, {"0", "Easy"}, {"1", "Comfortable"}, {"2", "Stretch"}, {"3", "Hard"}}, String.valueOf(band), k -> { band = Integer.parseInt(k); again.run(); });
         if (!levels.isEmpty()) chips(a, l, "Level", with("Any", levels), level, k -> { level = k; again.run(); });
         if (!shelves.isEmpty()) chips(a, l, "My shelves", with("Any", shelves), shelf, k -> { shelf = k; again.run(); });
+        l.addView(Ui.flat(a, shelves.isEmpty() ? "Make shelves of your own" : "Change my shelves", v -> OwnShelves.manage(a)));
         if (!tags.isEmpty()) {
             List<String> ts = new ArrayList<>(tags.keySet());
             ts.sort((x, y) -> tags.get(y) - tags.get(x));
@@ -657,7 +655,7 @@ final class ReadLib {
                 l.addView(Ui.flat(a, "All " + every.length + " tags", v -> Ui.choose(a, "Tags", rows, -1, i -> { tag = every[i]; again.run(); })));
             }
         }
-        if (l.getChildCount() == 0) l.addView(Ui.hint(a, "Nothing to filter by yet: give your books a level or tags on their page."));
+        if (l.getChildCount() == 1) l.addView(Ui.hint(a, "Nothing to filter by yet: give your books a level or tags on their page."));
         int n = found(all).size();
         TextView say = Ui.text(a, n + (n == 1 ? " book" : " books") + " with this choice", 13, Ui.DIM);
         Ui.add(l, say, 8);
