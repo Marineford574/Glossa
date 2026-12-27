@@ -855,6 +855,7 @@ public final class MainActivity extends Activity {
                 app.post(() -> { if (loud) Ui.toast(this, "Synced: " + msg); show(); });
                 String more = Sync.others(pc, lang, loud);
                 if (loud && !more.isEmpty()) app.post(() -> Ui.toast(this, more));
+                NewBooks.look(this, pc, app.usedLangs());
             } catch (IOException e) {
                 app.post(() -> { show(); if (loud) Ui.alert(this, "Could not sync", explain(e)); });
             } finally {
@@ -2745,6 +2746,8 @@ public final class MainActivity extends Activity {
         String night = Night.last();
         Ui.switchRow(g, "Get ready while charging", "On Wi-Fi, every few hours, without opening the app: the sync, the episodes you keep on the phone, new podcast episodes, articles, the weekly backup."
                 + (night.isEmpty() ? "" : "\n" + night), Night.on(), (b, on) -> { app.prefs().edit().putBoolean("night_on", on).apply(); Night.schedule(this); });
+        int nb = Math.max(0, java.util.Arrays.asList(NewBooks.KEYS).indexOf(NewBooks.which()));
+        Ui.pickRow(g, "New books from the PC", NewBooks.name(), v -> Ui.choose(this, "New books from the PC (come over Wi-Fi, after a sync)", NewBooks.NAMES, nb, i -> { NewBooks.choose(NewBooks.KEYS[i]); show(); }));
         Ui.switchRow(g, "Say when the PC is done", "A notification when a transcript, subtitles or a video from the PC is ready and Glossa is not open. Looks every half hour, on Wi-Fi.",
                 Ready.on(), (b, on) -> Ready.enable(this, on));
         Ui.pickRow(g, "Going away", "Take along what you need for a trip", v -> Trip.open(this));
