@@ -44,6 +44,17 @@ Again: the ? at the top of a page or panel, or Settings → Guides, which lists 
 The texts are in `app/src/main/assets/guides/*.txt` (how they are written: `core/GuideText.java`), what opens them is `Guide.java`. **A new page or panel needs a guide, and a
 button that gets another name needs it there too**: `GuideTest` fails otherwise, and `GuideWalk…Test` goes to every page and looks for every button a guide names.
 
+## Books from ReadEra (26 Dec 2026)
+
+Read → Add a book → From ReadEra takes a backup of the reading app ReadEra (.bak). The backup has no books in it, only what ReadEra knows of them, so the books are taken
+from their folder on the phone, found by size and name. Each goes to the language its text is in; place, quotes (as highlights), bookmarks, notes, stars, series and collections
+(as shelves) come along. It works in the background, goes on after a stop, and a newer backup adds only what is new (`FromReadEra`, `core/ReadEra`).
+
+## Shelves of your own, folders sorted by language (27 Dec 2026)
+
+- **Shelves**: hold a book → Shelves, or Read → Filter → Change my shelves. With the PC linked they are the PC's shelves too: a book of the PC changes there, a book of the phone stays here (`OwnShelves`, `core/Shelves`).
+- **Add a folder** looks into each book and puts it with the language its text is in (`BookFolder`, `core/BookLang`). It works in the background. One file opened by hand goes to its language too.
+
 ## New look for lists, books and series, and twelve new things (26 Dec 2026)
 
 - **Changing the language**: the button at the top has the flag and the name; the panel under it shows for each language what you read and watched last, and how many words you know (`Langs`, `Flag`).

@@ -110,6 +110,7 @@ public final class BookFile {
                 book = Docs.odt(some(z, "content.xml", "meta.xml"), stem, meta);
                 return;
             }
+            if (ReadEra.is(z)) throw new ReadEra.IsOne();
             ZipEntry best = null;                                                 // .fb2.zip, .fbz, .htmlz, .txtz, or a book somebody packed
             for (ZipEntry e : Collections.list(z.entries())) {
                 String n = e.getName().toLowerCase(Locale.ROOT);

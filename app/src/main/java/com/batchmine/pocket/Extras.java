@@ -119,6 +119,8 @@ final class Extras {
         PcPods.register();
         PcWork.register();
         BookAdd.register();                                // a scanned book is read page by page (25 Dec 2026)
+        BookFolder.register();
+        FromReadEra.register();                            // the books of a ReadEra backup (26 Dec 2026)
         YtGet.register();
         Study.register();                                  // warm-up before an episode, wrap-up after it
     }

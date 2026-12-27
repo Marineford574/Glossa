@@ -78,7 +78,7 @@ public final class Backup {
     /** Reads a backup: the settings are returned (the caller stores them), the files are written into FOLDERS (a file that is already there is kept when KEEP contains its zip folder name, else replaced). */
     public static Result read(InputStream is, Map<String, File> folders, Set<String> keep) throws IOException {
         Result r = new Result();
-        boolean any = false;
+        boolean any = false, readera = false;
         try (ZipInputStream z = new ZipInputStream(is)) {
             ZipEntry e;
             while ((e = z.getNextEntry()) != null) {
@@ -103,6 +103,7 @@ public final class Backup {
                     continue;
                 }
                 int slash = name.indexOf('/');
+                readera |= name.equals("colls.json");
                 if (slash < 0 || name.contains("..")) { r.skipped++; continue; }
                 File base = folders.get(name.substring(0, slash));
                 if (base == null) { r.skipped++; continue; }
@@ -123,6 +124,7 @@ public final class Backup {
                 r.files++;
             }
         }
+        if (!any && readera) throw new ReadEra.IsOne();
         if (!any) throw new IOException("this is not a Glossa backup (no settings inside)");
         return r;
     }

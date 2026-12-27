@@ -41,7 +41,7 @@ import java.util.Map;
 
 /** The main screen: Home (continue, shelves), Books, Videos, Words and Settings, with the language and the sync button on top. */
 public final class MainActivity extends Activity {
-    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17;
+    static final int REQ_BOOK = 1, REQ_VIDEO = 2, REQ_DICT = 3, REQ_PHOTO = 4, REQ_VFOLDER = 5, REQ_BFOLDER = 6, REQ_BACKUP = 11, REQ_RESTORE = 12, REQ_DICTCC = 13, REQ_SCAN = 14, REQ_QR = 15, REQ_SNAP = 16, REQ_ABFOLDER = 17, REQ_READERA = 18, REQ_REFOLDER = 19;
     private App app;
     private FrameLayout body;
     private TextView status, pageTitle;
@@ -1338,16 +1338,17 @@ public final class MainActivity extends Activity {
         int sh = shelfOf(bk.id);
         ReadLib.B b = ReadLib.of(this, bk);
         String who = b == null ? "" : b.author;
-        String[] items = {"Edit the details\nTitle, author, stars, level, tags, description", "Cover: change it", "Contents", sh == 1 ? "Back to reading" : "Finished\nIt goes to the finished books", sh == 2 ? "Back to reading" : "Put away\nOut of the way, not deleted",
+        String[] items = {"Edit the details\nTitle, author, stars, level, tags, description", "Cover: change it", "Contents", "Shelves\nShelves of your own", sh == 1 ? "Back to reading" : "Finished\nIt goes to the finished books", sh == 2 ? "Back to reading" : "Put away\nOut of the way, not deleted",
                 "How the difficulty is counted…", "Delete this book"};
         Ui.actions(this, new Ui.Head(Covers.of(this, bk.id, bk.title, "", 44, 66), bk.title, who), items, w -> {
             EditInfo.Of of = b == null ? null : ReadLib.info(this, b);
             if (w == 0) { if (of != null) EditInfo.show(this, of, this::show); }
             else if (w == 1) { if (of != null) CoverPick.show(this, of.cover, this::show); }
             else if (w == 2) bookContents(bk);
-            else if (w == 3) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 1 ? 0 : 1).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
-            else if (w == 4) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
-            else if (w == 5) ratingsDialog(bk);
+            else if (w == 3) OwnShelves.of(this, bk.id, bk.lang.isEmpty() ? app.lang() : bk.lang);
+            else if (w == 4) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 1 ? 0 : 1).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
+            else if (w == 5) { app.prefs().edit().putInt("bshelf_" + bk.id, sh == 2 ? 0 : 2).putLong("bshelft_" + bk.id, System.currentTimeMillis()).apply(); show(); }
+            else if (w == 6) ratingsDialog(bk);
             else Ui.dialog(this).setTitle("Delete “" + bk.title + "”?").setMessage("The book is removed from the phone (the PC keeps its copy).")
                     .setPositiveButton("Delete", (d2, i) -> { bk.file.delete(); Audiobook.forget(bk.id); English.forget(bk.id); Stress.forget(bk.id); openBookId = null; show(); }).setNegativeButton("Keep", null).show();
         });
@@ -3144,7 +3145,9 @@ public final class MainActivity extends Activity {
     // ================================================================ picking files
 
     // ================================================================ folders (with subfolders)
-    private void pickFolder(int req) {
+    void pickReadEra() { pick(REQ_READERA, new String[]{"*/*"}, false); }
+
+    void pickFolder(int req) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         startActivityForResult(i, req);
@@ -3223,49 +3226,10 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** A folder of books and its subfolders: each book is read in, once if it is there in several kinds of files; the subfolder it was in becomes a tag. */
-    private void addBookFolder(Uri tree, boolean remember) {
-        String lang = app.lang();
-        Ui.toast(this, "Looking through the folder…");
-        app.bg(() -> {
-            Folders.Result r = Folders.walk(this, tree);
-            if (remember) Folders.remember(this, tree, "book", r.rootName);
-            java.util.Set<String> seen = Folders.seen(this, "book");
-            int added = 0, failed = 0, scans = 0;
-            Map<String, List<String>> beside = new java.util.HashMap<>();
-            for (Folders.Item it : r.files) beside.computeIfAbsent(String.join("/", it.rel), k -> new ArrayList<>()).add(it.name);
-            for (Folders.Item it : r.files) {
-                if (!BookFile.inFolder(it.name) || BookFile.better(it.name, beside.get(String.join("/", it.rel)))) continue;
-                String id0 = it.uri.toString();
-                if (seen.contains(id0)) continue;
-                try {
-                    String bid = BookAdd.from(this, it.uri, it.name, lang);
-                    seen.add(id0);
-                    added++;
-                    if (it.rel.length > 0) {                                        // the folder it was in is a tag
-                        String key = Details.bookKey(bid);
-                        Map<String, Object> e = Details.get(key);
-                        List<String> tags = com.batchmine.pocket.core.Meta.list(e, "tags");
-                        String tg = com.batchmine.pocket.core.Meta.tag(it.rel[0]);
-                        if (!tg.isEmpty() && !tags.contains(tg)) { tags.add(tg); Map<String, Object> f = new java.util.LinkedHashMap<>(); f.put("tags", tags); com.batchmine.pocket.core.Meta.update(e, f, System.currentTimeMillis()); Details.put(key, e); }
-                    }
-                } catch (BookAdd.Scan e) { e.drop(); seen.add(id0); scans++; }
-                catch (IOException | RuntimeException e) { failed++; }
-            }
-            Folders.markSeen(this, "book", seen);
-            int a = added, f2 = failed, s2 = scans;
-            app.post(() -> {
-                Ui.toast(this, (a == 0 ? (f2 > 0 ? f2 + " book(s) could not be read" : s2 > 0 ? "No new text in “" + r.rootName + "”" : "Nothing new in “" + r.rootName + "”") : a + " book(s) added from “" + r.rootName + "”" + (f2 > 0 ? " (" + f2 + " could not be read)" : ""))
-                        + (s2 > 0 ? ". " + s2 + " scanned PDF(s) left out: open them one by one with “Open a file”" : ""));
-                show();
-            });
-        });
-    }
-
     /** Looks again through the folders you added for files that are new. */
     private void rescanFolders(String kind) {
         int n = 0;
-        for (String[] f : Folders.saved(this)) if (f[1].equals(kind)) { n++; Uri u = Uri.parse(f[0]); if (kind.equals("video")) addVideoFolder(u, false); else addBookFolder(u, false); }
+        for (String[] f : Folders.saved(this)) if (f[1].equals(kind)) { n++; Uri u = Uri.parse(f[0]); if (kind.equals("video")) addVideoFolder(u, false); else BookFolder.again(this, u); }
         if (n == 0) Ui.toast(this, "No folder added yet: “Add a folder” first");
     }
 
@@ -3313,7 +3277,14 @@ public final class MainActivity extends Activity {
         if ((req == REQ_VFOLDER || req == REQ_BFOLDER) && data.getData() != null) {
             Uri tree = data.getData();
             try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (RuntimeException ignored) { /* not persistable: works this once */ }
-            if (req == REQ_VFOLDER) addVideoFolder(tree, true); else addBookFolder(tree, true);
+            if (req == REQ_VFOLDER) addVideoFolder(tree, true); else BookFolder.ask(this, tree);
+            return;
+        }
+        if (req == REQ_READERA && data.getData() != null) { FromReadEra.open(this, data.getData()); return; }
+        if (req == REQ_REFOLDER && data.getData() != null) {
+            Uri tree = data.getData();
+            try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (RuntimeException ignored) { /* not persistable: works this once */ }
+            FromReadEra.folder(this, tree);
             return;
         }
         List<Uri> uris = new ArrayList<>();
@@ -3372,9 +3343,10 @@ public final class MainActivity extends Activity {
         Ui.toast(this, "Reading the book…");
         app.bg(() -> {
             try {
-                String id = BookAdd.from(this, u, as, lang);
+                String id = BookAdd.from(this, u, as, lang, b -> BookFolder.of(b, lang));
                 app.post(() -> { show(); startActivity(new Intent(this, Reader.class).putExtra("id", id)); });
             } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
+            catch (com.batchmine.pocket.core.ReadEra.IsOne e) { app.post(() -> FromReadEra.open(this, u)); }
             catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not open the book", explain(e))); }
         });
     }
@@ -3480,7 +3452,8 @@ public final class MainActivity extends Activity {
                 app.forgetStores();
                 Review.forget();
                 app.post(() -> { Ui.alert(this, "Restored", r.prefs.size() + " settings and " + r.files + " files came back. Close the app and open it again to see everything."); show(); });
-            } catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "Could not restore", ex.toString())); }
+            } catch (com.batchmine.pocket.core.ReadEra.IsOne ex) { app.post(() -> FromReadEra.open(this, from)); }
+            catch (IOException | RuntimeException ex) { app.post(() -> Ui.alert(this, "Could not restore", ex.toString())); }
         });
     }
 
@@ -3551,10 +3524,11 @@ public final class MainActivity extends Activity {
         Ui.toast(this, "Reading the book…");
         app.bg(() -> {
             try {
-                String id = BookAdd.from(this, u, name, lang);
-                String title = Book.read(new File(app.dir("books"), id + ".json")).title;
-                app.post(() -> { Ui.toast(this, "“" + title + "” added"); show(); });
+                String id = BookAdd.from(this, u, name, lang, b -> BookFolder.of(b, lang));
+                Book got = Book.read(new File(app.dir("books"), id + ".json"));
+                app.post(() -> { Ui.toast(this, "“" + got.title + "” added" + (got.lang.equals(lang) ? "" : " to your " + com.batchmine.pocket.core.Lang.name(got.lang) + " books")); show(); });
             } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
+            catch (com.batchmine.pocket.core.ReadEra.IsOne e) { app.post(() -> FromReadEra.open(this, u)); }
             catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", explain(e))); }
         });
     }
