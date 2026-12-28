@@ -81,9 +81,10 @@ public class NoteTest {
 
     @Test public void typedKeptShownAndSentToThePc() throws Exception {
         List<String> posts = Collections.synchronizedList(new ArrayList<>());
+        String[] notes = {"{\"quotes\":[{\"id\":\"a\",\"text\":\"Il gatto dorme.\",\"note\":\"from the phone\"}],\"marks\":[1]}"};      // what the PC has
         pc = new FakePc((path, body) -> {
-            if (path.startsWith("/api/reader/notes?")) return FakePc.text("{\"quotes\":[{\"id\":\"a\",\"text\":\"Il gatto dorme.\",\"note\":\"from the phone\"}],\"marks\":[1]}");
-            if (path.equals("/api/reader/notes")) { posts.add(body); return FakePc.text("{\"ok\":true}"); }
+            if (path.startsWith("/api/reader/notes?")) return FakePc.text(notes[0]);
+            if (path.equals("/api/reader/notes")) { notes[0] = new org.json.JSONObject(body).getJSONObject("notes").toString(); posts.add(notes[0]); return FakePc.text("{\"ok\":true}"); }
             return null;
         });
         app.prefs().edit().putString("pc_link", pc.link()).putString("hl_pcnotetest", "[{\"c\":0,\"p\":0,\"text\":\"Il gatto dorme.\",\"title\":\"Prova\"}]").commit();
@@ -102,6 +103,7 @@ public class NoteTest {
         assertNull(call(r, "noteTail", 0));
         assertEquals("[Il gatto dorme.]", String.valueOf(call(r, "highlightsIn", 0, 0)));
         SwipeTest.until(() -> posts.size() == 2);
+        assertTrue(posts.get(1), !posts.get(1).contains("like my") && posts.get(1).contains("Il gatto dorme."));
     }
 
     @Test public void spoken() throws Exception {

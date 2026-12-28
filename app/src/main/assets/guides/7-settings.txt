@@ -87,6 +87,7 @@ Both must be in the same Wi-Fi, or both on Tailscale.
 at: Sync by itself .. Say when the PC is done
 auto: yes
 - ?New books from the PC :: Which new books of the PC's Reader are copied to the phone by themselves.
+- ?Your books to the PC :: Books you add on the phone come into the PC's Reader too, with your place, highlights and bookmarks.
 
 ## Going away
 at: Going away

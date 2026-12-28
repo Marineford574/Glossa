@@ -33,7 +33,7 @@ final class NewBooks {
 
     private static String pref(String lang) { return "newbooks_had_" + lang; }
 
-    private static boolean here(String key) { return new File(App.get().dir("books"), "pc" + key + ".json").isFile(); }
+    private static boolean here(String key) { return OwnBooks.here(key) != null; }
 
     /** Which of the PC's BOOKS are to be copied, for a language where HAD were there or came before. */
     static List<Map<String, Object>> fresh(List<Object> books, Set<String> had, String which) {

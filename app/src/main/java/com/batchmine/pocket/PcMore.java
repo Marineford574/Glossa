@@ -206,7 +206,8 @@ final class PcMore {
     /** A Reader book of the PC: the copy on the phone when there is one, else copied first. */
     static void readPc(MainActivity a, String key) {
         App app = App.get();
-        if (new File(app.dir("books"), "pc" + key + ".json").isFile()) a.startActivity(new Intent(a, Reader.class).putExtra("id", "pc" + key));
+        String id = OwnBooks.here(key);
+        if (id != null) a.startActivity(new Intent(a, Reader.class).putExtra("id", id));
         else a.fetchPcBook(key, app.lang());
     }
 
