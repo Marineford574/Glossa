@@ -17,6 +17,7 @@ public final class SeriesSort {
         public int known = -1, year, stars, cards, eps, done, copies;
         public long last, size;                     // ms; bytes
         public boolean completed;                   // marked so on the PC
+        public boolean film;                        // one video, not a series
         public boolean begun;                       // an episode was watched or left in the middle
 
         public int left() { return Math.max(0, eps - done); }
@@ -26,14 +27,15 @@ public final class SeriesSort {
     public static final String[][] SORTS = {{"smart", "Smart: watch next"}, {"recent", "Recently watched"}, {"mine", "Your rating"}, {"easy", "Easiest first"}, {"hard", "Hardest first"},
             {"fit", "Best for learning"}, {"close", "Closest to finishing"}, {"left", "Fewest episodes left"}, {"most", "Most episodes left"}, {"cards", "Most cards made"},
             {"stale", "Longest not watched"}, {"name", "Name"}, {"year", "Newest first"}, {"old", "Oldest first"}, {"size", "Biggest folder first"}, {"small", "Smallest folder first"}};
-    public static final String[] LISTS = {"All", "Watching", "New", "Finished", "On the phone"};
+    public static final String[] LISTS = {"All", "Watching", "New", "Finished", "On the phone", "Films"};
 
     public static boolean inList(Row r, int list) {
         switch (list) {
             case 1: return r.begun && !r.finished();
-            case 2: return !r.begun && !r.finished();
+            case 2: return !r.film && !r.begun && !r.finished();
             case 3: return r.finished();
             case 4: return r.copies > 0;
+            case 5: return r.film;
             default: return true;
         }
     }

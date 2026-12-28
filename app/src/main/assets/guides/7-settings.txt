@@ -29,10 +29,11 @@ at: Theme .. Accent colour | Theme
 - ?App icon :: The picture on your home screen.
 
 ## Buttons and letters
-at: Banner buttons ; Banner lettering ; The PC's font (Inter)
+at: Banner buttons ; Banner lettering ; Series on Watch ; The PC's font (Inter)
 auto: yes
 - Banner buttons :: The style of the big buttons.
 - Banner lettering :: The style of the big titles.
+- Series on Watch :: A list with covers under it, wide cards, or rows of covers.
 
 ## Words and tabs
 at: Swipe between tabs ; Underline only ; Coloured words
