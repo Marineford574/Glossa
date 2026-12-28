@@ -71,6 +71,7 @@ final class GuideDemo {
                 {"/api/next", "{\"rows\":[{\"kind\":\"video\",\"name\":\"Dark 1x03\",\"src\":\"/v/Dark/Dark S01E03.mkv\",\"coverage\":93,\"i1\":40,\"score\":0.9,\"learn\":[[\"Brücke\",3]]}]}"},
                 {"/api/missing", "{\"rows\":[{\"w\":\"Brücke\",\"n\":9,\"why\":\"9 times in your videos\"},{\"w\":\"Schlüssel\",\"n\":7}]}"},
                 {"/api/pocket/search", "{\"results\":[]}"},
+                {"/api/aimean/word", "{\"mode\":\"here\",\"here\":\"bridge\",\"note\":\"\",\"pick\":1}"},
                 {"/api/ext/popinfo", "{\"notes\":[{\"nid\":1,\"word\":\"Brücke\",\"sentence\":\"Die Brücke ist lang.\",\"cards\":[]}],\"better\":{},\"same\":0,\"lines\":12,\"videos\":3,\"rank\":900}"},
                 {"/api/grammar/guide", "{\"guide\":{\"intro\":\"The short text.\"},\"deep\":{\"why\":[\"The article does two jobs.\"],\"tips\":[\"Watch one word: den.\"],\"compare\":[],\"groups\":[{\"title\":\"who does it\",\"ex\":[" + ex("Der Zug kommt.", 0, 3) + "]}]}}"},
                 {"/api/grammar/trouble/train", "{\"items\":[" + CHECK + "]}"},

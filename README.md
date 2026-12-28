@@ -69,6 +69,8 @@ from their folder on the phone, found by size and name. Each goes to the languag
 - **Calendar** (Home → This week): what each day held, on the phone and the PC (`DayCal`).
 - **The word card opens small** (`WordSheet`, `Rise`): word, main meaning, 🔊 and the buttons; dragged up it is whole. A tap on another word of the
   page takes its place, ‹ or Back returns (`UnderCard`). ▶ plays the line again, "Meaning here" stands in the card, "Known" can be undone.
+  With the PC on, ✨ says in a few words what the word means in the sentence; the AI can tick the meanings that fit. On the whole card the first entry is
+  open and the others are one line each; ❝ opens an example, ⓘ forms, origin and synonyms. All of it can be set under More ▾ → The popup (`WordSheet.popRows`).
 - **Look up over other apps**: the tile and marked text open the word card on top of the app you are in (`Quick`).
 - **Hear them as one audio**: your marked and replayed lines one after the other (`HardAudio`).
 - **Listening queue**: podcasts, episodes and audiobooks in your order (`Later`).

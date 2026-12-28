@@ -27,7 +27,7 @@ final class PopInfo {
     interface Still { boolean on(); }
 
     /** Adds the chips to ROW when the PC answers, as long as the popup still shows this word (STILL). HAS is told when there is a card for it, with what opens it. */
-    static void chips(Activity a, LinearLayout row, String lang, String lemma, String word, String sentence, Cards.Request base, Still still, java.util.function.Consumer<Runnable> has) {
+    static void chips(Activity a, ViewGroup row, String lang, String lemma, String word, String sentence, Cards.Request base, Still still, java.util.function.Consumer<Runnable> has) {
         App app = App.get();
         PcLink pc = app.pc();
         if (pc == null) return;
@@ -54,9 +54,9 @@ final class PopInfo {
         });
     }
 
-    private static void add(Activity a, LinearLayout row, String s, String label, Runnable tap) { add(a, row, -1, s, label, tap); }
+    private static void add(Activity a, ViewGroup row, String s, String label, Runnable tap) { add(a, row, -1, s, label, tap); }
 
-    private static void add(Activity a, LinearLayout row, int at, String s, String label, Runnable tap) {
+    private static void add(Activity a, ViewGroup row, int at, String s, String label, Runnable tap) {
         TextView t = Ui.text(a, s, 12, Ui.onTonal());
         t.setBackground(Ui.press(Ui.tonal(), 0, Ui.dp(a, 10)));
         t.setPadding(Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10), Ui.dp(a, 4));
@@ -186,6 +186,48 @@ final class PopInfo {
             } catch (IOException e) { no = MainActivity.explain(e); }
             String text = out, why = no, by = who;
             App.get().post(() -> { if (!Ui.gone(a)) then.is(text, why, by); });
+        });
+    }
+
+    /** The AI on the PC did not answer a moment ago: the card does not ask for each word until then. */
+    private static volatile long rest;
+    static boolean answers() { return System.currentTimeMillis() >= rest; }
+    static void rested() { rest = 0; }
+
+    /** What WORD (SURFACE as it stands there) means in SENTENCE, in a few words, of the meanings SENSES: THEN gets it, "" when the PC or its AI does not answer. */
+    static void few(Activity a, String lang, String word, String surface, String sentence, List<Object> senses, java.util.function.Consumer<String> then) {
+        PcLink pc = App.get().pc();
+        if (pc == null) { then.accept(""); return; }
+        App.get().bg(() -> {
+            String out = "";
+            Map<String, Object> b = new LinkedHashMap<>();
+            b.put("lang", lang); b.put("word", word); b.put("surface", surface); b.put("sentence", sentence); b.put("senses", senses);
+            try {
+                Map<String, Object> r = pc.post("/api/aimean/word", b, 60000);
+                if (r.get("error") != null) rest = System.currentTimeMillis() + 120000;
+                else {
+                    String note = Json.str(r.get("note"), "").trim();
+                    out = Json.str(r.get("here"), "").trim();
+                    if (!out.isEmpty() && !note.isEmpty()) out += " (" + note + ")";
+                }
+            } catch (IOException | RuntimeException e) { rest = System.currentTimeMillis() + 120000; }
+            String s = out;
+            App.get().post(() -> { if (!Ui.gone(a)) then.accept(s); });
+        });
+    }
+
+    /** Which of the meanings GROUPS (JSON {language: [text]}) fit the word in SENTENCE: THEN gets {language: [number]} as JSON, when there are some. */
+    static void fitting(Activity a, String lang, String word, String sentence, String groups, java.util.function.Consumer<String> then) {
+        PcLink pc = App.get().pc();
+        if (pc == null || !answers()) return;
+        App.get().bg(() -> {
+            try {
+                Map<String, Object> b = new LinkedHashMap<>(), g = Json.obj(Json.parse(groups));
+                if (g.isEmpty()) return;
+                b.put("lang", lang); b.put("word", word); b.put("sentence", sentence); b.put("groups", g);
+                Map<String, Object> p = Json.obj(pc.post("/api/card/meanings", b, 90000).get("picks"));
+                if (!p.isEmpty()) { String js = Json.write(p); App.get().post(() -> { if (!Ui.gone(a)) then.accept(js); }); }
+            } catch (IOException | RuntimeException e) { /* the PC is off: nothing is ticked */ }
         });
     }
 

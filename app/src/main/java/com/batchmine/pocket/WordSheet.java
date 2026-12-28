@@ -84,6 +84,9 @@ public final class WordSheet {
             for (String x : csv.split(",")) try { n.add(Integer.parseInt(x.trim())); } catch (NumberFormatException ignored) { }
             set = n;
         }
+        /** The page is there with these meanings: {definition language: [text]}. */
+        volatile java.util.function.BiConsumer<String, String> ready = (w, j) -> { };
+        @android.webkit.JavascriptInterface public void senses(String word, String json) { ready.accept(word, json); }
         @android.webkit.JavascriptInterface public void defs(String json) {
             try { defs = Json.arr(Json.parse(json)); } catch (RuntimeException ignored) { }
         }
@@ -106,9 +109,18 @@ public final class WordSheet {
     /** Off: the card opens small, with the word, its main meaning and the buttons. */
     static final String WHOLE = "pop_whole";
 
-    static void wholeRow(LinearLayout g) {
-        Ui.switchRow(g, "Open the whole word card", "Off: a tapped word opens a small card first, with its main meaning. Drag it up for the rest.", App.get().prefs().getBoolean(WHOLE, false),
-                (b, on) -> App.get().prefs().edit().putBoolean(WHOLE, on).apply());
+    /** On: the AI on the PC says by itself what the word means in the sentence / ticks the meanings that fit it on the whole card / the examples stand open. */
+    static final String HERE = "pop_here", TICK = "pop_tick", EXAMPLES = "pop_ex";
+
+    static boolean on(String key) { return App.get().prefs().getBoolean(key, key.equals(HERE)); }
+
+    /** How the word card opens and what it does by itself: in the options of the Reader and the Player, and behind "More" on the card. */
+    static void popRows(LinearLayout g) {
+        android.content.SharedPreferences sp = App.get().prefs();
+        Menu.segRow(g, "A tapped word opens", new String[]{"A small card", "The whole card"}, on(WHOLE) ? 1 : 0, k -> sp.edit().putBoolean(WHOLE, k == 1).apply());
+        Ui.switchRow(g, "Say what the word means here", "The AI on the PC reads the sentence: one question for each word you tap.", on(HERE), (b, on) -> sp.edit().putBoolean(HERE, on).apply());
+        Ui.switchRow(g, "Tick the meanings that fit", "The AI on the PC does it on the whole card. You can change them.", on(TICK), (b, on) -> sp.edit().putBoolean(TICK, on).apply());
+        Ui.switchRow(g, "Show the examples", "Off: ❝ beside a meaning opens its example.", on(EXAMPLES), (b, on) -> sp.edit().putBoolean(EXAMPLES, on).apply());
     }
 
     /** A word that was looked up before the one on the card. */
@@ -147,6 +159,18 @@ public final class WordSheet {
             if (!gs.isEmpty()) return String.join(" · ", gs);
         }
         return "";
+    }
+
+    /** The meanings of the first dictionary R has in a language that is switched on, for the AI to choose from. */
+    static java.util.List<Object> senses(Dictionaries.Result r, String lang) {
+        java.util.LinkedHashSet<Object> out = new java.util.LinkedHashSet<>();
+        String first = null;
+        for (Dictionaries.Hit h : r.hits) {
+            if (!DefLangs.on(lang, glossLang(h.dict, lang)) || first != null && !first.equals(h.dict)) continue;
+            first = h.dict;
+            for (String g : h.glosses) if (!g.trim().isEmpty() && out.size() < 14) out.add(g.trim());
+        }
+        return new java.util.ArrayList<>(out);
     }
 
     /** The same from the PC's entry (HTML): its first list item. */
@@ -230,12 +254,9 @@ public final class WordSheet {
         close.setContentDescription("Close");
         top.addView(close);
         box.addView(top);
-        LinearLayout meta = Ui.row(a);
+        Flow meta = new Flow(a, 6);                                                    // small: one row; whole: as many as it takes, nothing to push aside
         meta.setPadding(0, Ui.dp(a, 6), 0, 0);
-        android.widget.HorizontalScrollView metaScroll = new android.widget.HorizontalScrollView(a);
-        metaScroll.setHorizontalScrollBarEnabled(false);
-        metaScroll.addView(meta);
-        box.addView(metaScroll);
+        box.addView(meta);
         final LinearLayout hintBox = Ui.col(a);
         box.addView(hintBox);
         // ---- small: the main meaning, and the line to be heard again
@@ -247,7 +268,16 @@ public final class WordSheet {
         gist.setEllipsize(android.text.TextUtils.TruncateAt.END);
         gistRow.addView(gist, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(gistRow);
+        // what it means in this sentence, in a few words, by itself (setting); a tap asks for the longer explanation
+        final TextView fit = Ui.text(a, "", 16, Ui.ACCENT);
+        fit.setTypeface(Ui.medium());
+        fit.setMaxLines(2);
+        fit.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        fit.setPadding(Ui.dp(a, 4), Ui.dp(a, 6), Ui.dp(a, 4), Ui.dp(a, 2));
+        fit.setVisibility(android.view.View.GONE);
+        box.addView(fit);
         final LineSound sound = new LineSound();
+        final Runnable[] explain = {() -> { }};
         final Runnable[] hearLine = {null};
         // ---- the sentence (tap to change) with the lines before / after
         final String[] edited = {null};
@@ -408,6 +438,7 @@ public final class WordSheet {
         final String[] hereText = {null};
         final boolean[] hereOn = {false};
         final int[] hereAsk = {0};
+        fit.setOnClickListener(v -> { if (box.small()) box.open(box.sizedBig); if (hereText[0] == null) explain[0].run(); });
         // ---- one tab per language the definitions are written in (shown when there are two or more)
         final LinearLayout langTabs = Ui.col(a);
         langTabs.setPadding(0, Ui.dp(a, 8), 0, 0);
@@ -470,6 +501,17 @@ public final class WordSheet {
                 in.addView(put);
             });
         };
+        explain[0] = meaningHere;
+        // the meanings that fit the sentence are ticked by themselves (setting), once the whole card is open
+        final String[] offered = {null, null}, asked = {null};                           // the word of the page and its meanings; what was asked for last
+        final Runnable tickNow = () -> {
+            if (box.small() || !pcOn || !hasSentence || webF == null || !on(TICK) || offered[0] == null || res[0] == null || !offered[0].equals(res[0].word) || offered[1].equals(asked[0])) return;
+            final String my = asked[0] = offered[1];
+            PopInfo.fitting(a, lang, res[0].found() ? res[0].lemma() : word[0], sentence.get(), my, got -> { if (my.equals(asked[0]) && d.isShowing()) webF.evaluateJavascript("tickBy(" + got + ")", null); });
+        };
+        picks.ready = (pw, js) -> app.post(() -> { offered[0] = pw; offered[1] = js; tickNow.run(); });
+        box.opened = tickNow;
+        box.turned = small -> meta.rows(small ? 1 : 9);
         final Runnable translate = () -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, wIn.getText().toString().trim(), sentence.get());
         final boolean canTranslate = hasSentence && (pcOn || Rough.can(lang));
         final boolean fromPc = base != null && base.kind.equals("video") && base.video.startsWith("http");      // a streamed video's card is always the PC's: it has the picture and sound
@@ -509,6 +551,8 @@ public final class WordSheet {
                 else Ui.srow(m.group(), "Where the card goes", Tray.on() ? "To the tray" : !pcOn ? "Kept for the PC" : "To the PC", null, null);
                 if (!Tray.on()) m.toggle(0, "See it before it is made", "You can correct it first", app.prefs().getBoolean(CardSheet.LOOK, false), on -> app.prefs().edit().putBoolean(CardSheet.LOOK, on).apply());
             }
+            m.head("The popup");
+            popRows(m.group());
             String[][] webs = com.batchmine.pocket.core.Sites.urls(lang, w).toArray(new String[0][]);
             if (webs.length > 0) {
                 m.head("On the web");
@@ -747,6 +791,10 @@ public final class WordSheet {
             word[0] = wd;
             drawBack.run();
             hereAsk[0]++; hereText[0] = null; hereOn[0] = false; hereBox.removeAllViews();
+            offered[0] = asked[0] = null;
+            final boolean askHere = hasSentence && pcOn && on(HERE) && PopInfo.answers();
+            fit.setText("✨ …");
+            fit.setVisibility(askHere ? android.view.View.VISIBLE : android.view.View.GONE);
             hasCard.accept(null);
             gist.setText("…");
             drawSen[0].run();
@@ -771,6 +819,11 @@ public final class WordSheet {
                     res[0] = r;
                     String g0 = gist(r, lang);
                     gist.setText(r.found() ? g0.isEmpty() ? r.hits.get(0).dict : g0 : !app.dicts.hasTerms(lang) ? "No dictionary yet: drag up to see where to get one" : pcOn ? "Not on the phone. Asking the PC…" : "Not in your dictionaries");
+                    if (askHere) PopInfo.few(a, lang, r.found() ? r.lemma() : wd, wd, line, senses(r, lang), said -> {
+                        if (!wd.equals(word[0]) || !d.isShowing()) return;
+                        fit.setText("✨ " + said);
+                        fit.setVisibility(said.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+                    });
                     picks.set = firstDictionary(r);
                     picks.defs = new java.util.ArrayList<>();
                     meta.removeAllViews();
@@ -925,26 +978,52 @@ public final class WordSheet {
           .append("li.gli::after{content:'';display:block;clear:both}li.gli>div:first-of-type,li.gli>span:first-of-type{display:inline}")
           .append("li.gli{border-radius:7px;padding:2px 4px;margin:1px -4px}li.gli.picked{background:").append(Ui.hex(Ui.mix(Ui.CARD, Ui.ACCENT, 0.2f))).append("}")
           .append(".padrow{outline:2px solid ").append(Ui.hex(Ui.ACCENT)).append(";outline-offset:1px;border-radius:7px;background:").append(Ui.hex(Ui.mix(Ui.CARD, Ui.ACCENT, 0.18f))).append("}")
-          .append(".mx{font-size:12.5px;padding:4px 8px;cursor:pointer}")
+          .append(".mx{display:inline-block;font-size:13px;padding:6px 8px;cursor:pointer}")
+          // less to scroll (28 Dec 2026): the first entry open, the others one line each; forms, origin and synonyms behind ⓘ, an example behind ❝
+          .append(".blk:not(.info) .xtra,body:not(.allex) .gli:not(.exon)>.exs,body:not(.allex) .gli:not(.exon)>div>.exs,.cut>.late,li.gli>div::after{display:none!important}")
+          .append(".hd{min-height:32px}.hd b{font-weight:400;color:").append(Ui.hex(Ui.DIM)).append(";font-size:16px;line-height:30px;min-width:30px;text-align:center;margin:0 -4px;cursor:pointer}.info .hd b{color:").append(Ui.hex(Ui.ACCENT)).append("}")
+          .append(".hd .gl,.fold .hd small,.fold .hd b{display:none}.fold>*:not(.hd){display:none!important}.fold .hd{flex-wrap:nowrap;margin:0}.fold .hd .tm,.fold .hd .pos{white-space:nowrap}")
+          .append(".fold .hd .gl{display:block;flex:1;min-width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:").append(Ui.hex(Ui.DIM)).append(";font-size:13.5px}.hd i{font-style:normal;color:").append(Ui.hex(Ui.DIM)).append(";font-size:12px;padding:6px 2px}")
+          .append(".blk.fold+.blk,.blk+.blk.fold{margin-top:4px;padding-top:4px}.exb{color:").append(Ui.hex(Ui.DIM)).append(";padding:2px 10px;margin-left:2px;cursor:pointer}.exon .exb{color:").append(Ui.hex(Ui.ACCENT)).append("}.allex .exb{display:none}")
+          .append(".gnote a{margin-left:10px}")
           .append(".gnote{font-size:12.5px;color:").append(Ui.hex(Ui.DIM)).append(";margin:6px 0 2px}")
           .append(css == null ? "" : css)
           .append("</style><script>")
+          .append("var W=").append(Json.write(r.word).replace("<", "\\u003c")).append(",hand=false,G={};")
           .append("function pick(){var a=[];document.querySelectorAll('input.pk').forEach(function(x){if(x.checked)a.push(x.getAttribute('data-i'))});Android.picks(a.join(','))}")
           // every meaning (a list item with text of its own, examples and sub-lists left out) gets a tick box, as in the PC's word card
-          .append("function own(li){var c=li.cloneNode(true);c.querySelectorAll('ol,ul,details,input,[data-sc-content*=example],[data-sc-content*=notes],[data-sc-content*=info]').forEach(function(x){x.remove()});return c.textContent.replace(/\\s+/g,' ').trim()}")
+          .append("function own(li){var c=li.cloneNode(true);c.querySelectorAll('ol,ul,details,input,[data-sc-content*=example],[data-sc-content*=notes],[data-sc-content*=info]').forEach(function(x){x.remove()});c.querySelectorAll('[data-sc-content=tag]').forEach(function(x){x.append(' ')});return c.textContent.replace(/\\s+/g,' ').trim()}")
           .append("function defs(){var a=[];document.querySelectorAll('input.gpick:checked').forEach(function(x){a.push({e:+x.dataset.e,l:x.dataset.l,t:x.dataset.t})});Android.defs(JSON.stringify(a))}")
           .append("function boxes(){var n=0;document.querySelectorAll('.blk').forEach(function(b){var e=b.getAttribute('data-i'),l=b.getAttribute('data-l');b.querySelectorAll('li').forEach(function(li){if(li.parentNode.closest('details,[data-sc-content*=example]'))return;var t=own(li);if(!t||t.length>600)return;")
           .append("var x=document.createElement('input');x.type='checkbox';x.className='gpick';x.dataset.e=e;x.dataset.l=l;x.dataset.t=t;li.classList.add('gli');li.insertBefore(x,li.firstChild);n++;")
           .append("x.addEventListener('change',function(){li.classList.toggle('picked',x.checked);if(x.checked){var pk=b.querySelector('input.pk');if(pk&&!pk.checked){pk.checked=true;pick()}}defs()});")
-          .append("li.addEventListener('click',function(ev){if(ev.target.closest('a,summary,input,details>:not(summary)'))return;if(ev.target.closest('li')!==li)return;x.checked=!x.checked;x.dispatchEvent(new Event('change'))})})});")
-          .append("if(n){var g=document.createElement('div');g.className='gnote';g.textContent='Tick a meaning to put it on the card';document.body.insertBefore(g,document.body.firstChild)}}")
+          .append("li.addEventListener('click',function(ev){if(ev.target.closest('a,summary,input,details>:not(summary)'))return;if(ev.target.closest('li')!==li)return;x.checked=!x.checked;x.dispatchEvent(new Event('change'))})})})}")
           // game controller: the framed definition (D-pad up / down), A ticks it
-          .append("function padDef(d){var xs=Array.prototype.slice.call(document.querySelectorAll('input.gpick'));if(!xs.length)return 0;var cur=document.querySelector('input.gpick.padcur'),i=cur?xs.indexOf(cur):-1;if(cur){cur.classList.remove('padcur');(cur.closest('li')||cur.parentNode).classList.remove('padrow')}i=i<0?(d>0?0:xs.length-1):Math.max(0,Math.min(xs.length-1,i+d));var x=xs[i];x.classList.add('padcur');var r=x.closest('li')||x.parentNode;r.classList.add('padrow');r.scrollIntoView({block:'nearest'});return xs.length}")
+          .append("function padDef(d){var xs=Array.prototype.slice.call(document.querySelectorAll('input.gpick')).filter(function(x){return !x.closest('.xtra')&&!(x.closest('.blk')&&x.closest('.blk').style.display=='none')});if(!xs.length)return 0;var cur=document.querySelector('input.gpick.padcur'),i=cur?xs.indexOf(cur):-1;if(cur){cur.classList.remove('padcur');(cur.closest('li')||cur.parentNode).classList.remove('padrow')}i=i<0?(d>0?0:xs.length-1):Math.max(0,Math.min(xs.length-1,i+d));var x=xs[i];show(x);x.classList.add('padcur');var r=x.closest('li')||x.parentNode;r.classList.add('padrow');r.scrollIntoView({block:'nearest'});return xs.length}")
           .append("function padSel(){var c=document.querySelector('input.gpick.padcur');if(!c)return 'none';c.click();return 'ok'}")
-          .append("function showLang(l){document.querySelectorAll('.blk').forEach(function(b){b.style.display=((!l||b.getAttribute('data-l')===l)&&!b.getAttribute('data-off'))?'':'none'})}")
+          .append("function showLang(l){document.querySelectorAll('.blk').forEach(function(b){b.style.display=((!l||b.getAttribute('data-l')===l)&&!b.getAttribute('data-off'))?'':'none'});var bs=seen();if(bs.length&&!bs.some(function(b){return !b.classList.contains('fold')}))bs[0].classList.remove('fold');fit()}")
+          .append("function el(t,c,s){var x=document.createElement(t);if(c)x.className=c;x.textContent=s;return x}")
+          .append("function seen(){return Array.prototype.slice.call(document.querySelectorAll('.blk')).filter(function(b){return b.style.display!='none'})}")
+          // a meaning that is folded away comes into sight
+          .append("function show(x){var b=x.closest('.blk'),c=x.closest('.cut');if(b)b.classList.remove('fold');if(c&&x.closest('.late')){c.classList.remove('cut');var m=c.nextElementSibling;if(m&&m.className=='mx')m.remove()}}")
+          .append("function tidy(){if(").append(on(EXAMPLES)).append(")document.body.classList.add('allex');")
+          .append("document.querySelectorAll('.blk').forEach(function(b){var hd=b.querySelector('.hd'),tx=[];b.querySelectorAll('input.gpick').forEach(function(x){if(!x.closest('[data-sc-content=related-words]'))tx.push(x.dataset.t)});if(!hd)return;")
+          .append("var ex=b.querySelectorAll('[data-sc-content=preamble],[data-sc-content=related-words],[data-sc-content=backlink]');ex.forEach(function(x){x.classList.add('xtra')});")
+          .append("var sm=hd.querySelector('small');if(ex.length){var q=el('b','','ⓘ');q.setAttribute('aria-label','Forms, origin and similar words');q.onclick=function(ev){ev.stopPropagation();b.classList.toggle('info');b.querySelectorAll('.xtra details').forEach(function(d){d.open=b.classList.contains('info')})};hd.appendChild(q)}")
+          .append("if(tx.length){hd.insertBefore(el('span','gl',tx.slice(0,5).join(' · ')),sm);if(document.querySelectorAll('.blk').length>1){hd.appendChild(el('i','','▾'));hd.addEventListener('click',function(ev){if(!ev.target.closest('input'))b.classList.toggle('fold')})}}")
+          .append("b.querySelectorAll('details').forEach(function(d){var li=d.closest('li');if(!li||!/example/i.test(d.getAttribute('data-sc-content')||''))return;d.classList.add('exs');if(li.querySelector('.exb'))return;var q=el('span','exb','❝');q.setAttribute('aria-label','Its example');q.onclick=function(ev){ev.stopPropagation();li.classList.toggle('exon')};d.parentNode.insertBefore(q,d)});")
+          .append("b.querySelectorAll('[data-sc-content=glosses]').forEach(function(o){var k=o.children;if(k.length<8)return;for(var i=6;i<k.length;i++)k[i].classList.add('late');o.classList.add('cut');var m=el('a','mx','+ '+(k.length-6)+' more meanings');m.onclick=function(){o.classList.remove('cut');m.remove()};o.after(m)})});")
+          .append("var bs=seen();bs.forEach(function(b,i){if(i&&b.querySelector('.gl'))b.classList.add('fold')});fit()}")
+          // the folded entries open one after the other as long as nothing has to be scrolled
+          .append("function fit(){if(innerHeight<150)return;var bs=seen();for(var i=0;i<bs.length;i++){var b=bs[i];if(!b.classList.contains('fold'))continue;b.classList.remove('fold');if(document.body.offsetHeight>innerHeight){b.classList.add('fold');return}}}")
+          .append("addEventListener('resize',function(){if(!hand)fit()});document.addEventListener('click',function(ev){if(ev.target.closest('.blk'))hand=true},true);")
+          // the meanings, sorted by the language they are written in, for the AI to choose from; tickBy: the ones it chose ({language: [number]})
+          .append("function tell(){seen().forEach(function(b){var l=(b.getAttribute('data-l')||'').toUpperCase();b.querySelectorAll('input.gpick').forEach(function(x){if(x.closest('[data-sc-content=related-words]'))return;var g=G[l]=G[l]||[];if(g.length<25)g.push(x)})});var o={};for(var l in G)o[l]=G[l].map(function(x){return x.dataset.t.slice(0,300)});Android.senses(W,JSON.stringify(o))}")
+          .append("function tickBy(p){if(hand)return 0;var on=[];for(var l in p)(p[l]||[]).forEach(function(i){var x=(G[l]||[])[i];if(x&&!x.checked){show(x);x.checked=true;x.dispatchEvent(new Event('change'));on.push(x)}});if(!on.length)return 0;")
+          .append("var g=el('div','gnote','✨ Ticked for this sentence'),u=el('a','','Clear');u.onclick=function(){on.forEach(function(x){x.checked=false;x.dispatchEvent(new Event('change'))});g.remove()};g.appendChild(u);document.body.insertBefore(g,document.body.firstChild);var li=on[0].closest('li');if(li&&li.getBoundingClientRect().bottom>innerHeight)li.scrollIntoView({block:'center'});return on.length}")
           // the examples are open under their meaning (as on the PC) without the "1 Beispiel" label; the etymology stays folded
           .append("function openEx(){document.querySelectorAll('details').forEach(function(d){var c=d.getAttribute('data-sc-content')||'';if(/example/i.test(c)){d.open=true;var s=d.querySelector('summary');if(s)s.style.display='none';var xs=d.querySelectorAll('[data-sc-content=\"example-sentence\"]');if(xs.length>1){for(var i=1;i<xs.length;i++)xs[i].style.display='none';var m=document.createElement('a');m.className='mx';m.textContent='+ '+(xs.length-1)+' more';m.addEventListener('click',function(ev){ev.stopPropagation();xs.forEach(function(x){x.style.display=''});m.remove()});xs[0].after(m)}}})}")
-          .append("document.addEventListener('DOMContentLoaded',function(){openEx();boxes()})")
+          .append("document.addEventListener('DOMContentLoaded',function(){openEx();boxes();tidy();tell()})")
           .append("</script></head><body>");
         if (!r.found()) {
             sb.append("<div class=none>").append(haveDicts ? "No entry for this word in your dictionaries." :

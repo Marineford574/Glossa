@@ -52,7 +52,7 @@ public class WordCardTest {
     private App app;
     private ActivityController<? extends Activity> c;
     private FakePc pc;
-    private boolean has;
+    private boolean has, aiOff;
 
     @Before public void setUp() throws Exception {
         app = App.get();
@@ -76,6 +76,8 @@ public class WordCardTest {
     private void withPc() throws Exception {
         pc = new FakePc((path, body) -> path.startsWith("/api/ext/popinfo") ? FakePc.text(has ? "{\"notes\":[{\"nid\":1,\"word\":\"vecchio\",\"sentence\":\"Un vecchio amico.\",\"cards\":[]}],\"lines\":3}" : "{\"notes\":[],\"lines\":3}")
                 : path.startsWith("/api/ai/define") ? FakePc.text("{\"text\":\"old, said of the man who is fishing\",\"who\":\"Claude\"}")
+                : path.startsWith("/api/aimean/word") ? FakePc.text(aiOff ? "{\"error\":\"no AI is set up\"}" : "{\"mode\":\"here\",\"here\":\"elderly\",\"note\":\"\",\"pick\":1}")
+                : path.startsWith("/api/card/meanings") ? FakePc.text("{\"picks\":{\"EN\":[1]},\"by\":\"ai\"}")
                 : path.startsWith("/api/define") ? FakePc.text("{\"html\":\"<ol><li>old, aged</li><li>former</li></ol>\"}") : null);
         app.prefs().edit().putString("pc_link", pc.link()).commit();
     }
@@ -335,6 +337,75 @@ public class WordCardTest {
             try (java.io.OutputStream o = Files.newOutputStream(new File(System.getenv("SHOTS"), "more.png").toPath())) { b.compress(Bitmap.CompressFormat.PNG, 90, o); }
         }
         m.dismiss();
+    }
+
+    private void vecchio() throws Exception {
+        float[] w = at(line(page()), "vecchio");
+        tap(page(), w[0], w[1]);
+        run(400);
+    }
+
+    @Test public void itSaysWhatTheWordMeansHere() throws Exception {
+        withPc();
+        read(3);
+        vecchio();
+        assertNotNull(named(root(), "✨ elderly"));
+        assertNotNull("the dictionary's meaning stays", named(root(), "old, aged"));
+        shot("read-small-ai");
+        named(root(), "✨ elderly").performClick();
+        run(600);
+        assertFalse(small());
+        assertNotNull("the longer answer", named(root(), "old, said of the man who is fishing"));
+        card().dismiss();
+        app.prefs().edit().putBoolean(WordSheet.HERE, false).commit();
+        vecchio();
+        assertNull("switched off", named(root(), "✨ elderly"));
+        assertNull(named(root(), "✨ …"));
+    }
+
+    @Test public void withoutAnAiTheLineGoesAway() throws Exception {
+        aiOff = true;
+        withPc();
+        read(3);
+        vecchio();
+        assertNull(named(root(), "✨ …"));
+        assertNotNull(named(root(), "old, aged"));
+        PopInfo.rested();
+    }
+
+    /** What the page of the meanings does when it has loaded (Robolectric runs no scripts). */
+    private void loaded(String word) throws Exception {
+        android.webkit.WebView web = first(root(), android.webkit.WebView.class);
+        Object js = org.robolectric.Shadows.shadowOf(web).getJavascriptInterface("Android");
+        java.lang.reflect.Method m = js.getClass().getMethod("senses", String.class, String.class);
+        m.setAccessible(true);
+        m.invoke(js, word, "{\"EN\":[\"mature\",\"old\"]}");
+        run(500);
+    }
+
+    private static String script() { return String.valueOf(org.robolectric.Shadows.shadowOf(first(root(), android.webkit.WebView.class)).getLastEvaluatedJavascript()); }
+
+    @Test public void theMeaningsThatFitAreTickedWhenAsked() throws Exception {
+        withPc();
+        read(3);
+        app.prefs().edit().putBoolean(WordSheet.WHOLE, true).commit();
+        vecchio();
+        loaded("vecchio");
+        assertFalse("not unless it is switched on", script().contains("tickBy"));
+        card().dismiss();
+        app.prefs().edit().putBoolean(WordSheet.TICK, true).putBoolean(WordSheet.WHOLE, false).commit();
+        vecchio();
+        loaded("vecchio");
+        assertFalse("not while it is small", script().contains("tickBy"));
+        drag(HANDLE, 1400, 700);
+        run(400);
+        assertEquals("tickBy({\"EN\":[1]})", script());
+        card().dismiss();
+        vecchio();
+        loaded("pescatore");
+        drag(HANDLE, 1400, 700);
+        run(400);
+        assertFalse("the page of another word", script().contains("tickBy"));
     }
 
     private void lineAgain() throws Exception {

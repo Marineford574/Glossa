@@ -23,6 +23,8 @@ final class Rise extends LinearLayout {
     private int h0;
     private boolean was;                                                   // small when the finger came down
     Runnable close = () -> { };
+    java.util.function.Consumer<Boolean> turned = b -> { };                // small now, or not
+    Runnable opened = () -> { };                                           // it shows everything now
     java.util.function.Consumer<Boolean> sized = b -> { };                 // it stands at a new size (true: a big one was chosen)
 
     Rise(Context c) { super(c); setOrientation(VERTICAL); slop = ViewConfiguration.get(c).getScaledTouchSlop(); }
@@ -49,6 +51,8 @@ final class Rise extends LinearLayout {
         for (View v : whole) v.setVisibility(s ? GONE : VISIBLE);
         for (View v : brief) v.setVisibility(s ? VISIBLE : GONE);
         w.setLayout(w.getAttributes().width, s ? ViewGroup.LayoutParams.WRAP_CONTENT : height);
+        turned.accept(s);
+        if (!s) opened.run();
     }
 
     private void down(MotionEvent e) { x0 = e.getRawX(); y0 = e.getRawY(); h0 = getHeight(); was = small; dragging = false; }

@@ -316,7 +316,7 @@ when: Reading aloud (the phone's voice)
 - ?Pause after each sentence :: Time to say it yourself.
 
 ## Screen
-at: Open the whole word card .. Guide to this page
+at: A tapped word opens .. Guide to this page
 auto: yes
 - Guide to this page :: The guide of the page itself, not of these options.
 

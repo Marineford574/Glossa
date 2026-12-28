@@ -70,7 +70,7 @@ final class Related {
     }
 
     /** Adds them to the row of chips under the word, as long as the card still shows it. */
-    static void chips(Activity a, LinearLayout row, String lang, String word, Dictionaries.Result r, PopInfo.Still still) {
+    static void chips(Activity a, ViewGroup row, String lang, String word, Dictionaries.Result r, PopInfo.Still still) {
         if (!on()) return;
         App app = App.get();
         app.bg(() -> {

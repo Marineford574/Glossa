@@ -1670,7 +1670,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
             subText.box(on);
             subText.setShadowLayer(on ? 0 : 6, 0, 0, 0xFF000000);
         });
-        WordSheet.wholeRow(g);
+        WordSheet.popRows(g);
         Ui.switchRow(g, "Word colours", "Unknown words coloured, tap a word for its card.", col.colours, (b, on) -> {
             col.colours = on; app.prefs().edit().putBoolean(app.lk("colours"), on).apply(); col.forget(); spanCache.clear(); shown = -2; adapter.notifyDataSetChanged(); });
         LinearLayout sz = Ui.row(this);

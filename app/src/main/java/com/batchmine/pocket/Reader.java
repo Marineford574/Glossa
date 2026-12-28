@@ -703,7 +703,7 @@ public final class Reader extends Activity implements UnderCard.Page {
         if (!book.manga) voiceRows(l);
         l.addView(Ui.section(this, "Screen"));
         LinearLayout g3 = Ui.group(this);
-        WordSheet.wholeRow(g3);
+        WordSheet.popRows(g3);
         Ui.switchRow(g3, "Keep the screen on", "While a book is open.", sp.getBoolean("rd_awake", false), (b, on) -> {
             sp.edit().putBoolean("rd_awake", on).apply();
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
