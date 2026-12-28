@@ -9,42 +9,72 @@ at: word ; Hear the word ; The state of the word
 Here is the word in the form of the dictionary. Tap it to type another one.
 - 🔊 :: Says it. :: Hear the word
 - New ▾ :: How well you know it: New, Seen, Suggested, Learning, Known or Ignored. It colours the word everywhere. :: The state of the word
-Drag the line at the top up for more room, or down to close the card.
+When you tap a word the card is small: the word, its main meaning and the buttons. Drag it up for all of this, down to close it.
+- ?✨ :: With the PC on, its AI says in a few words what the word means in this sentence. Tap it for a longer answer. When no dictionary has the word, it says what the word probably is.
+A tap on another word of the page shows that one. ‹ goes back to the word before.
 
 ## The sentence
 at: Change the sentence or the word | sentence for the card
 when: Change the sentence or the word
-The sentence goes on the card. The ✎ lets you change it: add the line before or after, keep only this line, or correct the text.
+The sentence goes on the card. Tap a word in it to look that one up.
+- ?▶ :: Hear it again. The video goes back to where it was. :: Hear the line again | Hear the sentence
+- ✎ :: Add the line before or after, keep only this line, or correct the text. In a video you also move the start and the end of the sound. :: Change the sentence or the word
 
 ## The meanings
 Tick the meanings that fit, and they become the short definition on the card. With nothing ticked, the first dictionary's entry is used.
+The first entry is open. The others are one line each: tap one to open it. ❝ shows an example, ⓘ the forms, the origin and similar words. Hold a word in a meaning to look that one up.
 Above them are the languages of your dictionaries, when there is more than one.
 
 ## More about the word
-at: ▶ In your videos .. Base form | ▶ In your videos
-Swipe this row sideways, there is more to the right.
-- ▶ In your videos :: Hear it in scenes of your own videos.
-- ?PC's dictionaries :: The entry of the PC's dictionaries.
-- ?Picture :: Which picture goes on the card. :: Picture | Picture ✓
+at: ▶ In your videos .. More ▾ | More ▾
+- ?✨ Meaning here :: What the word means in this sentence, from the AI on the PC. It stands above the dictionaries, and you can put it on the card.
 - ?Translate :: The whole sentence in English.
-- ?✨ Meaning here :: What the word means in this sentence, from the AI on the PC.
-- ?✨ Grammar, ✨ Examples, ✨ Simpler :: The AI explains the sentence, gives others, or says it more simply. :: ✨ Grammar
+- ▶ In your videos :: Hear it in scenes of your own videos.
+- More ▾ :: Everything else: memory hint, forms, grammar, the picture, where the card goes, web sites.
+
+## The buttons
+at: Make card | Make another | Another ; Save | Your card ; Known | Not known
+- Make card | Make another | Another :: The card with word, sentence, meaning, picture and sound.
+- ?Save :: Keeps the word for later, under Words → Saved.
+- ?Your card :: You have a card for this word already. This shows it.
+- Known :: Marks it as known. It is not coloured any more. Undo stands at the bottom for a moment. :: Known | Not known
+
+# wordmore = More about the word
+group: Words and cards
+on: sheet:More about the word
+open: Words > #word > Drag up for more, down to close > More ▾
+how: a word card, dragged up → More ▾
+
+## The word
+at: In your videos+
+- In your videos :: Hear it in scenes of your own videos.
 - ?Memory hint :: Something to remember the word by.
 - ?Conjugation :: All its forms.
 - ?Base form :: Correct it when the wrong word was found.
-The names with ↗ open the word on web sites.
+- ?PC's dictionaries :: Puts the entry of the PC's dictionaries above the phone's own.
 
-## Where the card goes
-at: Where the card goes ; See the card before it is made
-when: Where the card goes
-- Card: to … :: To the PC, to AnkiDroid or to the tray. Tap it to change between the PC and AnkiDroid. :: Where the card goes
-- ?See it first :: On: you see the card and can correct it before it is made. :: See the card before it is made
+## The sentence
+at: Translate+ | Grammar+
+when: Translate | Grammar
+- ?Translate :: The whole sentence in English.
+- ?Grammar :: The AI on the PC explains the sentence.
+- ?Examples :: Other sentences with the word.
+- ?Simpler :: The same sentence in easier words.
 
-## The three buttons
-at: Make card ; Save ; Known | Not known
-- Make card :: The card with word, sentence, meaning, picture and sound.
-- Save :: Keeps the word for later, under Words → Saved.
-- Known :: Marks it as known. It is not coloured any more. :: Known | Not known
+## The card
+at: Picture+
+when: Picture
+- Picture :: Which picture goes on the card.
+- Where the card goes :: To the PC, to AnkiDroid or to the tray.
+- ?See it before it is made :: You see the card and can correct it first.
+
+## The popup
+at: A tapped word opens+
+- A tapped word opens :: A small card that you drag up, or the whole card at once.
+- Say what the word means here :: The AI on the PC does it for each word you tap.
+- Tick the meanings that fit :: The AI ticks them for the card. You can change them, or press “Clear” above them.
+- Show the examples :: Open under their meanings, instead of behind ❝.
+Under it are web sites with the word, if there are any for this language.
 
 # wordinfo = What the PC knows about a word
 group: Words and cards
@@ -67,7 +97,7 @@ How many lines of your videos and books have the word.
 group: Words and cards
 on: cardsheet
 open: Words
-how: a word card with “See it first: on” → Make card
+how: a word card with “See it before it is made” on → Make card
 
 ## Look it over
 Word, sentence, translation and meanings as they will be on the card. Tap a field to correct it.
@@ -81,8 +111,8 @@ at: Show every card like this first
 # frame = Picture for the card
 group: Words and cards
 on: sheet:Picture for the card
-open: Words > #word > Picture
-how: a word card → Picture
+open: Words > #word > Drag up for more, down to close > More ▾ > Picture
+how: a word card, dragged up → More ▾ → Picture
 
 ## Another moment, or your own
 Tap a picture of the video to take it.
@@ -93,8 +123,8 @@ Tap a picture of the video to take it.
 # baseform = Base form
 group: Words and cards
 on: sheet:Base form
-open: Words > #word > Base form
-how: a word card → Base form
+open: Words > #word > Drag up for more, down to close > More ▾ > Base form
+how: a word card, dragged up → More ▾ → Base form
 
 ## Which word is this a form of?
 Tap the right one. “(PC)” is what the PC thinks in this sentence. Your answer counts from now on, for colours and cards too.
@@ -104,8 +134,8 @@ Tap the right one. “(PC)” is what the PC thinks in this sentence. Your answe
 # hint = A memory hint
 group: Words and cards
 on: sheet:To remember *
-open: Words > #word > Memory hint
-how: a word card → Memory hint
+open: Words > #word > Drag up for more, down to close > More ▾ > Memory hint
+how: a word card, dragged up → More ▾ → Memory hint
 
 ## Something to remember it by
 The AI on the PC writes it: a picture, a sound, or a word you already know. It then stands in the word card and in your reviews.

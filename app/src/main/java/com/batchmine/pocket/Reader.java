@@ -36,7 +36,7 @@ import java.util.Set;
  * options); the chapter's text with its words coloured and tappable; under it the book's progress, ‹ Back / Next › and how many words
  * of this chapter you don't know yet (tap: the word list). Position remembered.
  */
-public final class Reader extends Activity {
+public final class Reader extends Activity implements UnderCard.Page {
     private App app;
     private Book book;
     private Colourer col;
@@ -54,7 +54,6 @@ public final class Reader extends Activity {
     private int litPara = -1;                   // the sentence lit together with its English: the paragraph, and which of its pieces
     private int litBit = -1;
     private Stress stress;                      // stress marks (Russian, Bulgarian)
-    private WordBar wordBar;
     private float size = 19;
     private int base, count;                     // the page on screen: paragraphs base .. base+count-1 of the chapter
     private View topBarV, topLine, navBarV, topBox, bottomBox;
@@ -221,8 +220,6 @@ public final class Reader extends Activity {
         bottom.addView(audio.view());
         finder = new FindBar(this, book, findPage);
         bottom.addView(finder.view());
-        wordBar = new WordBar(this, this::soft);
-        bottom.addView(wordBar.view());
         navBarV = navBar();
         navBarV.setBackgroundColor(Ui.BG);
         bottom.addView(navBarV);
@@ -413,7 +410,7 @@ public final class Reader extends Activity {
         }
     }
 
-    @Override public void onBackPressed() { if (wordBar != null && wordBar.showing()) wordBar.hide(); else if (finder != null && finder.showing()) finder.close(); else if (!barsShown) bars(true); else super.onBackPressed(); }
+    @Override public void onBackPressed() { if (finder != null && finder.showing()) finder.close(); else if (!barsShown) bars(true); else super.onBackPressed(); }
 
     // ---------------------------------------------------------------- turning the page, its look, find, bookmarks (24 Dec 2026)
     private void dress() {
@@ -706,7 +703,7 @@ public final class Reader extends Activity {
         if (!book.manga) voiceRows(l);
         l.addView(Ui.section(this, "Screen"));
         LinearLayout g3 = Ui.group(this);
-        Ui.switchRow(g3, "Open the word card at once", "Tapping a word opens its whole card (as on the PC). Off: a small bar at the bottom first.", app.flag("rd_popup", true), (b, on) -> sp.edit().putBoolean("rd_popup", on).apply());
+        WordSheet.popRows(g3);
         Ui.switchRow(g3, "Keep the screen on", "While a book is open.", sp.getBoolean("rd_awake", false), (b, on) -> {
             sp.edit().putBoolean("rd_awake", on).apply();
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -996,6 +993,7 @@ public final class Reader extends Activity {
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         Stopwatch.active();
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) tappedAt(e.getRawY());
         if (turner == null || !turner.touch(e)) return super.dispatchTouchEvent(e);
         android.view.MotionEvent c = android.view.MotionEvent.obtain(e);         // the word under the finger is not opened
         c.setAction(android.view.MotionEvent.ACTION_CANCEL);
@@ -1573,11 +1571,19 @@ public final class Reader extends Activity {
             if (si + k < sents.length) r.after.add(line(sents[si + k], from[si + k], en));
         }
         r.title = book.title;
-        if (!app.flag("rd_popup", true)) { bars(true); wordBar.show(lang(), word, r); }   // a bar at the bottom first; its ⌃ opens the whole sheet
-        else {
-            if (audio.playing()) { audio.pause(); wordOpen = true; }                      // the audiobook waits while you look at the word
-            WordSheet.show(this, lang(), word, r, this::soft);                            // Settings: the word card opens at once
-        }
+        if (audio.playing()) { audio.pause(); wordOpen = true; }                      // the audiobook waits while you look at the word
+        WordSheet.show(this, lang(), word, r, this::soft);
+    }
+
+    // ---------------------------------------------------------------- the small word card lies over the end of the page: the line you tapped moves up above it
+    private float tapY = -1;                                                      // where the last tapped word stands when the page is not moved
+
+    @Override public void tappedAt(float y) { tapY = y - list.getTranslationY(); }
+
+    @Override public void covered(int top) {
+        float up = top < 0 || tapY < 0 ? 0 : Math.max(0, tapY + Ui.dp(this, 32) - top);
+        if (book.manga) up = 0;                                                    // (the text would slide over the picture)
+        list.animate().translationY(-up).setDuration(180).start();
     }
 
     private static Cards.Ctx line(String s, int from, List<English.Bit> en) {

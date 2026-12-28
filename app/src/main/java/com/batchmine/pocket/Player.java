@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Watching a video with its subtitles: tap a word for its card, repeat a line, step between lines. */
-public final class Player extends Activity implements Guide.Host {
+public final class Player extends Activity implements Guide.Host, UnderCard.Page {
     private App app;
     private Film video;
     private Snug subText;
@@ -1670,6 +1670,7 @@ public final class Player extends Activity implements Guide.Host {
             subText.box(on);
             subText.setShadowLayer(on ? 0 : 6, 0, 0, 0xFF000000);
         });
+        WordSheet.popRows(g);
         Ui.switchRow(g, "Word colours", "Unknown words coloured, tap a word for its card.", col.colours, (b, on) -> {
             col.colours = on; app.prefs().edit().putBoolean(app.lk("colours"), on).apply(); col.forget(); spanCache.clear(); shown = -2; adapter.notifyDataSetChanged(); });
         LinearLayout sz = Ui.row(this);
@@ -2207,6 +2208,11 @@ public final class Player extends Activity implements Guide.Host {
         h.removeCallbacks(ticker);                             // (only one at a time)
         if (isFinishing() || video == null) return;
         try {
+            if (hearTo >= 0) {                                        // the word card plays the line again: nothing else happens meanwhile
+                if (video.getCurrentPosition() >= hearTo || System.currentTimeMillis() > hearLate) heard();
+                h.postDelayed(ticker, 40);
+                return;
+            }
             if (sheetUp && video.isPlaying()) video.pause();          // whatever started it (a repeat, primed listening, the end of a seek)
             int pos = video.getCurrentPosition();
             if (video.onTv()) tvAt = pos;
@@ -2519,7 +2525,49 @@ public final class Player extends Activity implements Guide.Host {
         if (nm != null) { Ui.dialog(this).setTitle(word).setMessage(nm).setPositiveButton("OK", null).setOnDismissListener(d -> sheetUp = false).show(); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
         Cards.Request r = requestFor(c, text);
-        WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; }, () -> { sheetUp = false; immersive(); });
+        WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; }, () -> { heard(); sheetUp = false; immersive(); });
+    }
+
+    // ---------------------------------------------------------------- under the word card: the line stays in view, and can be heard again (28 Dec 2026)
+    private float tapY = -1;
+    private int hearTo = -1, hearBack;                       // the line is played for the card up to here (ms); then back to where the video stood
+    private long hearLate;                                   // it is given up then, whatever happened
+
+    @Override public void tappedAt(float y) { tapY = y; }
+
+    @Override public void covered(int top) {
+        float gap = Ui.dp(this, 12);
+        if (listView.getVisibility() == View.VISIBLE) {
+            int up = top < 0 || tapY < 0 ? 0 : Math.round(tapY + Ui.dp(this, 32) - top);
+            if (up > 0) { listView.scrollListBy(up); tapY -= up; }
+            return;
+        }
+        int[] p = new int[2];
+        subsBox.getLocationOnScreen(p);
+        float end = p[1] - subsBox.getTranslationY() + subsBox.getHeight() - subsBox.getPaddingBottom();
+        subsBox.animate().translationY(top < 0 ? 0 : -Math.max(0, end + gap - top)).setDuration(180).start();
+    }
+
+    /** Is the line of R from the video that is open here? */
+    boolean plays(Cards.Request r) { return video != null && r.video.equals(videoUri(file).toString()); }
+
+    /** Plays FROM to TO (seconds) once; the video then waits where it was. */
+    void hear(double from, double to) {
+        if (video == null) return;
+        if (hearTo < 0) hearBack = video.getCurrentPosition();
+        hearTo = (int) (to * 1000);
+        hearLate = System.currentTimeMillis() + (long) ((to - from) * 1000 / Math.max(0.1f, effSpeed > 0 ? effSpeed : speed)) + 6000;
+        video.seekTo((int) (Math.max(0, from) * 1000));
+        video.start();
+        h.removeCallbacks(ticker);
+        h.postDelayed(ticker, 40);
+    }
+
+    private void heard() {
+        if (hearTo < 0) return;
+        hearTo = -1;
+        video.pause();
+        video.seekTo(hearBack);
     }
 
 
@@ -3073,7 +3121,7 @@ public final class Player extends Activity implements Guide.Host {
         return r;
     }
 
-    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { Stopwatch.active(); lastTouch = System.currentTimeMillis(); return super.dispatchTouchEvent(e); }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { Stopwatch.active(); lastTouch = System.currentTimeMillis(); if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) tapY = e.getRawY(); return super.dispatchTouchEvent(e); }
 
     @Override protected void onResume() {
         super.onResume();
