@@ -52,7 +52,7 @@ public class WordCardTest {
     private App app;
     private ActivityController<? extends Activity> c;
     private FakePc pc;
-    private boolean has, aiOff;
+    private boolean has, aiOff, form;
 
     @Before public void setUp() throws Exception {
         app = App.get();
@@ -76,7 +76,7 @@ public class WordCardTest {
     private void withPc() throws Exception {
         pc = new FakePc((path, body) -> path.startsWith("/api/ext/popinfo") ? FakePc.text(has ? "{\"notes\":[{\"nid\":1,\"word\":\"vecchio\",\"sentence\":\"Un vecchio amico.\",\"cards\":[]}],\"lines\":3}" : "{\"notes\":[],\"lines\":3}")
                 : path.startsWith("/api/ai/define") ? FakePc.text("{\"text\":\"old, said of the man who is fishing\",\"who\":\"Claude\"}")
-                : path.startsWith("/api/aimean/word") ? FakePc.text(aiOff ? "{\"error\":\"no AI is set up\"}" : "{\"mode\":\"here\",\"here\":\"elderly\",\"note\":\"\",\"pick\":1}")
+                : path.startsWith("/api/aimean/word") ? FakePc.text(aiOff ? "{\"error\":\"no AI is set up\"}" : form ? "{\"mode\":\"form\",\"lemma\":\"vecchiaia\",\"spelling\":\"\",\"kind\":\"typo\",\"here\":\"old age\",\"note\":\"\",\"card_ok\":false,\"lemma_found\":true}" : "{\"mode\":\"here\",\"here\":\"elderly\",\"note\":\"\",\"pick\":1}")
                 : path.startsWith("/api/card/meanings") ? FakePc.text("{\"picks\":{\"EN\":[1]},\"by\":\"ai\"}")
                 : path.startsWith("/api/define") ? FakePc.text("{\"html\":\"<ol><li>old, aged</li><li>former</li></ol>\"}") : null);
         app.prefs().edit().putString("pc_link", pc.link()).commit();
@@ -388,10 +388,10 @@ public class WordCardTest {
     @Test public void theMeaningsThatFitAreTickedWhenAsked() throws Exception {
         withPc();
         read(3);
-        app.prefs().edit().putBoolean(WordSheet.WHOLE, true).commit();
+        app.prefs().edit().putBoolean(WordSheet.WHOLE, true).putBoolean(WordSheet.TICK, false).commit();
         vecchio();
         loaded("vecchio");
-        assertFalse("not unless it is switched on", script().contains("tickBy"));
+        assertFalse("not when it is switched off", script().contains("tickBy"));
         card().dismiss();
         app.prefs().edit().putBoolean(WordSheet.TICK, true).putBoolean(WordSheet.WHOLE, false).commit();
         vecchio();
@@ -406,6 +406,52 @@ public class WordCardTest {
         drag(HANDLE, 1400, 700);
         run(400);
         assertFalse("the page of another word", script().contains("tickBy"));
+    }
+
+    @Test public void aWordNoDictionaryHasGetsTheAisWord() throws Exception {
+        form = true;
+        withPc();
+        read(3);
+        vecchio();
+        assertNotNull(named(root(), "✨ Looks misspelled or misheard: old age"));
+        named(root(), "The AI thinks it is vecchiaia").performClick();
+        run(400);
+        assertEquals("vecchiaia", word());
+        named(root(), "Back to the word before").performClick();
+        run(400);
+        assertEquals("vecchio", word());
+    }
+
+    @Test public void aWordOfADefinitionIsLookedUp() throws Exception {
+        read(3);
+        vecchio();
+        Object js = org.robolectric.Shadows.shadowOf(first(root(), android.webkit.WebView.class)).getJavascriptInterface("Android");
+        java.lang.reflect.Method m = js.getClass().getMethod("look", String.class, String.class);
+        m.setAccessible(true);
+        m.invoke(js, "anziana", "it");
+        run(400);
+        assertEquals("anziana", word());
+        named(root(), "Back to the word before").performClick();
+        run(400);
+        assertEquals("vecchio", word());
+    }
+
+    @Test public void theSoundOfTheCardIsTrimmed() throws Exception {
+        app.prefs().edit().putBoolean("card_tray", true).putBoolean(WordSheet.WHOLE, true).commit();
+        watch();
+        TextView t = line(page());
+        float[] w = at(t, "vecchio");
+        int[] p = new int[2];
+        t.getLocationOnScreen(p);
+        tap(t, w[0] - p[0], w[1] - p[1]);
+        named(root(), "Change the sentence or the word").performClick();
+        named(root(), "The sound starts later").performClick();
+        named(root(), "The sound starts later").performClick();
+        named(root(), "The sound ends earlier").performClick();
+        run(300);
+        assertNotNull(named(root(), "Sound starts +0.4 s "));
+        assertNotNull(named(root(), "Sound ends -0.2 s "));
+        shot("video-trim");
     }
 
     private void lineAgain() throws Exception {

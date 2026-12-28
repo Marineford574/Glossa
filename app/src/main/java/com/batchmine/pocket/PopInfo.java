@@ -194,12 +194,12 @@ final class PopInfo {
     static boolean answers() { return System.currentTimeMillis() >= rest; }
     static void rested() { rest = 0; }
 
-    /** What WORD (SURFACE as it stands there) means in SENTENCE, in a few words, of the meanings SENSES: THEN gets it, "" when the PC or its AI does not answer. */
-    static void few(Activity a, String lang, String word, String surface, String sentence, List<Object> senses, java.util.function.Consumer<String> then) {
+    /** What WORD (SURFACE as it stands there) means in SENTENCE, in a few words, of the meanings SENSES: THEN gets it, empty when the PC or its AI does not answer. */
+    static void few(Activity a, String lang, String word, String surface, String sentence, List<Object> senses, java.util.function.Consumer<Few> then) {
         PcLink pc = App.get().pc();
-        if (pc == null) { then.accept(""); return; }
+        Few f = new Few();
+        if (pc == null) { then.accept(f); return; }
         App.get().bg(() -> {
-            String out = "";
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("lang", lang); b.put("word", word); b.put("surface", surface); b.put("sentence", sentence); b.put("senses", senses);
             try {
@@ -207,13 +207,30 @@ final class PopInfo {
                 if (r.get("error") != null) rest = System.currentTimeMillis() + 120000;
                 else {
                     String note = Json.str(r.get("note"), "").trim();
-                    out = Json.str(r.get("here"), "").trim();
-                    if (!out.isEmpty() && !note.isEmpty()) out += " (" + note + ")";
+                    f.said = Json.str(r.get("here"), "").trim();
+                    if (!f.said.isEmpty() && !note.isEmpty()) f.said += " (" + note + ")";
+                    f.pick = (int) Json.num(r.get("pick"), 0);
+                    if ("form".equals(r.get("mode"))) {                              // no dictionary has it, on the PC neither: what the AI takes it for
+                        String kind = KINDS.getOrDefault(Json.str(r.get("kind"), ""), ""), here = f.said;
+                        f.said = kind.isEmpty() ? here : here.isEmpty() ? kind : kind + ": " + here;
+                        if (f.said.isEmpty()) f.said = note;
+                        if (Json.bool(r.get("lemma_found"), false)) f.instead.add(Json.str(r.get("lemma"), ""));
+                        else if (Json.bool(r.get("spelling_found"), false)) f.instead.add(Json.str(r.get("spelling"), ""));
+                        else if (!Json.bool(r.get("card_ok"), true) && !Json.str(r.get("lemma"), "").isEmpty()) f.instead.add(Json.str(r.get("lemma"), ""));
+                    }
                 }
             } catch (IOException | RuntimeException e) { rest = System.currentTimeMillis() + 120000; }
-            String s = out;
-            App.get().post(() -> { if (!Ui.gone(a)) then.accept(s); });
+            App.get().post(() -> { if (!Ui.gone(a)) then.accept(f); });
         });
+    }
+
+    /** The AI's answer: a few words, the number of the meaning it chose (from 1; 0 = none), and for a word no dictionary has the word it should be. */
+    static final class Few { String said = ""; int pick; final List<String> instead = new ArrayList<>(); }
+
+    private static final Map<String, String> KINDS = new LinkedHashMap<>();
+    static {
+        String[][] ks = {{"typo", "Looks misspelled or misheard"}, {"split", "Looks like words run together or cut apart"}, {"name", "A name"}, {"slang", "Slang"}, {"dialect", "Dialect"}, {"foreign", "Not this language"}, {"rare", "A rare word"}};
+        for (String[] k : ks) KINDS.put(k[0], k[1]);
     }
 
     /** Which of the meanings GROUPS (JSON {language: [text]}) fit the word in SENTENCE: THEN gets {language: [number]} as JSON, when there are some. */

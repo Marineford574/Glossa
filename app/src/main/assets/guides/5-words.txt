@@ -10,7 +10,7 @@ Here is the word in the form of the dictionary. Tap it to type another one.
 - 🔊 :: Says it. :: Hear the word
 - New ▾ :: How well you know it: New, Seen, Suggested, Learning, Known or Ignored. It colours the word everywhere. :: The state of the word
 When you tap a word the card is small: the word, its main meaning and the buttons. Drag it up for all of this, down to close it.
-- ?✨ :: With the PC on, its AI says in a few words what the word means in this sentence. Tap it for a longer answer.
+- ?✨ :: With the PC on, its AI says in a few words what the word means in this sentence. Tap it for a longer answer. When no dictionary has the word, it says what the word probably is.
 A tap on another word of the page shows that one. ‹ goes back to the word before.
 
 ## The sentence
@@ -18,11 +18,11 @@ at: Change the sentence or the word | sentence for the card
 when: Change the sentence or the word
 The sentence goes on the card. Tap a word in it to look that one up.
 - ?▶ :: Hear it again. The video goes back to where it was. :: Hear the line again | Hear the sentence
-- ✎ :: Add the line before or after, keep only this line, or correct the text. :: Change the sentence or the word
+- ✎ :: Add the line before or after, keep only this line, or correct the text. In a video you also move the start and the end of the sound. :: Change the sentence or the word
 
 ## The meanings
 Tick the meanings that fit, and they become the short definition on the card. With nothing ticked, the first dictionary's entry is used.
-The first entry is open. The others are one line each: tap one to open it. ❝ shows an example, ⓘ the forms, the origin and similar words.
+The first entry is open. The others are one line each: tap one to open it. ❝ shows an example, ⓘ the forms, the origin and similar words. Hold a word in a meaning to look that one up.
 Above them are the languages of your dictionaries, when there is more than one.
 
 ## More about the word
@@ -72,7 +72,7 @@ when: Picture
 at: A tapped word opens+
 - A tapped word opens :: A small card that you drag up, or the whole card at once.
 - Say what the word means here :: The AI on the PC does it for each word you tap.
-- Tick the meanings that fit :: The AI ticks them on the whole card. You can change them, or press “Clear” above them.
+- Tick the meanings that fit :: The AI ticks them for the card. You can change them, or press “Clear” above them.
 - Show the examples :: Open under their meanings, instead of behind ❝.
 Under it are web sites with the word, if there are any for this language.
 
