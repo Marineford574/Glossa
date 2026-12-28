@@ -96,6 +96,12 @@ at: Words that keep coming up+
 when: Words that keep coming up
 Words you do not know that came up in two or more of your videos. Tap one to look it up and make a card.
 
+## Next for your words
+at: Next for your words+
+when: Next for your words
+What to go on with, by the words that come up most in everything you have: the next step to your goal, the best next titles, and one that brings back words you are about to forget.
+- All :: The whole list, and your goal.
+
 ## What to read next
 at: What to read next+
 when: What to read next

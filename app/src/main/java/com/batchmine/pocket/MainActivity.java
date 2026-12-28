@@ -2507,6 +2507,7 @@ public final class MainActivity extends Activity {
         ts.add(Kit.tool(this, R.drawable.ic_mn_clip, "Clip digest", "short scenes of your videos with one new word each: swipe up for the next", null, v -> Swipe.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_mn_camera, "Read a picture", "read the text in a picture", null, v -> scanPicture()));
         ts.add(Kit.tool(this, R.drawable.ic_q_sort, "Worth mining", "the common words you still lack, the best first, each with the reason", null, v -> Worth.open(this, this::changed)));
+        if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_pl_next, "What next", "what to watch or read next by your words, and the steps to your goal", null, v -> NextWords.page(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_q_bulb, "Next to mine", "videos and books with many sentences of one new word", null, v -> NextUp.mine(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_mn_search, "Search lines", "search the lines of every video and book on the PC", null, v -> PcMedia.search(this, null)));
         Kit.add(l, Kit.tools(this, app.pc() != null ? 4 : 3, ts));
