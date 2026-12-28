@@ -286,6 +286,39 @@ Tap a word for its card, or tick a few.
 - Save for cards :: Keeps the ticked ones with a sentence of yours. :: Save the ticked words for cards, each with a sentence of your videos and books
 - I know these :: Marks the ticked ones as known. :: Mark the ticked words as known
 
+# whatnext = What next
+group: Words and cards
+on: sheet:What next
+open: Words > What next
+
+## Your goal
+at: Your goal+
+Pick a series or book that is still too hard, and your other titles are put in the order that leads up to it, with how much of it you will know after each step.
+- ?Choose :: Picks your goal. The PC then counts for a moment.
+- ?Change :: Another goal, or none.
+
+## The next hour or so
+at: The next hour or so+
+The best next part of everything you have. The words under a title are new ones you will meet again elsewhere. Tap one for its card.
+- ?Play :: Plays it from the PC, or the copy on the phone.
+- ?Read :: Opens the book, after copying it from the PC.
+- ?Key words :: The words that open up the most of it, to learn before you start.
+
+## Meet them again
+at: Meet them again+
+when: Meet them again
+Episodes and chapters that bring back the most words you are about to forget.
+
+# keywords = Key words
+group: Words and cards
+on: sheet:Key words
+open: Words > What next > Key words
+
+## Learn these first
+The words this title uses most and you do not know, with a sentence of it. Tap one for its card.
+- Save all :: Keeps them for cards, each with its sentence. :: Save all these words for cards, each with its sentence
+- ?Make it my goal :: Your other titles are put in the order that leads up to it. :: Put your other titles in the order that leads up to it
+
 # nexttomine = Next to mine
 group: Words and cards
 on: sheet:Next to mine

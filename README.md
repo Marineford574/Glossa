@@ -55,6 +55,18 @@ Words → Latin plan, with Latin chosen: the plan of Glossa on the PC (Words →
 - `LatinPlan` keeps the plan and the line of answers, `LatinPage` is the page, `LatinRun` the words and questions, `LatinText` notes, stories, recordings and telling. The texts and exercises come from your PC; none are in the app.
 - Checked with tests and with a real Glossa in the cloud. Not tried on a real phone.
 
+## Your books on both sides (28 Dec 2026)
+- **Books you add on the phone go to the PC's Reader** (`OwnBooks`), over Wi-Fi after a sync and while charging, the last read first, one at a time. A book the PC has already is
+  not sent: the two are tied together. From then on place, name, shelf, highlights and bookmarks go both ways. Web pages kept as books stay on the phone. Settings → The PC →
+  *Your books to the PC* switches it off.
+- **Highlights catch up** (`PcNotes`, `core/Highlights`): one made, changed or taken off while the PC is off goes there with the next sync, and those made on the PC come here.
+  A book that is no longer on the PC keeps its highlights on the phone. Needs a Glossa on the PC of the same day or later for the books, and to take highlights off here that were taken off there.
+
+## What next (28 Dec 2026)
+- **Words → What next** (`NextWords`, the PC's `/api/nextup`): the next hour or so of everything you have, by the words you will meet again elsewhere; **your goal** with the steps
+  that lead up to it; the **key words** of a title, to save for cards or mark as known; and **Meet them again**, what brings back words you are about to forget. Home shows the best three
+  under *Next for your words*. The PC counts; the phone keeps the last list and the key words you opened, so they are there with the PC off.
+
 ## Books from ReadEra (26 Dec 2026)
 
 Read → Add a book → From ReadEra takes a backup of the reading app ReadEra (.bak). The backup has no books in it, only what ReadEra knows of them, so the books are taken

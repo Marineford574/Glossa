@@ -36,7 +36,7 @@ final class ReadLib {
     static final class B extends BookSort.Row {
         MainActivity.BookInfo bk;
         Map<String, Object> doc = new LinkedHashMap<>();
-        String key() { return id.startsWith("pc") ? id.substring(2) : ""; }
+        String key() { return OwnBooks.key(id); }
     }
 
     private static final int PAGE = 60;

@@ -68,6 +68,10 @@ final class GuideDemo {
                 {"/api/wr/quotes", "{\"quotes\":[{\"key\":\"00000000000b\",\"text\":\"Zeit ist Leben.\",\"book\":\"Momo\"}]}"},
                 {"/api/wr/feeds", "{\"feeds\":[]}"}, {"/api/wr/articles", "{\"items\":[]}"},
                 {"/api/pocket/words_stats", "{\"week\":{\"cards\":4,\"minutes\":90,\"days\":[]},\"missing\":[{\"w\":\"Brücke\",\"n\":9}]}"},
+                {"/api/nextup/words", "{\"key\":\"doc:00000000000c\",\"name\":\"Die Verwandlung\",\"known\":93,\"after\":96,\"new\":40,\"words\":[{\"word\":\"Käfer\",\"n\":9,\"parts\":3,\"ex\":\"Ein Käfer lag im Bett.\"}]}"},
+                {"/api/nextup", "{\"rows\":[{\"key\":\"doc:00000000000c\",\"kind\":\"book\",\"name\":\"Die Verwandlung\",\"doc\":\"00000000000c\",\"known\":93.5,\"useful\":4,\"back\":3,\"score\":100,\"words\":[[\"Käfer\",9,3]]}],"
+                        + "\"again\":[{\"key\":\"/v/Dark\",\"kind\":\"series\",\"name\":\"Dark\",\"path\":\"/v/Dark/x.mkv\",\"first\":\"Episode 1\",\"n\":1,\"known\":95,\"back\":6,\"seen\":true,\"words\":[[\"Höhle\",2,60]]}],"
+                        + "\"fading\":30,\"goals\":[{\"key\":\"doc:00000000000b\",\"kind\":\"book\",\"name\":\"Momo\",\"known\":80}],\"goal\":\"\",\"hidden\":0,\"titles\":3}"},
                 {"/api/next", "{\"rows\":[{\"kind\":\"video\",\"name\":\"Dark 1x03\",\"src\":\"/v/Dark/Dark S01E03.mkv\",\"coverage\":93,\"i1\":40,\"score\":0.9,\"learn\":[[\"Brücke\",3]]}]}"},
                 {"/api/missing", "{\"rows\":[{\"w\":\"Brücke\",\"n\":9,\"why\":\"9 times in your videos\"},{\"w\":\"Schlüssel\",\"n\":7}]}"},
                 {"/api/pocket/search", "{\"results\":[]}"},
@@ -248,6 +252,7 @@ final class GuideDemo {
     private void clear() throws Exception {
         forget(Grammar.class, "CACHE"); forget(GramPack.class, "ASKED");
         PcMore.ytForgetForTest();
+        NextWords.forgetForTest();                                           // an answer another test did not wait for
         ReadLib.reset(); WatchLib.reset(); PcPods.forgetForTest(); PcVideos.forgetForTest();
         for (String d : new String[]{"books", "pclists", "ankimedia", "scenes", "readera"}) { File[] fs = app.dir(d).listFiles(); if (fs != null) for (File f : fs) assertTrue(f.delete()); }
         File[] fs = app.videoDir().listFiles();

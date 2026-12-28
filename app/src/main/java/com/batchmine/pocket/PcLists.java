@@ -245,6 +245,7 @@ final class PcLists {
         res.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 14));
         android.view.View head = Kit.sectionHead(a, "On the phone", null, null);
         Kit.add(res, head, 4);
+        java.util.Set<String> both = new java.util.HashSet<>();                      // those the PC has too: shown once
         int n = 0;
         for (Map.Entry<String, ?> e : app.prefs().getAll().entrySet()) {
             if (!e.getKey().startsWith("hl_") || !(e.getValue() instanceof String)) continue;
@@ -254,6 +255,7 @@ final class PcLists {
                 for (int k = 0; k < arr.length(); k++) {
                     org.json.JSONObject o = arr.getJSONObject(k);
                     n++;
+                    if (!o.optString("q").isEmpty()) both.add(o.optString("q"));
                     Ui.add(res, Ui.item(a, o.optString("text"), o.optString("title") + " · ch. " + (o.optInt("c") + 1) + (o.optString("note").isEmpty() ? "" : "\n✎ " + o.optString("note")), v -> {
                         android.content.Intent i = new android.content.Intent(a, Reader.class);
                         i.putExtra("id", id);
@@ -271,7 +273,8 @@ final class PcLists {
         if (pc == null) return;
         app.bg(() -> {
             try {
-                List<Object> qs = Json.arr(pc.get("/api/wr/quotes?lang=" + PcLink.enc(lang), 30000).get("quotes"));
+                List<Object> qs = new java.util.ArrayList<>(Json.arr(pc.get("/api/wr/quotes?lang=" + PcLink.enc(lang), 30000).get("quotes")));
+                qs.removeIf(q -> both.contains(Json.str(Json.obj(q).get("id"), "")));
                 app.post(() -> {
                     if (qs.isEmpty()) return;
                     if (none != null) none.setVisibility(android.view.View.GONE);
@@ -280,7 +283,7 @@ final class PcLists {
                         Map<String, Object> q = Json.obj(o);
                         String key = Json.str(q.get("key"), "");
                         String note = Json.str(q.get("note"), "");
-                        Ui.add(pcPart, Ui.item(a, Json.str(q.get("text"), ""), Json.str(q.get("book"), "") + (note.isEmpty() ? "" : " · " + note), v -> a.fetchPcBook(key, lang)), 6);
+                        Ui.add(pcPart, Ui.item(a, Json.str(q.get("text"), ""), Json.str(q.get("book"), "") + (note.isEmpty() ? "" : " · " + note), v -> PcMore.readPc(a, key)), 6);
                     }
                 });
             } catch (IOException ignored) { }

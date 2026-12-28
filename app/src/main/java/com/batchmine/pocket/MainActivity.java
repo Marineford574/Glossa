@@ -902,6 +902,7 @@ public final class MainActivity extends Activity {
                 String more = Sync.others(pc, lang, loud);
                 if (loud && !more.isEmpty()) app.post(() -> Ui.toast(this, more));
                 NewBooks.look(this, pc, app.usedLangs());
+                OwnBooks.look(this, pc, app.usedLangs());
             } catch (IOException e) {
                 app.post(() -> { show(); if (loud) Ui.alert(this, "Could not sync", explain(e)); });
             } finally {
@@ -2656,6 +2657,7 @@ public final class MainActivity extends Activity {
         ts.add(Kit.tool(this, R.drawable.ic_mn_clip, "Clip digest", "short scenes of your videos with one new word each: swipe up for the next", null, v -> Swipe.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_mn_camera, "Read a picture", "read the text in a picture", null, v -> scanPicture()));
         ts.add(Kit.tool(this, R.drawable.ic_q_sort, "Worth mining", "the common words you still lack, the best first, each with the reason", null, v -> Worth.open(this, this::changed)));
+        if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_pl_next, "What next", "what to watch or read next by your words, and the steps to your goal", null, v -> NextWords.page(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_q_bulb, "Next to mine", "videos and books with many sentences of one new word", null, v -> NextUp.mine(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_mn_search, "Search lines", "search the lines of every video and book on the PC", null, v -> PcMedia.search(this, null)));
         Kit.add(l, Kit.tools(this, app.pc() != null ? 4 : 3, ts));
@@ -2868,6 +2870,8 @@ public final class MainActivity extends Activity {
                 + (night.isEmpty() ? "" : "\n" + night), Night.on(), (b, on) -> { app.prefs().edit().putBoolean("night_on", on).apply(); Night.schedule(this); });
         int nb = Math.max(0, java.util.Arrays.asList(NewBooks.KEYS).indexOf(NewBooks.which()));
         Ui.pickRow(g, "New books from the PC", NewBooks.name(), v -> Ui.choose(this, "New books from the PC (come over Wi-Fi, after a sync)", NewBooks.NAMES, nb, i -> { NewBooks.choose(NewBooks.KEYS[i]); show(); }));
+        Ui.switchRow(g, "Your books to the PC", "Books you add here come into the Reader there too, over Wi-Fi after a sync, with your place, highlights and bookmarks.", OwnBooks.on(),
+                (b, on) -> app.prefs().edit().putBoolean("own_up", on).apply());
         Ui.switchRow(g, "Say when the PC is done", "A notification when a transcript, subtitles or a video from the PC is ready and Glossa is not open. Looks every half hour, on Wi-Fi.",
                 Ready.on(), (b, on) -> Ready.enable(this, on));
         Ui.pickRow(g, "Going away", "Take along what you need for a trip", v -> Trip.open(this));
