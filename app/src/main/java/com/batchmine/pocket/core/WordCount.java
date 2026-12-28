@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * How many words of its language a book has, and how many of them you have read (26 Dec 2026). An English introduction, notes or a translation in a schoolbook do not count:
@@ -47,36 +45,73 @@ public final class WordCount {
             List<String> ps = b.chapters.get(c).paras;
             up[c] = new int[ps.size() + 1];
             boolean[] foreign = {false};                                     // a short line ("Notes", "page 3") goes with what stands before it; the first ones with what follows
-            if (letters(lang) == null) for (String p : ps) { int v = verdict(WORD.matcher(p), lang); if (v != 0) { foreign[0] = v < 0; break; } }
+            if (letters(lang) == null) for (String p : ps) { int v = verdict(words(p, 0, p.length()), lang); if (v != 0) { foreign[0] = v < 0; break; } }
             for (int p = 0; p < ps.size(); p++) { int[] n = count(ps.get(p), lang, foreign); up[c][p + 1] = up[c][p] + n[0]; other += n[1]; }
         }
         return new WordCount(up, other);
     }
 
     // ---------------------------------------------------------------- one paragraph
-    private static final Pattern SENTENCE = Pattern.compile("[^.!?…]+[.!?…]*[\"'»”’)\\]]*"), WORD = Pattern.compile("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)*['’]?");
+    // Read letter by letter: Android's patterns took many seconds for a novel of half a million words (28 Dec 2026).
+    private static boolean letter(int cp) {
+        if (cp < 128) return cp >= 'a' && cp <= 'z' || cp >= 'A' && cp <= 'Z';
+        if (Character.isLetter(cp)) return true;
+        int t = Character.getType(cp);
+        return t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK || t == Character.ENCLOSING_MARK;
+    }
+
+    private static int letters(String s, int i, int to) { while (i < to) { int cp = s.codePointAt(i); if (!letter(cp)) break; i += Character.charCount(cp); } return i; }
+
+    /** The words of S from FROM to TO: letters, also with an apostrophe between or after them (l'été, po'). */
+    static List<String> words(String s, int from, int to) {
+        List<String> out = new ArrayList<>();
+        for (int i = from; i < to; ) {
+            int e = letters(s, i, to);
+            if (e == i) { i += Character.charCount(s.codePointAt(i)); continue; }
+            while (e < to && (s.charAt(e) == '\'' || s.charAt(e) == '’')) { int f = letters(s, e + 1, to); if (f == e + 1) { e++; break; } e = f; }
+            out.add(s.substring(i, e));
+            i = e;
+        }
+        return out;
+    }
+
+    private static final String ENDS = ".!?…", AFTER = "\"'»”’)]";
+
+    /** Where the sentence that begins at I ends, with its marks. */
+    private static int sentence(String s, int i) {
+        int n = s.length();
+        while (i < n && ENDS.indexOf(s.charAt(i)) >= 0) i++;                  // (left over from before)
+        while (i < n && ENDS.indexOf(s.charAt(i)) < 0) i++;
+        while (i < n && ENDS.indexOf(s.charAt(i)) >= 0) i++;
+        while (i < n && AFTER.indexOf(s.charAt(i)) >= 0) i++;
+        return i;
+    }
+
+    private static boolean in(String w, Character.UnicodeScript... of) {
+        for (int i = 0; i < w.length(); ) {
+            int cp = w.codePointAt(i);
+            if (cp >= 0x370) { Character.UnicodeScript x = Character.UnicodeScript.of(cp); for (Character.UnicodeScript y : of) if (x == y) return true; }
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
 
     /** {words in LANG, words in another language}. FOREIGN carries over from the paragraph before to one too short to tell. */
     static int[] count(String text, String lang, boolean[] foreign) {
         if (lang.equals("ja") || lang.equals("zh")) return japanese(text);
-        if (letters(lang) != null) {
-            Pattern own = letters(lang);
-            int[] n = new int[2];
-            Matcher m = WORD.matcher(text);
-            while (m.find()) n[own.matcher(m.group()).find() ? 0 : 1]++;
-            return n;
-        }
         int[] n = new int[2];
-        int all = verdict(WORD.matcher(text), lang);
+        Character.UnicodeScript own = letters(lang);
+        if (own != null) { for (String w : words(text, 0, text.length())) n[in(w, own) ? 0 : 1]++; return n; }
+        int all = verdict(words(text, 0, text.length()), lang);
         if (all != 0) foreign[0] = all < 0;
-        Matcher s = SENTENCE.matcher(text);
-        while (s.find()) {
-            int words = 0, strange = 0;
-            Matcher m = WORD.matcher(s.group());
-            while (m.find()) { words++; if (GREEK.matcher(m.group()).find() || CYRILLIC.matcher(m.group()).find() || Ja.isJa(m.group())) strange++; }
-            if (words == 0) continue;
-            int v = words < 6 ? 0 : verdict(WORD.matcher(s.group()), lang);      // a longer sentence speaks for itself: a quotation, a gloss
-            n[v < 0 || v == 0 && foreign[0] ? 1 : 0] += words - strange;
+        for (int i = 0; i < text.length(); ) {
+            int e = sentence(text, i), strange = 0;
+            List<String> ws = words(text, i, e);
+            i = e;
+            if (ws.isEmpty()) continue;
+            for (String w : ws) if (in(w, Character.UnicodeScript.GREEK, Character.UnicodeScript.CYRILLIC) || Ja.isJa(w)) strange++;
+            int v = ws.size() < 6 ? 0 : verdict(ws, lang);                    // a longer sentence speaks for itself: a quotation, a gloss
+            n[v < 0 || v == 0 && foreign[0] ? 1 : 0] += ws.size() - strange;
             n[1] += strange;
         }
         return n;
@@ -94,14 +129,12 @@ public final class WordCount {
         return n;
     }
 
-    private static final Pattern GREEK = Pattern.compile("\\p{IsGreek}"), CYRILLIC = Pattern.compile("\\p{IsCyrillic}"), HAN = Pattern.compile("\\p{IsHangul}"), ARABIC = Pattern.compile("\\p{IsArabic}");
-
-    private static Pattern letters(String lang) {
+    private static Character.UnicodeScript letters(String lang) {
         switch (lang) {
-            case "grc": case "el": return GREEK;
-            case "ru": case "bg": case "uk": case "sr": case "mk": return CYRILLIC;
-            case "ko": return HAN;
-            case "ar": return ARABIC;
+            case "grc": case "el": return Character.UnicodeScript.GREEK;
+            case "ru": case "bg": case "uk": case "sr": case "mk": return Character.UnicodeScript.CYRILLIC;
+            case "ko": return Character.UnicodeScript.HANGUL;
+            case "ar": return Character.UnicodeScript.ARABIC;
             default: return null;
         }
     }
@@ -123,15 +156,20 @@ public final class WordCount {
         small("hu", "a az és hogy nem egy is ez van volt csak már meg de mint el ki én te ő ha azt ezt vagy még minden sem így kell lehet majd mert nagyon ami aki volna lesz");
         small("la", "et in est non ad ut cum quod qui sed si ex de per ab enim quae aut nec hoc sunt esse ac atque etiam quam eius a me te se tibi mihi nam iam erat autem tamen neque quid nunc eum id ita sic quo ille haec illa sine pro inter post ante suum sua nihil omnia tum ubi");
     }
+    private static final Set<String> NONE = new HashSet<>();
     /** What an introduction or notes may be in. */
     private static final String[] GUESTS = {"en", "de", "fr", "it", "es", "hr"};
     private static final List<String> SLAVIC = Arrays.asList("hr", "sl", "sk", "cs", "pl", "bs");
 
     /** 1: LANG, -1: another language, 0: nothing to tell it by. */
-    private static int verdict(Matcher m, String lang) {
-        List<String> ws = new ArrayList<>();
-        while (m.find()) for (String w : m.group().toLowerCase(Locale.ROOT).split("['’]")) if (!w.isEmpty()) ws.add(w);
-        Set<String> own = SMALL.getOrDefault(lang, new HashSet<>());
+    private static int verdict(List<String> words, String lang) {
+        List<String> ws = new ArrayList<>(words.size());
+        for (String x : words) {
+            String w = x.toLowerCase(Locale.ROOT);
+            if (w.indexOf('\'') < 0 && w.indexOf('’') < 0) ws.add(w);
+            else for (String y : w.replace('’', '\'').split("'")) if (!y.isEmpty()) ws.add(y);
+        }
+        Set<String> own = SMALL.getOrDefault(lang, NONE);
         int mine = 0;
         for (String w : ws) if (own.contains(w)) mine++;
         boolean guest = false;

@@ -51,6 +51,22 @@ public class BookFilesTest {
 
     private static String all(Book b) { StringBuilder s = new StringBuilder(); for (Book.Chapter c : b.chapters) s.append('#').append(c.title).append('\n').append(String.join("\n", c.paras)).append('\n'); return s.toString(); }
 
+    /** 28 Dec 2026: a book from before the parts were read gets them from its file; no second copy comes, and your place stays. */
+    @Test public void theSameFileAgainOnlyBringsTheNames() throws Exception {
+        App.get().prefs().edit().putString("lang", "de").commit();
+        String t = " ging der alte Müller am Abend langsam durch das stille Dorf, und der Wind kam vom großen Fluss herüber.";
+        byte[] raw = ("Drittes Buch\n\nErstes Kapitel: Der Turm\n\nZuerst" + t + "\n\nViertes Buch\n\nErstes Kapitel: Die Sümpfe\n\nDann" + t + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Book b = add("Ring.txt", raw);
+        for (Book.Chapter c : b.chapters) c.over.clear();
+        File f = new File(App.get().dir("books"), b.id + ".json");
+        b.store(f);
+        int n = App.get().dir("books").list().length;
+        Book again = add("Ring.txt", raw);
+        assertEquals(b.id, again.id);
+        assertEquals(n, App.get().dir("books").list().length);
+        assertEquals("[Drittes Buch][Viertes Buch]", "" + again.chapters.get(0).over + again.chapters.get(1).over);
+    }
+
     @Test public void aPdfBecomesABookWithItsChapters() throws Exception {
         Book b = add("skeniranje 12.pdf", res("book.pdf"));
         assertEquals("Tri sina", b.title);
