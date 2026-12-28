@@ -31,7 +31,8 @@ import java.util.Locale;
 public final class Player extends Activity implements Guide.Host {
     private App app;
     private Film video;
-    private TextView subText, trText;
+    private Snug subText;
+    private TextView trText;
     private File file;
     private List<Subs.Cue> main = new ArrayList<>(), second = new ArrayList<>();
     private Colourer col;
@@ -275,9 +276,12 @@ public final class Player extends Activity implements Guide.Host {
         subs.setGravity(Gravity.CENTER_HORIZONTAL);
         subs.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 96));
         float ssp = app.prefs().getFloat("sub_sp", 22f);
-        subText = Ui.text(this, "", ssp, 0xFFF4F4F4);                       // white over the picture, also in a light theme
+        subText = new Snug(this);                                           // as wide as its words, with the black box around each line
+        subText.setTypeface(Ui.regular());
+        subText.setTextSize(ssp);
+        subText.setTextColor(0xFFF4F4F4);                                   // white over the picture, also in a light theme
         subText.setGravity(Gravity.CENTER);
-        subText.setBackground(app.prefs().getBoolean("fs_bg", true) ? Ui.round(0xAA000000, Ui.dp(this, 8)) : null);   // the black box (Player settings)
+        subText.box(app.prefs().getBoolean("fs_bg", true));   // the black box (Player settings)
         if (!app.prefs().getBoolean("fs_bg", true)) subText.setShadowLayer(6, 0, 0, 0xFF000000);
         subText.setOnTouchListener((v, e) -> {                      // a blurred line: the first tap shows it
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && app.prefs().getBoolean(lk("sub_blur"), false) && shown >= 0 && unblurred != shown) {
@@ -296,7 +300,7 @@ public final class Player extends Activity implements Guide.Host {
         trText.setVisibility(View.GONE);
         trText.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), 0);
         trText.setShadowLayer(4, 0, 0, 0xFF000000);
-        subs.addView(subText);
+        subs.addView(subText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         subs.addView(trText);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         root.addView(subs, sp);
@@ -933,7 +937,8 @@ public final class Player extends Activity implements Guide.Host {
             else if (tx.getPaint().getMaskFilter() != null) tx.getPaint().setMaskFilter(null);
             tx.invalidate();
             View.OnClickListener go = blur ? x -> { unblurred = pos; adapter.notifyDataSetChanged(); } : x -> jump(pos);
-            row.setOnClickListener(go); side0.setOnClickListener(go); time.setOnClickListener(go); tr.setOnClickListener(go); tx.setOnClickListener(go);
+            row.setOnClickListener(go); side0.setOnClickListener(go); time.setOnClickListener(go); tr.setOnClickListener(go);
+            tx.setOnClickListener(x -> { if (!sheetUp) go.onClick(x); });          // a tap on a word opens its card and then counts as a tap on the line too: that must not play the line again
             return row;
         }
     }
@@ -1138,7 +1143,7 @@ public final class Player extends Activity implements Guide.Host {
 
     /** Does the mode need to know how many unknown words the lines have? */
     private boolean needsCounts() {
-        return lines() || "i1".equals(pmode) || "pi1".equals(pmode) || "punk".equals(pmode) || (prime && "unk".equals(app.prefs().getString(lk("prime_when"), app.prefs().getString("prime_when", "all"))));
+        return lines() || subVis().endsWith("i1") || "i1".equals(pmode) || "pi1".equals(pmode) || "punk".equals(pmode) || (prime && "unk".equals(app.prefs().getString(lk("prime_when"), app.prefs().getString("prime_when", "all"))));
     }
 
     /** Works out, off the screen's thread, how many unknown words the next lines have (the dictionary is on disk). */
@@ -1164,8 +1169,17 @@ public final class Player extends Activity implements Guide.Host {
 
     /** May the text of this line be seen now, in the mode that is on? */
     // ---------------------------------------------------------------- what shows when, as the PC's Settings → Subtitles (8 Dec 2026)
-    private String subVis() { return app.prefs().getString(lk("sub_vis"), "always"); }   // always / paused / i1 / paused_i1 / off
-    private String trVis() { return app.prefs().getString(lk("tr_vis"), "always"); }     // always / paused / off
+    // Held upright and held sideways each have their own choice (28 Dec 2026). Sideways follows the upright one until it is chosen itself.
+    private String subVis() { return vis("sub_vis"); }   // always / paused / i1 / paused_i1 / off
+    private String trVis() { return vis("tr_vis"); }     // always / paused / off
+
+    private String vis(String key) {
+        boolean port = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+        String up = app.prefs().getString(lk(key), "always");
+        return port ? up : app.prefs().getString(lk(key + SIDEWAYS), up);
+    }
+
+    static final String SIDEWAYS = "_side";
 
     private boolean visShows(int i) {
         String v = subVis();
@@ -1640,9 +1654,12 @@ public final class Player extends Activity implements Guide.Host {
         l.addView(Ui.section(this, "Subtitles"));
         LinearLayout g = Ui.group(this);
         Runnable again = () -> { shown = -2; spanCache.clear(); if (adapter != null) adapter.notifyDataSetChanged(); };
-        pickPref(g, "Subtitles show", "sub_vis", new String[]{"always", "paused", "i1", "paused_i1", "off"},
-                new String[]{"Always", "Only while paused", "Only on lines with one unknown word (i+1)", "Only i+1 lines, and only while paused", "Never"}, again);
-        pickPref(g, "Translation shows", "tr_vis", new String[]{"always", "paused", "off"}, new String[]{"Always", "Only while paused", "Never"}, again);
+        String[] sv = {"always", "paused", "i1", "paused_i1", "off"}, tv0 = {"always", "paused", "off"}, tn0 = {"Always", "Only while paused", "Never"},
+                sn = {"Always", "Only while paused", "Only on lines with one unknown word (i+1)", "Only i+1 lines, and only while paused", "Never"};
+        pickPref(g, "Subtitles show, held upright", "sub_vis", sv, sn, again);
+        pickPref(g, "Translation shows, held upright", "tr_vis", tv0, tn0, again);
+        pickPref(g, "Subtitles show, held sideways", "sub_vis" + SIDEWAYS, "sub_vis", sv, sn, again);
+        pickPref(g, "Translation shows, held sideways", "tr_vis" + SIDEWAYS, "tr_vis", tv0, tn0, again);
         Ui.switchRow(g, "Blur the line until I tap it", "Try to hear it first; one tap shows it.", app.prefs().getBoolean(lk("sub_blur"), false),
                 (b, on) -> { app.prefs().edit().putBoolean(lk("sub_blur"), on).apply(); unblurred = -1; again.run(); blurNow(shown); });
         Ui.switchRow(g, "Short meanings under the line (glosses)", "The new words' first meaning from your dictionaries.", glosses,
@@ -1650,7 +1667,7 @@ public final class Player extends Activity implements Guide.Host {
         Ui.switchRow(g, "Karaoke: the words light up as they are said", null, karaoke, (b, on) -> { karaoke = on; app.prefs().edit().putBoolean(lk("karaoke"), on).apply(); kLast = -1; again.run(); });
         Ui.switchRow(g, "Black box behind the subtitles (full picture)", "Off: white letters with a shadow.", app.prefs().getBoolean("fs_bg", true), (b, on) -> {
             app.prefs().edit().putBoolean("fs_bg", on).apply();
-            subText.setBackground(on ? Ui.round(0xAA000000, Ui.dp(this, 8)) : null);
+            subText.box(on);
             subText.setShadowLayer(on ? 0 : 6, 0, 0, 0xFF000000);
         });
         Ui.switchRow(g, "Word colours", "Unknown words coloured, tap a word for its card.", col.colours, (b, on) -> {
@@ -2499,7 +2516,7 @@ public final class Player extends Activity implements Guide.Host {
         h.removeCallbacksAndMessages(null);
         h.postDelayed(ticker, 120);
         String nm = nameOf(word);
-        if (nm != null) { Ui.alert(this, word, nm); return; }
+        if (nm != null) { Ui.dialog(this).setTitle(word).setMessage(nm).setPositiveButton("OK", null).setOnDismissListener(d -> sheetUp = false).show(); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
         Cards.Request r = requestFor(c, text);
         WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; }, () -> { sheetUp = false; immersive(); });
@@ -2980,11 +2997,12 @@ public final class Player extends Activity implements Guide.Host {
     }
 
     /** A row that picks one of a few values of a per-language setting (the PC's Settings pickers). */
-    private void pickPref(LinearLayout g, String name, String key, String[] vals, String[] names, Runnable then) {
-        String cur = app.prefs().getString(lk(key), vals[0]);
-        int k = Math.max(0, java.util.Arrays.asList(vals).indexOf(cur));
-        TextView[] row = new TextView[1];
-        Ui.pickRow(g, name, names[k], v -> Ui.choose(this, name, names, Math.max(0, java.util.Arrays.asList(vals).indexOf(app.prefs().getString(lk(key), vals[0]))), w -> {
+    private void pickPref(LinearLayout g, String name, String key, String[] vals, String[] names, Runnable then) { pickPref(g, name, key, key, vals, names, then); }
+
+    /** ELSE_KEY: the setting whose value counts as long as this one was never chosen. */
+    private void pickPref(LinearLayout g, String name, String key, String elseKey, String[] vals, String[] names, Runnable then) {
+        java.util.function.IntSupplier now = () -> Math.max(0, java.util.Arrays.asList(vals).indexOf(app.prefs().getString(lk(key), app.prefs().getString(lk(elseKey), vals[0]))));
+        Ui.pickRow(g, name, names[now.getAsInt()], v -> Ui.choose(this, name, names, now.getAsInt(), w -> {
             app.prefs().edit().putString(lk(key), vals[w]).apply();
             Ui.setValue(v, names[w]);
             if (then != null) then.run();

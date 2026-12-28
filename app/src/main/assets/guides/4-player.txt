@@ -161,8 +161,10 @@ auto: yes
 at: Subtitles+
 auto: yes
 - ?Karaoke: the words light up as they are said :: Follow along word by word.
-- Subtitles show :: Always, only while paused, only on some lines, or never.
-- Translation shows :: Always, only while paused, or never.
+- Subtitles show, held upright :: Always, only while paused, only on some lines, or never.
+- Translation shows, held upright :: Always, only while paused, or never.
+- Subtitles show, held sideways :: The same choice for the phone held sideways. As upright until you choose.
+- Translation shows, held sideways :: As upright until you choose.
 - Size :: A− smaller, A+ bigger.
 
 ## Pausing and speed
