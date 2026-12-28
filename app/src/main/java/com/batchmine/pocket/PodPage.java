@@ -135,6 +135,7 @@ final class PodPage {
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14));
         c.setBackground(Ui.press(Ui.mix(Ui.CARD, own, Ui.LIGHT ? 0.14f : 0.38f), 0, Ui.dp(a, 20)));
+        Ui.lift(c, 5);
         boolean big = Kit.bigText(a);
         c.addView(Kit.sized(a.podPicture(e.show, 0f), big ? 72 : 104, big ? 72 : 104));
         LinearLayout t = Ui.col(a);

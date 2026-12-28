@@ -40,7 +40,7 @@ final class Covers {
     /** The cover of a book, wDp wide (0: as wide as its place, one and a half times as high). ID "pc<key>": from the PC when it is not here. */
     static Cover of(Context c, String id, String title, String author, int wDp, int hDp) {
         String own = OwnCover.colour("book:" + id);
-        Cover v = new Cover(c, title, author, wDp <= 0, own.isEmpty() ? hue(title) : Color.parseColor(own));
+        Cover v = Motion.grows(new Cover(c, title, author, wDp <= 0, own.isEmpty() ? hue(title) : Color.parseColor(own)), "book:" + id);
         v.setLayoutParams(new LinearLayout.LayoutParams(wDp <= 0 ? ViewGroup.LayoutParams.MATCH_PARENT : Ui.dp(c, wDp), wDp <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, hDp)));
         if (!own.isEmpty()) return v;                                             // a drawn one, in the colour you chose
         File f = OwnCover.has("book:" + id) ? OwnCover.file("book:" + id) : new File(App.get().dir("books"), id + ".jpg");

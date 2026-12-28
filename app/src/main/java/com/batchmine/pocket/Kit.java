@@ -22,7 +22,7 @@ final class Kit {
 
     static int dp(Context c, float v) { return Ui.dp(c, v); }
 
-    static int soft() { return Ui.mix(Ui.BG, Ui.TEXT, 0.08f); }            // the fill of quiet buttons and unselected chips
+    static int soft() { return Ui.mix(Ui.pageTop(), Ui.TEXT, 0.08f); }            // the fill of quiet buttons and unselected chips
 
     /** A small action: softly filled, the page's main one (PRIMARY) in the theme's colour. The rows of actions of a page are made of these
      *  (27 Dec 2026: filled and 40 dp high; the thin outlines looked like the choices beside them). */
@@ -110,10 +110,11 @@ final class Kit {
 
     static void add(LinearLayout page, View v, int gapDp) { Ui.add(page, v, gapDp); }
 
-    /** A card of the redesign: the card colour, 16 dp corners, no border (pressed: a little lighter). */
+    /** A card of the redesign: raised a little off the page, 16 dp corners. */
     static LinearLayout card(Context c, View.OnClickListener l) {
         LinearLayout v = Ui.col(c);
-        v.setBackground(l != null ? Ui.press(Ui.CARD, 0, dp(c, RADIUS)) : Ui.round(Ui.CARD, dp(c, RADIUS)));
+        v.setBackground(l != null ? Ui.press(Ui.CARD, 0, dp(c, RADIUS)) : Ui.raised(dp(c, RADIUS)));
+        Ui.lift(v, 3);
         v.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 14));
         if (l != null) v.setOnClickListener(l);
         return v;
@@ -196,55 +197,89 @@ final class Kit {
     }
 
     static LinearLayout heroWide(Context c, View picture, String label, String title, String sub, float progress, View.OnClickListener l) {
-        LinearLayout card = Ui.col(c);
-        card.setBackground(Ui.press(Ui.CARD, 0, dp(c, RADIUS)));
+        LinearLayout card = Ui.col(c);                                            // (28 Dec 2026) the picture is the card: its name stands on it
+        card.setBackground(Ui.press(Ui.CARD, 0, dp(c, 20)));
         card.setClipToOutline(true);
+        Ui.lift(card, 6);
         FrameLayout top = new FrameLayout(c);
+        if (picture instanceof FrameLayout && ((FrameLayout) picture).getChildAt(0) instanceof TextView) ((FrameLayout) picture).getChildAt(0).setVisibility(View.INVISIBLE);      // its first letters: the name stands on it
         top.addView(picture, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (label != null) {
-            TextView lb = Ui.text(c, label, 12, 0xFFF2F3F5);
-            lb.setTypeface(Ui.bold());
-            lb.setBackground(Ui.round(0xD00F1014, dp(c, 8)));
-            lb.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-            p.leftMargin = dp(c, 12); p.topMargin = dp(c, 12);
-            top.addView(lb, p);
-        }
-        String bs = c.getSharedPreferences("pocket", Context.MODE_PRIVATE).getString("banner_btn", "glow");
-        if ("plain".equals(bs)) {
-            TextView play = Ui.text(c, "▶", 20, Ui.ON_ACC);
-            play.setGravity(Gravity.CENTER);
-            play.setBackground(Ui.round(Ui.ACCENT, dp(c, 28)));
-            play.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            top.addView(play, new FrameLayout.LayoutParams(dp(c, 56), dp(c, 56), Gravity.CENTER));
-        } else {
-            TextView go = bannerButton(c, "Resume");
-            go.setOnClickListener(l);
-            FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44), Gravity.BOTTOM | Gravity.START);
-            gp.leftMargin = dp(c, 12); gp.bottomMargin = dp(c, 12);
-            top.addView(go, gp);
-        }
-        card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 160)));
+        View dark = new View(c);
+        dark.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0x66000000, 0xE0000000}));
+        top.addView(dark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout foot = Ui.row(c);
+        foot.setGravity(Gravity.BOTTOM);
+        foot.setPadding(dp(c, 16), dp(c, 60), dp(c, 14), dp(c, 14));
         LinearLayout txt = Ui.col(c);
-        txt.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 14));
-        TextView t = Ui.text(c, title, 16, Ui.TEXT);
-        t.setTypeface(Ui.medium());
+        if (label != null) txt.addView(Ui.text(c, label, 12.5f, 0xFFDDE2EA));
+        TextView t = Ui.text(c, title, 22, 0xFFFFFFFF);
+        t.setTypeface(Ui.bold());
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(t);
-        if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, Ui.DIM); s.setPadding(0, dp(c, 3), 0, 0); txt.addView(s); }
-        if (progress > 0.003f) { View pr = Ui.progress(c, progress); ((LinearLayout.LayoutParams) pr.getLayoutParams()).topMargin = dp(c, 10); txt.addView(pr); }
-        card.addView(txt);
+        if (sub != null && !sub.isEmpty()) { TextView s = Ui.text(c, sub, 13, 0xFFDDE2EA); s.setPadding(0, dp(c, 2), 0, 0); txt.addView(s); }
+        foot.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String bs = c.getSharedPreferences("pocket", Context.MODE_PRIVATE).getString("banner_btn", "round");
+        LinearLayout.LayoutParams gp;
+        View go;
+        if ("round".equals(bs) || "plain".equals(bs)) {
+            android.widget.ImageView play = Ui.icon(c, R.drawable.ic_pl_play, 26, Ui.ON_ACC);
+            play.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
+            play.setBackground(Ui.press(Ui.ACCENT, 0, dp(c, 99)));
+            play.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if ("round".equals(bs)) Ui.lift(play, 6);
+            Ui.springy(play);
+            go = play;
+            gp = new LinearLayout.LayoutParams(dp(c, 54), dp(c, 54));
+        } else {
+            go = bannerButton(c, "Resume");
+            gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44));
+        }
+        go.setOnClickListener(l);
+        gp.leftMargin = dp(c, 12);
+        foot.addView(go, gp);
+        foot.setClipToPadding(false);
+        top.addView(foot, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, bigText(c) ? 236 : 196)));
+        if (progress > 0.003f) {
+            View pr = Ui.progress(c, progress);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 5), Gravity.BOTTOM);
+            pr.setBackground(new android.graphics.drawable.ColorDrawable(0x55FFFFFF));
+            top.addView(pr, p);
+        }
         card.setOnClickListener(l);
         card.setContentDescription(title + (label == null ? "" : ", " + label));
         return card;
+    }
+
+    // ---------------------------------------------------------------- the colours of the tasks (28 Dec 2026), the same on every page
+    static final int LINES = 0xFFF2994A, ANKI = 0xFF3FBF85, QUEUE = 0xFFA98BF5, TRAY = 0xFFF06F86;
+
+    /** The colour of what an icon stands for; the theme's own for everything that is no task. */
+    private static int hue(int icon) {
+        if (icon == R.drawable.ic_pl_repeat) return LINES;
+        if (icon == R.drawable.ic_mn_cards) return ANKI;
+        if (icon == R.drawable.ic_q_sort || icon == R.drawable.ic_q_bulb || icon == R.drawable.ic_mn_clip) return QUEUE;
+        return Ui.ACCENT;
+    }
+
+    /** An icon on a soft square of its colour. */
+    static View tint(Context c, int icon, int color, int boxDp) {
+        android.widget.ImageView v = Ui.icon(c, icon, 20, Ui.mix(color, Ui.TEXT, Ui.LIGHT ? 0.38f : 0.12f));
+        int p = dp(c, (boxDp - 20) / 2f);
+        v.setPadding(p, p, p, p);
+        v.setBackground(Ui.round(Ui.mix(Ui.CARD, color, Ui.LIGHT ? 0.2f : 0.26f), dp(c, 12)));
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, boxDp), dp(c, boxDp)));
+        return v;
     }
 
     /** A number tile: the big number, a small label under it (accent number when it asks for something). */
     static LinearLayout stat(Context c, String number, String label, boolean hot, View.OnClickListener l) {
         LinearLayout t = Ui.col(c);
         t.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
-        t.setBackground(l != null ? Ui.press(Ui.CARD, 0, dp(c, 14)) : Ui.round(Ui.CARD, dp(c, 14)));
+        t.setBackground(l != null ? Ui.press(Ui.CARD, 0, dp(c, 14)) : Ui.raised(dp(c, 14)));
+        Ui.lift(t, 3);
         TextView n = Ui.text(c, number, 22, hot ? Ui.ACCENT : Ui.TEXT);
         n.setTypeface(Ui.medium());
         t.addView(n);
@@ -263,6 +298,7 @@ final class Kit {
         }
         LinearLayout r = Ui.row(c);
         r.setGravity(Gravity.TOP);
+        r.setClipChildren(false);
         for (int i = 0; i < ts.length; i++) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             if (i > 0) p.leftMargin = dp(c, 10);
@@ -274,7 +310,8 @@ final class Kit {
     /** A card with a title, a line under it and one button at the right ("3 cards in the tray · Review"). */
     static LinearLayout actionCard(Context c, String title, String sub, String button, View.OnClickListener l) {
         LinearLayout card = Ui.row(c);
-        card.setBackground(Ui.round(Ui.CARD, dp(c, 16)));
+        card.setBackground(Ui.raised(dp(c, 16)));
+        Ui.lift(card, 3);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(c, 16), dp(c, 14), dp(c, 14), dp(c, 14));
         LinearLayout txt = Ui.col(c);
@@ -302,6 +339,7 @@ final class Kit {
     static LinearLayout pictureRow(Context c, View picture, String title, String sub, View end, View.OnClickListener l, View.OnLongClickListener hold) {
         LinearLayout r = Ui.row(c);
         r.setBackground(Ui.press(Ui.CARD, 0, dp(c, 14)));
+        Ui.lift(r, 2);
         r.setMinimumHeight(dp(c, 60));
         r.setPadding(dp(c, 10), dp(c, 9), dp(c, 12), dp(c, 9));
         if (picture != null) r.addView(picture);
@@ -323,10 +361,12 @@ final class Kit {
     /** Views laid out in COLS equal columns (the series and book grids). */
     static LinearLayout grid(Context c, List<View> items, int cols, int gapDp) {
         LinearLayout g = Ui.col(c);
+        g.setClipChildren(false);
         LinearLayout row = null;
         for (int i = 0; i < items.size(); i++) {
             if (i % cols == 0) {
                 row = Ui.row(c);
+                row.setClipChildren(false);
                 row.setGravity(Gravity.TOP);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (i > 0) rp.topMargin = dp(c, gapDp);
@@ -347,7 +387,7 @@ final class Kit {
     /** A grid cell: a picture (any height), a title and one dim line under it; tap and long-press. */
     static LinearLayout tile(Context c, View picture, String title, String sub, View.OnClickListener l, View.OnLongClickListener hold, boolean boxed) {
         LinearLayout t = Ui.col(c);
-        if (boxed) { t.setBackground(Ui.press(Ui.CARD, 0, dp(c, 14))); t.setClipToOutline(true); }
+        if (boxed) { t.setBackground(Ui.press(Ui.CARD, 0, dp(c, 14))); t.setClipToOutline(true); Ui.lift(t, 3); }
         picture.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, picture.getLayoutParams() != null ? picture.getLayoutParams().height : dp(c, 92)));
         t.addView(picture);
         LinearLayout txt = Ui.col(c);
@@ -369,10 +409,11 @@ final class Kit {
     static View tool(Context c, int icon, String name, String says, String count, View.OnClickListener l) {
         FrameLayout f = new FrameLayout(c);
         f.setBackground(Ui.press(Ui.CARD, 0, dp(c, RADIUS)));
+        Ui.lift(f, 3);
         LinearLayout t = Ui.col(c);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setPadding(dp(c, 4), dp(c, 12), dp(c, 4), dp(c, 10));
-        t.addView(Ui.icon(c, icon, 22, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.2f)), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
+        t.addView(tint(c, icon, hue(icon), 36));
         TextView n = Ui.text(c, name, 12, Ui.TEXT);
         n.setTypeface(Ui.medium());
         n.setGravity(Gravity.CENTER);
@@ -410,7 +451,7 @@ final class Kit {
     }
 
     /** Every tile of a row as high as the highest one. The empty cells too: with one cell that is not, Android gives the row that cell's height (1 dot). */
-    private static LinearLayout even(LinearLayout grid) {
+    static LinearLayout even(LinearLayout grid) {
         for (int r = 0; r < grid.getChildCount(); r++) {
             ViewGroup row = (ViewGroup) grid.getChildAt(r);
             for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).getLayoutParams().height = ViewGroup.LayoutParams.MATCH_PARENT;
