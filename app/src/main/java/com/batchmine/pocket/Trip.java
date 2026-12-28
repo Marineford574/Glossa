@@ -111,7 +111,7 @@ final class Trip {
         if (app.pc() == null || PcVideos.offline) return;
         int listed = 0;
         for (PcVideos.Series s : PcVideos.series(lang)) {
-            if (s.touched() == 0 || s.done() == s.eps.size() || ++listed > 4) continue;
+            if (s.touched() == 0 || s.finished() || ++listed > 4) continue;
             int have = 0;
             for (int k = Math.max(0, s.eps.indexOf(s.next())); k < s.eps.size(); k++) if (!s.eps.get(k).done && (s.eps.get(k).copy || coming(s.eps.get(k).job()))) have++;
             boolean on = need > 0;

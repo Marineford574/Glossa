@@ -2,7 +2,6 @@ package com.batchmine.pocket;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -87,7 +86,6 @@ public class RoughTest {
             assertEquals("", ask(e, para));
             assertEquals("It was late.", e.bits(0, "", ps, 0).get(0).en);
             assertFalse(e.rough(para));
-            assertNotNull(e.bits(0, "", ps, 0));
         }
     }
 }

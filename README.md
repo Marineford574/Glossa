@@ -35,10 +35,59 @@ app (about 5 minutes) and the phone offers it under **Settings → Updates**. Pu
 By hand instead: unpack `glossa-pocket.zip` straight into the clone (its files are at the top of the zip, so "Extract here" inside the
 folder is right), then commit and push.
 
+## Guides (26 Dec 2026)
+
+Every page, panel and menu explains itself in steps the first time you open it: the part it is about is lit, and a card says what each button there does. OK goes on,
+Back goes back, Skip guide closes it, and "1 of 6" at the top lists the steps. The first one goes round the app. A video waits while a guide is open.
+Again: the ? at the top of a page or panel, or Settings → Guides, which lists all 129, goes to the page of the one you tap, and can switch them off or show them all again.
+
+The texts are in `app/src/main/assets/guides/*.txt` (how they are written: `core/GuideText.java`), what opens them is `Guide.java`. **A new page or panel needs a guide, and a
+button that gets another name needs it there too**: `GuideTest` fails otherwise, and `GuideWalk…Test` goes to every page and looks for every button a guide names.
+
+## Books from ReadEra (26 Dec 2026)
+
+Read → Add a book → From ReadEra takes a backup of the reading app ReadEra (.bak). The backup has no books in it, only what ReadEra knows of them, so the books are taken
+from their folder on the phone, found by size and name. Each goes to the language its text is in; place, quotes (as highlights), bookmarks, notes, stars, series and collections
+(as shelves) come along. It works in the background, goes on after a stop, and a newer backup adds only what is new (`FromReadEra`, `core/ReadEra`).
+
+## Shelves of your own, folders sorted by language (27 Dec 2026)
+
+- **Shelves**: hold a book → Shelves, or Read → Filter → Change my shelves. With the PC linked they are the PC's shelves too: a book of the PC changes there, a book of the phone stays here (`OwnShelves`, `core/Shelves`).
+- **Add a folder** looks into each book and puts it with the language its text is in (`BookFolder`, `core/BookLang`). It works in the background. One file opened by hand goes to its language too.
+
+## New look for lists, books and series, and twelve new things (26 Dec 2026)
+
+- **Changing the language**: the button at the top has the flag and the name; the panel under it shows for each language what you read and watched last, and how many words you know (`Langs`, `Flag`).
+- **How hard it is**: one mark with a word, a colour and the share of words you know, the same on books, series, episodes and in the lists (`Ease`).
+- **Editing**: title, author, stars, level, tags and more on one page; the cover from the internet, your pictures, the camera or a scene of the video (`EditInfo`, `CoverPick`). A book or series from the PC takes the changes along with the sync.
+- **Series pages, list rows and menus** drawn anew (`SeriesPage`, `Kit.pictureRow`, `Menu`).
+- **Latin by chapter** (Words, in Latin): Familia Romana from the first chapter: its points, its text when the book is in your library, drills of the endings it brings (`LatinPath`, `core/LatinForms`).
+- **Correct my writing** (Words): a few sentences, corrected by the AI on the PC, each change with its reason (`Writing`).
+- **In another language…** (player menu): the other dub of the episode, at the same line (`DubSwitch`).
+- **Your grammar books** (Words → Grammar, and on the page of a point): the page of your PDF on the PC that treats it, with zoom, contents and search. The last 150 pages stay on the phone (`GramBooks`, `Zoom`).
+- **Loop a stretch…** (player menu): several lines round and round, with a pause if you like (`Stretch`).
+- **Calendar** (Home → This week): what each day held, on the phone and the PC (`DayCal`).
+- **The word card opens small** (`WordSheet`, `Rise`): word, main meaning, 🔊 and the buttons; dragged up it is whole. A tap on another word of the
+  page takes its place, ‹ or Back returns (`UnderCard`). ▶ plays the line again, "Meaning here" stands in the card, "Known" can be undone.
+  With the PC on, ✨ says in a few words what the word means in the sentence; the AI can tick the meanings that fit. On the whole card the first entry is
+  open and the others are one line each; ❝ opens an example, ⓘ forms, origin and synonyms. All of it can be set under More ▾ → The popup (`WordSheet.popRows`).
+- **Look up over other apps**: the tile and marked text open the word card on top of the app you are in (`Quick`).
+- **Hear them as one audio**: your marked and replayed lines one after the other (`HardAudio`).
+- **Listening queue**: podcasts, episodes and audiobooks in your order (`Later`).
+- **Speed** is kept for each series, podcast and audiobook (`core/Speeds`).
+- **Say when the PC is done** (Settings → The PC): a notification when a transcript or a video is ready (`Ready`).
+- **Your own picture on a card**: from the gallery or the camera (`FramePick`). On cards the PC makes it needs the newest Glossa there.
+
 ## Grammar explained in more depth (25 Dec 2026)
 
 - **The page of a grammar point** (Words → Grammar) shows the PC's long explanation for German, Italian, Ancient Greek and Latin: the idea, how to get it more easily, examples by use with the form in colour (tap one to hear it), how Croatian and English do it, and how to tell it from the points it is mixed up with. Once opened, it stays on the phone.
 - **In my videos**: the lines of your videos and podcasts with that point, played one after the other. **Listen first**: you hear a line, and its text comes when you tap; the next one waits for that. **In my books**: sentences of your books. The PC finds the lines (`/api/pocket/grammar/find`), so it needs the newest Glossa there. `GramDeep.java`.
+
+## Book contents and word counts (26 Dec 2026)
+- **Contents**: "Zweites Kapitel: Der Rat von Elrond" instead of only "ZWEITES KAPITEL", with the parts and books as headings over their chapters ("ZWEITER TEIL: DIE ZWEI TÜRME", "DRITTES BUCH"). Where the count starts again without a heading there is a line between them. Books already on the phone get this the first time they are opened; the text and your place in it stay as they were.
+- **Words**: how many words each chapter has (Contents), how many words the book has and how many you have read (the book's page, and the top of the Contents). Only words in the language of the book count: an English introduction, notes or a translation are left out, and the book's page says how many. To see it while reading: Reader options → Page → “At the bottom of the page” → “Words read”.
+- Added before 26 Dec 2026 and no headings for the parts? In many books they are pictures, which older versions left out. Open the book's file again: the book you have gets the names, and your text and place stay (28 Dec 2026).
+- Checked with tests (`coretest/toc-cases.json`, `count-cases.json`) and tried on free EPUBs and old novels in German, Italian and French. Not tried on a real phone. In languages with Latin letters a single foreign sentence can slip through; a whole introduction does not.
 
 ## Thirteen new things (25 Dec 2026)
 

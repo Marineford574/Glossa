@@ -31,13 +31,14 @@ final class Related {
         String says() { return (sure ? "You know this from " : "Looks like ") + Lang.name(lang) + ": " + word; }
     }
 
-    private static final Map<String, Object[]> INDEX = new HashMap<>();          // language -> {how many words, Cousins}
+    private static final Map<String, Object[]> INDEX = new HashMap<>();          // language -> {which words, Cousins}
 
     private static synchronized Cousins index(String lang) {
         WordStore ws = App.get().store(lang);
         java.util.Set<String> known = ws.knownWords();
         Object[] have = INDEX.get(lang);
-        if (have == null || (Integer) have[0] != known.size()) INDEX.put(lang, have = new Object[]{known.size(), new Cousins(known)});
+        String now = known.size() + "/" + known.hashCode();                       // (26 Dec 2026: only how many: one word for another went unseen)
+        if (have == null || !now.equals(have[0])) INDEX.put(lang, have = new Object[]{now, new Cousins(known)});
         return (Cousins) have[1];
     }
 
@@ -69,7 +70,7 @@ final class Related {
     }
 
     /** Adds them to the row of chips under the word, as long as the card still shows it. */
-    static void chips(Activity a, LinearLayout row, String lang, String word, Dictionaries.Result r, PopInfo.Still still) {
+    static void chips(Activity a, ViewGroup row, String lang, String word, Dictionaries.Result r, PopInfo.Still still) {
         if (!on()) return;
         App app = App.get();
         app.bg(() -> {

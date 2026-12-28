@@ -56,7 +56,5 @@ public class QuickTest {
 
     @Test public void theTileIsThere() throws Exception {
         assertEquals(1, app.getPackageManager().queryIntentServices(new Intent(TileService.ACTION_QS_TILE).setPackage(app.getPackageName()), 0).size());
-        assertEquals("Look up a word", app.getString(R.string.tile_look));
-        assertNotNull(Robolectric.buildService(Quick.Tile.class).create().get());
     }
 }

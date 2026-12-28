@@ -138,10 +138,31 @@ public final class PcLink {
     /** What the PC said about the cards of the last sync: [{id, status, message?}]. */
     public volatile java.util.List<Object> lastCards = new java.util.ArrayList<>();
 
+    /** The waiting cards with the pictures you took for them ("photo": a file here) in them ("image"). */
+    static Map<String, Object> withPhotos(Map<String, Object> out) {
+        java.util.List<Object> cards = new java.util.ArrayList<>();
+        boolean any = false;
+        for (Object o : Json.arr(out.get("cards"))) {
+            Map<String, Object> c = Json.obj(o);
+            File f = new File(Json.str(c.get("photo"), ""));
+            if (c.containsKey("photo")) {
+                c = new java.util.LinkedHashMap<>(c);
+                c.remove("photo");
+                any = true;
+                if (f.isFile() && f.length() < 3_000_000) try { c.put("image", "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(f.toPath()))); } catch (IOException ignored) { /* the card goes without it */ }
+            }
+            cards.add(c);
+        }
+        if (!any) return out;
+        Map<String, Object> m = new java.util.LinkedHashMap<>(out);
+        m.put("cards", cards);
+        return m;
+    }
+
     private String syncOne(WordStore ws, Positions pos) throws IOException {
         Map<String, Object> out = ws.outgoing();
         if (pos != null) pos.collect(out);
-        Map<String, Object> res = post("/api/pocket/push", out, 60000);
+        Map<String, Object> res = post("/api/pocket/push", withPhotos(out), 60000);
         if (Boolean.FALSE.equals(res.get("ok"))) throw new IOException("the PC did not take the changes, they stay here and are sent again: " + Json.str(res.get("error"), "no reason given"));
         ws.sent(out, res);
         lastCards = Json.arr(res.get("cards"));

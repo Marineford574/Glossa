@@ -17,7 +17,7 @@ import java.util.Map;
 final class PcBooks {
     private PcBooks() { }
 
-    private static final Map<String, Map<String, Object>> RAW = new HashMap<>();
+    private static final Map<String, Map<String, Object>> RAW = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Map<String, Long> ASKED = new HashMap<>();
     private static boolean busy;
     /** The PC did not answer the last time it was asked. */
@@ -38,6 +38,14 @@ final class PcBooks {
 
     static List<Object> docs(String lang) { return Json.arr(raw(lang).get("docs")); }
 
+    /** The PC's shelves after a change. */
+    static void shelves(String lang, Map<String, Object> now) {
+        Map<String, Object> m = new LinkedHashMap<>(raw(lang));
+        for (String k : new String[]{"shelves", "of", "series"}) if (now.containsKey(k)) m.put(k, now.get(k));
+        RAW.put(lang, m);
+        try { Files.write(file(lang).toPath(), Json.write(m).getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { App.get().report("the PC's shelves were not kept", e); }
+    }
+
     /** Asks when the last answer is older than two minutes (or NOW); CHANGED runs when there is something new to show (or NOW). */
     static void refresh(String lang, boolean now, Runnable changed) {
         App app = App.get();
@@ -46,6 +54,7 @@ final class PcBooks {
         if (pc == null || busy || (!now && at != null && System.currentTimeMillis() - at < 120000)) return;
         busy = true;
         app.bg(() -> {
+            OwnShelves.flush(lang);
             Map<String, Object> got = null;
             try { got = pc.get("/api/reader/list?lang=" + PcLink.enc(lang), 60000); } catch (IOException | RuntimeException ignored) { /* offline */ }
             Map<String, Object> m = got;

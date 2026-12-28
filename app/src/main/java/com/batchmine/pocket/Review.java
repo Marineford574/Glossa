@@ -261,17 +261,19 @@ final class Review {
             for (String x : new String[]{"minutes", n + " lines"}) { TextView v = Ui.text(a, x, 13, m == was ? Ui.onTonal() : Ui.DIM); v.setGravity(Gravity.CENTER); t.addView(v); }
             t.setContentDescription(m + " minutes, " + n + " lines");
             t.setOnClickListener(v -> { App.get().prefs().edit().putInt("review_min", m).apply(); Ui.dismiss(d[0]); start(a, all, n, null); });
-            ts.add(t);
+            ts.add(m == was ? Guide.spot(t, "length") : t);
         }
         Ui.add(l, Kit.tools(a, 3, ts), 18);
         LinearLayout g = Ui.group(a);
         Ui.srow(g, "By ear", "For a walk: hear the line, think, hear what it means. Answer with the headphone buttons", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); Ear.start(a, all); });
         List<Item> say = new ArrayList<>();
         for (Item it : all) if (it.sound() && !it.text.isEmpty() && say.size() < 10) say.add(it);
+        if (!HardAudio.videos(App.get().lang()).isEmpty()) Ui.srow(g, "As one short audio", "Your marked and replayed lines, one after the other", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); HardAudio.show(a, a::changed); });
         if (!say.isEmpty()) Ui.srow(g, "Say it back", "Hear a line once, say it from memory, then compare", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say, false); });
         if (!say.isEmpty()) Ui.srow(g, "Dictation", "A line plays, you type it or say it", Ui.text(a, "›", 16, Ui.DIM), v -> { Ui.dismiss(d[0]); sayBack(a, say, true); });
         l.addView(g);
         d[0] = Ui.sheet(a, "Review", l, false);
+        Guide.on(d[0], "reviewlength");
     }
 
     private static Cards.Request card(Item it, String text, String lang) {
@@ -387,6 +389,7 @@ final class Review {
             foot = Ui.col(a);
             l.addView(foot);
             d = Ui.sheet(a, "Review", l, true);
+            Guide.on(d, "reviewround");
             d.setOnDismissListener(x -> { turn++; quiet(); send(lang); if (then != null) then.run(); a.changed(); });
             draw();
         }

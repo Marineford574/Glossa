@@ -179,6 +179,7 @@ final class GramDeep {
         };
         draw.run();
         d[0] = Ui.sheet(a, name, Ui.scroll(a, l), true);
+        Guide.on(d[0], "grambooklines");
         PcMore.refresh(key, path(lang, id, "book"), 10 * 60000L, () -> { if (d[0].isShowing()) draw.run(); });
     }
 

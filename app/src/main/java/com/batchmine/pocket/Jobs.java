@@ -298,6 +298,7 @@ public final class Jobs extends Service {
                         j.state = later ? "waiting" : err.isEmpty() ? "done" : "failed";
                     }
                     write();
+                    if (j.lane == WAIT && j.state.equals("done") && !j.cancelled) Ready.job(j);
                     if (!err.isEmpty() && !j.cancelled) { String t = j.title + ": " + err; app.post(() -> Ui.toast(app, t.length() > 200 ? t.substring(0, 200) + "…" : t)); }     // (Watch shows it too, with "Try again")
                     changed(true);
                 }

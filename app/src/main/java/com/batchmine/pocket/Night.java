@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 
 /**
  * While the phone charges on Wi-Fi, so mostly at night (24 Dec 2026): the sync, the next episodes of what keeps them on the phone, new podcast
- * episodes, articles to read and the weekly backup, without the app being open. The PC takes part when it is on. Android starts it every few hours
+ * episodes, new books of the PC, articles to read and the weekly backup, without the app being open. The PC takes part when it is on. Android starts it every few hours
  * and may stop it after ten minutes; a copy that is not finished then goes on the next time, or when you open the app.
  */
 public final class Night extends JobService {
@@ -105,6 +105,7 @@ public final class Night extends JobService {
             Ocr.prepare(c, l);
             if (Thread.interrupted()) throw new InterruptedException();
         }
+        NewBooks.look(c, pc, app.usedLangs());
         int ready = 0;
         for (String l : app.usedLangs()) ready += News.ready(l);
         if (ready > 0) say.add(ready + (ready == 1 ? " article ready" : " articles ready"));

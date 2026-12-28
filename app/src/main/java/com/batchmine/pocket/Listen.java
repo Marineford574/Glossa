@@ -42,6 +42,9 @@ public final class Listen extends Service {
     private double[] starts = new double[0], ends = new double[0];
     private float speed = 1f;
     private boolean prepared;
+    static int until;                                        // the next one started plays only up to here (ms; 0: to its end): a part of an audiobook
+    static double[] linesEnd = new double[0];                // (see Later.lines)
+    private int stopAt;
 
     /** Hands the sound of a video over (from Player.onPause). */
     static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends, String[] queue) { start(c, path, uri, posMs, speed, title, starts, ends, queue, ""); }
@@ -85,6 +88,7 @@ public final class Listen extends Service {
         passed.add(path);
         if (sleepEnd) { sleepEnd = false; prepared = false; stopSelf(); return; }              // the sleep timer: "at the end of this one"
         prepared = false;                                                 // (its place is saved already: not the end of it again)
+        if (Later.over(this, n)) return;                                  // the listening queue goes on
         java.io.File next = null;
         while (queue.length > 0 && next == null) {
             java.io.File f = new java.io.File(queue[0]);
@@ -98,6 +102,7 @@ public final class Listen extends Service {
         text = new String[0]; late = 0;
         String own = App.get().prefs().getString("vtitle_" + next.getName(), "");
         title = own.isEmpty() ? com.batchmine.pocket.core.Shows.pretty(Player.videoName(next)) : own;
+        speed = Speeds.get(next, App.get().lang());                                   // (the next one may be of another series)
         float at = App.get().prefs().getBoolean("vdone_" + next.getName(), false) ? 0 : App.get().prefs().getFloat("vpos_" + next.getName(), 0);
         play(Convert.playUri(next, App.get().lang()).toString(), at > 5 ? (int) (at * 1000) - 2000 : 0);
         foreground(true);
@@ -125,6 +130,7 @@ public final class Listen extends Service {
         speed = i.getFloatExtra("speed", 1f);
         queue = i.getStringArrayExtra("queue") == null ? new String[0] : i.getStringArrayExtra("queue");
         passed.clear();
+        stopAt = until; until = 0;
         double[] s = i.getDoubleArrayExtra("starts"), e = i.getDoubleArrayExtra("ends");
         if (s != null && e != null && s.length == e.length) { starts = s; ends = e; }
         text = lines.length == starts.length ? lines : new String[0];
@@ -227,6 +233,14 @@ public final class Listen extends Service {
             if (!plays()) return;
             Stopwatch.listened(book.isEmpty() ? "watch" : "read", book.isEmpty() ? "v:" + new java.io.File(path).getName() : "b:" + book, STEP);
             savePos();
+            if (stopAt > 0 && position() >= stopAt) {                                       // as much of the audiobook as you wanted
+                stopAt = 0;
+                mp.pause();
+                String n = new java.io.File(path).getName();
+                prepared = false;
+                if (!Later.over(Listen.this, n)) stopSelf();
+                return;
+            }
             sleeper.postDelayed(this, STEP * 1000L);
         }
     };

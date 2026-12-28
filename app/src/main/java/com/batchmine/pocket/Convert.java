@@ -183,6 +183,12 @@ final class Convert {
     // ---------------------------------------------------------------- series that keep their next episodes on the phone by themselves
     static int keeps(String key) { return App.get().prefs().getInt("serkeep_" + key, 0); }
 
+    static int keeps(PcVideos.Series s) {
+        int n = keeps(s.key);
+        if (n == 0 && s.show != null && !App.get().prefs().contains("serkeep_" + s.key)) for (PcShows.Season x : s.show.seasons) n = Math.max(n, keeps(x.sid));      // (chosen for a season, before they stood together)
+        return n;
+    }
+
     static void keep(String key, int n) { App.get().prefs().edit().putInt("serkeep_" + key, n).apply(); }
 
     /** What to do for a series that keeps N episodes: the watched copies into DROP, the next ones to copy into GET. */
@@ -202,7 +208,7 @@ final class Convert {
         if (App.get().pc() == null || PcVideos.offline || PcPods.metered(a)) return;
         List<Map<String, Object>> get = new java.util.ArrayList<>();
         for (PcVideos.Series s : PcVideos.series(lang)) {
-            int n = keeps(s.key);
+            int n = keeps(s);
             if (n <= 0) continue;
             List<PcVideos.Item> drop = new java.util.ArrayList<>(), next = new java.util.ArrayList<>();
             plan(s, n, System.currentTimeMillis(), drop, next);

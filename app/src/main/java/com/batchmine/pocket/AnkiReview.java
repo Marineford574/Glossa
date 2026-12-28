@@ -453,7 +453,7 @@ public final class AnkiReview extends Activity {
             t.setTypeface(Ui.medium());
             b.addView(t);
             b.addView(w);
-            for (TextView x : new TextView[]{t, w}) { x.setGravity(Gravity.CENTER); x.setSingleLine(true); }
+            for (TextView x : new TextView[]{t, w}) { x.setGravity(Gravity.CENTER); Ui.oneLine(x); }
             b.setContentDescription(name + ", " + w.getText());
             b.setOnClickListener(v -> answer(how));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -581,6 +581,7 @@ public final class AnkiReview extends Activity {
         m.item(R.drawable.ic_mn_cards, "Another deck", null, null, () -> decks(true));
         m.item(R.drawable.ic_pl_replay, "Sync AnkiDroid", null, null, () -> AnkiDroid.sync(this));
         m.item(R.drawable.ic_q_screen, "Open AnkiDroid", null, null, () -> AnkiDroid.openAnkiDroid(this));
+        m.item(R.drawable.ic_mn_help, "Guide to this page", null, null, () -> Guide.ask(this, getWindow().getDecorView(), "act:AnkiReview"));
         m.show();
     }
 }

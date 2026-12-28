@@ -1,0 +1,110 @@
+[
+ {
+  "name": "German book, English introduction",
+  "lang": "de",
+  "paras": [
+   [
+    0,
+    "Introduction"
+   ],
+   [
+    0,
+    "This edition was made for students of German who want to read a longer story. The notes at the end explain the words that are not in most dictionaries."
+   ],
+   [
+    1,
+    "Der alte Müller ging am Abend langsam durch das stille Dorf, und der Wind kam vom großen Fluss herüber."
+   ],
+   [
+    1,
+    "»Komm!« Er blieb stehen. »Come in,« said nobody."
+   ],
+   [
+    1,
+    "In der Mühle war Licht. Man hörte ihn singen."
+   ]
+  ]
+ },
+ {
+  "name": "Latin with notes in English and Italian",
+  "lang": "la",
+  "paras": [
+   [
+    1,
+    "Gallia est omnis divisa in partes tres, quarum unam incolunt Belgae, aliam Aquitani."
+   ],
+   [
+    0,
+    "Note: Caesar begins with the three parts of the country, and he names the people who live in them."
+   ],
+   [
+    0,
+    "Il testo è quello della prima edizione, con le note che sono state aggiunte dopo."
+   ],
+   [
+    1,
+    "Hi omnes lingua, institutis, legibus inter se differunt."
+   ]
+  ]
+ },
+ {
+  "name": "Greek: by the letters",
+  "lang": "grc",
+  "paras": [
+   [
+    1,
+    "Ὁ Δικαιόπολις Ἀθηναῖός ἐστιν."
+   ],
+   [
+    0,
+    "Diceopoli è un contadino che abita in campagna."
+   ]
+  ]
+ },
+ {
+  "name": "Italian and Spanish are not mixed up",
+  "lang": "it",
+  "paras": [
+   [
+    1,
+    "La casa è bella e la strada che porta al mare non è lunga."
+   ],
+   [
+    1,
+    "No, no, no, la casa de Pedro no."
+   ],
+   [
+    0,
+    "El hombre que vive en la casa no es muy alto pero sus hijos sí lo son."
+   ]
+  ]
+ },
+ {
+  "name": "Slovenian stays Slovenian",
+  "lang": "sl",
+  "paras": [
+   [
+    1,
+    "Stari mlinar je šel zvečer počasi skozi tiho vas in veter je prišel od velike reke."
+   ],
+   [
+    1,
+    "To je bilo pri nas na vasi, ko so še vsi bili doma."
+   ]
+  ]
+ },
+ {
+  "name": "Croatian introduction to a Russian book",
+  "lang": "ru",
+  "paras": [
+   [
+    0,
+    "Ovo izdanje sadrži tekst i bilješke."
+   ],
+   [
+    1,
+    "Вечером мельник медленно шёл по тихой деревне."
+   ]
+  ]
+ }
+]

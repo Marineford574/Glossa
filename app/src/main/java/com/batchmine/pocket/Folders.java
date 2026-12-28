@@ -24,6 +24,7 @@ final class Folders {
     static final class Item {
         Uri uri;
         String name, mime;
+        long size;
         String[] rel;          // the folders between the chosen one and the file
     }
 
@@ -31,12 +32,16 @@ final class Folders {
         String rootName = "";
         final List<Item> files = new ArrayList<>();
         boolean cut;           // too many files: the list was stopped
+        int max = MAX_FILES;
     }
 
     static final int MAX_FILES = 3000, MAX_DEPTH = 8;
 
-    static Result walk(Context c, Uri tree) {
+    static Result walk(Context c, Uri tree) { return walk(c, tree, MAX_FILES); }
+
+    static Result walk(Context c, Uri tree, int max) {
         Result r = new Result();
+        r.max = max;
         ContentResolver cr = c.getContentResolver();
         String rootId = DocumentsContract.getTreeDocumentId(tree);
         r.rootName = name(c, tree);
@@ -55,11 +60,11 @@ final class Folders {
     }
 
     private static void walk(ContentResolver cr, Uri tree, String id, List<String> rel, Result r, int depth) {
-        if (depth > MAX_DEPTH || r.files.size() >= MAX_FILES) { if (r.files.size() >= MAX_FILES) r.cut = true; return; }
+        if (depth > MAX_DEPTH || r.files.size() >= r.max) { if (r.files.size() >= r.max) r.cut = true; return; }
         Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
         List<String[]> dirs = new ArrayList<>();
         List<Item> here = new ArrayList<>();
-        try (Cursor q = cr.query(kids, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+        try (Cursor q = cr.query(kids, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE}, null, null, null)) {
             if (q == null) return;
             while (q.moveToNext()) {
                 String did = q.getString(0), name = q.getString(1), mime = q.getString(2);
@@ -68,6 +73,7 @@ final class Folders {
                 else {
                     Item it = new Item();
                     it.uri = DocumentsContract.buildDocumentUriUsingTree(tree, did);
+                    it.size = q.getColumnCount() > 3 && !q.isNull(3) ? q.getLong(3) : 0;
                     it.name = name; it.mime = mime == null ? "" : mime; it.rel = rel.toArray(new String[0]);
                     here.add(it);
                 }

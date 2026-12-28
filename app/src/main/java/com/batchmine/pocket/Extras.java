@@ -112,12 +112,15 @@ final class Extras {
         SentenceAudio.register();                          // 10 the audio of saved sentences, kept on the phone
         Genders.register();                                // 4  noun gender from the wty files on the PC
         PcMedia.register();                                // 8 Dec 2026: Continue from the PC, podcast positions
+        LatinPath.register();                              // Latin by chapter: where you are
         NextUp.register();                                // What to read next (22 Dec 2026)
         Grammar.register();                                // grammar points from the PC, found in lines on the phone
         Stream.register();                                 // copies go on after the app was closed (24 Dec 2026)
         PcPods.register();
         PcWork.register();
         BookAdd.register();                                // a scanned book is read page by page (25 Dec 2026)
+        BookFolder.register();
+        FromReadEra.register();                            // the books of a ReadEra backup (26 Dec 2026)
         YtGet.register();
         Study.register();                                  // warm-up before an episode, wrap-up after it
     }

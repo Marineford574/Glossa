@@ -165,162 +165,80 @@ final class Details {
     }
 
     // ---------------------------------------------------------------- the block on a series / book page
-    /** Facts, tags, suggestions (✓ / ✕), description, and the buttons Details… and Fill in with AI. */
-    static View block(Context c, String key, String kindWord, String name, String hints, Runnable refresh) { return block(c, key, kindWord, name, hints, refresh, true); }
-
-    /** FIRST: with the first line (author, year, level, stars), which the page of a book shows itself. */
-    static View block(Context c, String key, String kindWord, String name, String hints, Runnable refresh, boolean first) {
-        Map<String, Object> e = get(key);
+    /** Facts, tags, suggestions (✓ / ✕) and the description, from E (what is known here, else on the PC). */
+    static View block(Context c, Map<String, Object> e, String key, String kindWord, Runnable refresh) {
         LinearLayout l = Ui.col(c);
         boolean book = "book".equals(kindWord);
-        String line = Meta.line(e);
         List<String> ai = Meta.list(e, "ai");
-        if (first && !line.isEmpty()) {
-            TextView t = Ui.text(c, line, 14, Ui.TEXT);
-            t.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 2));
-            l.addView(t);
-        }
         String st = Json.str(e.get("status"), "");
         List<String> facts = new ArrayList<>();
+        if (!st.isEmpty()) facts.add(st.equals("want") ? (book ? "Want to read" : "Want to watch") : st.equals("now") ? (book ? "Reading" : "Watching") : st.equals("done") ? "Finished" : "Dropped");
         if (!Json.str(e.get("orig"), "").isEmpty()) facts.add(Json.str(e.get("orig"), ""));
         if (!Json.str(e.get("country"), "").isEmpty()) facts.add(Json.str(e.get("country"), ""));
-        if (!Json.str(e.get("episodes"), "").isEmpty()) facts.add(Json.str(e.get("episodes"), "") + (book ? " pages" : " episodes"));
-        if (!st.isEmpty()) facts.add(st.equals("want") ? (book ? "want to read" : "want to watch") : st.equals("now") ? (book ? "reading" : "watching") : st.equals("done") ? "finished" : "dropped");
-        if (!facts.isEmpty()) l.addView(Ui.text(c, String.join(" · ", facts), 12, Ui.DIM));
-        List<String> tags = Meta.list(e, "tags"), sug = Meta.list(e, "suggest");
-        if (!tags.isEmpty()) {
-            Flow f = new Flow(c, 6);
-            f.setPadding(0, Ui.dp(c, 8), 0, 0);
-            for (String t : tags) f.addView(Ui.pill(c, t, Ui.TEXT, Ui.mix(Ui.BG, Ui.TEXT, 0.12f)));
-            l.addView(f);
-        }
-        if (!sug.isEmpty()) {
-            l.addView(Ui.text(c, "Tags the AI suggests: tap ✓ to add, ✕ to turn down", 12, Ui.DIM));
-            Flow f = new Flow(c, 6);
-            f.setPadding(0, Ui.dp(c, 4), 0, 0);
-            for (String t : sug) {
-                LinearLayout chip = Ui.row(c);
-                chip.setGravity(Gravity.CENTER_VERTICAL);
-                android.graphics.drawable.GradientDrawable g = Ui.round(0x00000000, Ui.dp(c, 99));
-                g.setStroke(Ui.dp(c, 1), Ui.mix(Ui.BG, Ui.ACCENT, 0.7f));
-                chip.setBackground(g);
-                chip.setPadding(Ui.dp(c, 10), 0, 0, 0);
-                chip.addView(Ui.text(c, t, 12, Ui.TEXT));
-                TextView ok = Ui.text(c, "✓", 14, Ui.GOOD), no = Ui.text(c, "✕", 14, Ui.DIM);
-                ok.setPadding(Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
-                no.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6));
-                ok.setContentDescription("Add the tag " + t);
-                no.setContentDescription("Turn down the tag " + t);
-                ok.setOnClickListener(v -> { decide(key, java.util.Arrays.asList(t), new ArrayList<>()); redraw(l, c, key, kindWord, name, hints, refresh, first); });
-                no.setOnClickListener(v -> { decide(key, new ArrayList<>(), java.util.Arrays.asList(t)); redraw(l, c, key, kindWord, name, hints, refresh, first); });
-                chip.addView(ok); chip.addView(no);
-                f.addView(chip);
-            }
-            if (sug.size() > 1) {
-                TextView all = Ui.text(c, "Add all", 12, Ui.ACCENT);
-                all.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6));
-                all.setOnClickListener(v -> { decide(key, sug, new ArrayList<>()); redraw(l, c, key, kindWord, name, hints, refresh, first); });
-                f.addView(all);
-            }
-            l.addView(f);
-        }
+        String n = Json.str(e.get("episodes"), "");
+        if (!n.isEmpty()) facts.add(n + (book ? " pages" : " episodes"));
+        if (!facts.isEmpty()) l.addView(Ui.text(c, String.join(" · ", facts), 13, Ui.DIM));
         String d = Json.str(e.get("desc"), "");
         if (!d.isEmpty()) {
-            TextView t = Ui.text(c, d + (ai.contains("desc") ? "  (AI)" : ""), 14, Ui.mix(Ui.BG, Ui.TEXT, 0.85f));
-            t.setPadding(0, Ui.dp(c, 10), 0, 0);
-            t.setLineSpacing(0, 1.15f);
+            TextView t = Ui.text(c, d + (ai.contains("desc") ? "  (AI)" : ""), 14.5f, Ui.mix(Ui.CARD, Ui.TEXT, 0.88f));
+            t.setPadding(0, l.getChildCount() > 0 ? Ui.dp(c, 8) : 0, 0, 0);
+            t.setLineSpacing(0, 1.16f);
             l.addView(t);
         }
-        if (!Json.str(e.get("notes"), "").isEmpty()) l.addView(Ui.text(c, "Notes: " + Json.str(e.get("notes"), ""), 12, Ui.DIM));
-        LinearLayout bt = Ui.row(c);
-        bt.setPadding(0, Ui.dp(c, 10), 0, 0);
-        bt.addView(Ui.weight(Ui.small(c, "✎ Details…", v -> edit(c, key, name, kindWord, refresh)), 1));
-        bt.addView(Ui.weight(Ui.small(c, "✨ Fill in with AI", v -> askAi(c, key, name, hints, false, msg -> { Ui.toast(c, msg); refresh.run(); })), 1));
-        l.addView(bt);
+        List<String> tags = Meta.list(e, "tags");
+        if (!tags.isEmpty()) {
+            Flow f = new Flow(c, 6);
+            f.setPadding(0, l.getChildCount() > 0 ? Ui.dp(c, 10) : 0, 0, 0);
+            for (String t : tags) f.addView(Kit.fact(c, t, ""));
+            l.addView(f);
+        }
+        View ask = suggested(c, key, refresh);
+        if (ask != null) l.addView(ask);
+        if (!Json.str(e.get("notes"), "").isEmpty()) { TextView t = Ui.text(c, "Your notes: " + Json.str(e.get("notes"), ""), 13, Ui.DIM); t.setPadding(0, Ui.dp(c, 10), 0, 0); l.addView(t); }
         return l;
     }
 
-    /** A tag taken or turned down: only this block is drawn again, so the page does not jump to the episode you are on. */
-    static void redraw(LinearLayout old, Context c, String key, String kindWord, String name, String hints, Runnable refresh, boolean first) {
-        android.view.ViewParent p = old.getParent();
-        if (!(p instanceof android.view.ViewGroup)) { refresh.run(); return; }
-        android.view.ViewGroup g = (android.view.ViewGroup) p;
-        int i = g.indexOfChild(old);
-        View nb = block(c, key, kindWord, name, hints, refresh, first);
-        nb.setLayoutParams(old.getLayoutParams());
-        g.removeViewAt(i);
-        g.addView(nb, i);
+    /** The tags the AI suggests, each to add or to turn down (null: none). AGAIN: after one was decided. */
+    static View suggested(Context c, String key, Runnable again) {
+        List<String> sug = Meta.list(get(key), "suggest");
+        if (sug.isEmpty()) return null;
+        LinearLayout l = Ui.col(c);
+        l.setPadding(0, Ui.dp(c, 10), 0, 0);
+        l.addView(Ui.text(c, "Tags the AI suggests: tap ✓ to add, ✕ to turn down", 12, Ui.DIM));
+        Flow f = new Flow(c, 6);
+        f.setPadding(0, Ui.dp(c, 4), 0, 0);
+        for (String t : sug) {
+            LinearLayout chip = Ui.row(c);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            android.graphics.drawable.GradientDrawable g = Ui.round(0x00000000, Ui.dp(c, 99));
+            g.setStroke(Ui.dp(c, 1), Ui.mix(Ui.BG, Ui.ACCENT, 0.7f));
+            chip.setBackground(g);
+            chip.setPadding(Ui.dp(c, 10), 0, 0, 0);
+            chip.addView(Ui.text(c, t, 12, Ui.TEXT));
+            TextView ok = Ui.text(c, "✓", 14, Ui.good()), no = Ui.text(c, "✕", 14, Ui.DIM);
+            ok.setPadding(Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+            no.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6));
+            ok.setContentDescription("Add the tag " + t);
+            no.setContentDescription("Turn down the tag " + t);
+            ok.setOnClickListener(v -> { decide(key, java.util.Arrays.asList(t), new ArrayList<>()); again.run(); });
+            no.setOnClickListener(v -> { decide(key, new ArrayList<>(), java.util.Arrays.asList(t)); again.run(); });
+            chip.addView(ok); chip.addView(no);
+            f.addView(chip);
+        }
+        if (sug.size() > 1) {
+            TextView all = Ui.text(c, "Add all", 12, Ui.ACCENT);
+            all.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6));
+            all.setOnClickListener(v -> { decide(key, sug, new ArrayList<>()); again.run(); });
+            f.addView(all);
+        }
+        l.addView(f);
+        return l;
     }
 
     static void decide(String key, List<String> accept, List<String> reject) {
         Map<String, Object> e = get(key);
         Meta.decide(e, accept, reject, System.currentTimeMillis());
         put(key, e);
-    }
-
-    /** The editor: every field in a sheet. */
-    static void edit(Context c, String key, String name, String kindWord, Runnable refresh) {
-        Map<String, Object> e = get(key);
-        boolean book = "book".equals(kindWord);
-        LinearLayout l = Ui.col(c);
-        l.setPadding(Ui.dp(c, 16), 0, Ui.dp(c, 16), Ui.dp(c, 16));
-        final Map<String, android.widget.EditText> in = new LinkedHashMap<>();
-        String[][] f = {{"creator", book ? "Author" : "Created by"}, {"aired", book ? "Published" : "Aired"}, {"orig", "Original title"}, {"country", "Country"},
-                {"original_lang", "Original language"}, {"episodes", book ? "Pages" : "Episodes"}, {"level", "Level (A1–C2)"}, {"rating", "Your stars (1–5)"}};
-        l.addView(label(c, "Description"));
-        android.widget.EditText desc = field(c, Json.str(e.get("desc"), ""), "What it is about", true);
-        l.addView(desc);
-        l.addView(label(c, "Tags (separated by commas)"));
-        android.widget.EditText tags = field(c, String.join(", ", Meta.list(e, "tags")), "comedy, 1990s, family…", false);
-        l.addView(tags);
-        for (String[] x : f) {
-            l.addView(label(c, x[1]));
-            Object v = e.get(x[0]);
-            android.widget.EditText ed = field(c, v == null ? "" : (v instanceof Number ? String.valueOf(((Number) v).intValue()) : String.valueOf(v)), "", false);
-            in.put(x[0], ed);
-            l.addView(ed);
-        }
-        l.addView(label(c, "Your notes"));
-        android.widget.EditText notes = field(c, Json.str(e.get("notes"), ""), "", true);
-        l.addView(notes);
-        String[] sts = {"", "want", "now", "done", "dropped"};
-        String[] stn = {"–", book ? "Want to read" : "Want to watch", book ? "Reading" : "Watching", "Finished", "Dropped"};
-        final String[] status = {Json.str(e.get("status"), "")};
-        LinearLayout g = Ui.group(c);
-        int cur = 0;
-        for (int i = 0; i < sts.length; i++) if (sts[i].equals(status[0])) cur = i;
-        final android.widget.TextView[] stv = new android.widget.TextView[1];
-        Ui.pickRow(g, "Status", stn[cur], v -> Ui.choose(c, "Status", stn, Math.max(0, java.util.Arrays.asList(sts).indexOf(status[0])), i -> { status[0] = sts[i]; Ui.setValue(v, stn[i]); }));
-        Ui.add(l, g, 12);
-        android.app.Dialog[] dlg = new android.app.Dialog[1];
-        Ui.add(l, Ui.buttons(c, Ui.flat(c, "Cancel", v -> Ui.dismiss(dlg[0])), Ui.primary(c, "Save", v -> {
-            Map<String, Object> fields = new LinkedHashMap<>();
-            fields.put("desc", desc.getText().toString());
-            fields.put("tags", tags.getText().toString());
-            fields.put("notes", notes.getText().toString());
-            fields.put("status", status[0]);
-            for (Map.Entry<String, android.widget.EditText> x : in.entrySet()) fields.put(x.getKey(), x.getValue().getText().toString());
-            Map<String, Object> cur2 = get(key);
-            Meta.update(cur2, fields, System.currentTimeMillis());
-            put(key, cur2);
-            Ui.dismiss(dlg[0]);
-            refresh.run();
-        })), 14);
-        dlg[0] = Ui.sheet(c, "Details of “" + name + "”", Ui.scroll(c, l), true);
-    }
-
-    private static TextView label(Context c, String s) {
-        TextView t = Ui.text(c, s, 12, Ui.DIM);
-        t.setPadding(Ui.dp(c, 2), Ui.dp(c, 10), 0, Ui.dp(c, 3));
-        return t;
-    }
-
-    private static android.widget.EditText field(Context c, String v, String hint, boolean multi) {
-        android.widget.EditText e = Ui.input(c, v, hint);
-        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (multi ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES : 0));
-        e.setSingleLine(!multi);
-        if (multi) { e.setMinLines(3); e.setGravity(Gravity.TOP); }
-        return e;
     }
 
     /** A row of tag chips above a list: tap one to show only those with it, tap again for all. */

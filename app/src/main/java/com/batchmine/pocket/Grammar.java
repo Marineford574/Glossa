@@ -67,6 +67,15 @@ final class Grammar {
         });
     }
 
+    static void forgetForTest() { CACHE.clear(); }
+
+    /** RE with \\w for any letter: Java needs a flag for that, and Android, where it is always so, refuses the flag (until 26 Dec 2026 no point was found in a text on a phone). */
+    static Pattern words(String re) {
+        int f = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+        try { return Pattern.compile(re, f | Pattern.UNICODE_CHARACTER_CLASS); }
+        catch (IllegalArgumentException e) { return Pattern.compile(re, f); }
+    }
+
     /** The points of a language (as the last sync brought them), with your status here laid over the PC's. */
     static List<Point> points(String lang) {
         List<Point> c = CACHE.get(lang);
@@ -81,7 +90,7 @@ final class Grammar {
             p.n = (int) Json.num(m.get("n"), 0);
             String re = Json.str(m.get("re"), "");
             if (!re.isEmpty()) {
-                try { p.re = Pattern.compile(re, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS); }
+                try { p.re = words(re); }
                 catch (RuntimeException ignored) { /* a pattern Java cannot read: the point is listed, never found */ }
             }
             for (Object e : Json.arr(m.get("ex"))) { Map<String, Object> em = Json.obj(e); p.ex.add(new String[]{Json.str(em.get("text"), ""), Json.str(em.get("title"), "")}); }
@@ -180,6 +189,7 @@ final class Grammar {
         LinearLayout idea = Ui.col(a);
         Ui.add(l, idea, 8);
         Ui.add(l, GramDeep.media(a, lang, p.id, p.name), 12);
+        if (App.get().pc() != null || !PcMore.raw("refp_" + lang + "_" + p.id).isEmpty()) Ui.add(l, GramBooks.point(a, lang, p.id), 6);
         l.addView(table);
         l.addView(more);
         Dialog[] d = new Dialog[1];
@@ -198,6 +208,7 @@ final class Grammar {
         Ui.add(l, Ui.text(a, "Learning: pointed out in the word card and after an episode, and it comes back in the points to review. The PC's Grammar page has the same.", 12, Ui.DIM), 6);
         l.addView(Kit.chips(a, ST_NAMES, at, i -> { setStatus(lang, p, ST_KEYS[i]); Ui.toast(a, p.name + ": " + ST_NAMES[i].toLowerCase()); Ui.dismiss(d[0]); if (changed != null) changed.run(); }));
         d[0] = Ui.sheet(a, p.name, Ui.scroll(a, l), false);
+        Guide.on(d[0], "grampoint");
         Runnable fresh = () -> { if (d[0].isShowing()) draw.run(); };
         PcMore.refresh(kp, "/api/grammar/point" + q, 10 * 60000L, fresh);
         PcMore.refresh(kg, "/api/grammar/guide" + q, 6 * 3600000L, fresh);
@@ -282,7 +293,7 @@ final class Grammar {
                 if (!p.level.equals(lastLv)) { lastLv = p.level; Ui.add(list, Ui.text(a, p.level.isEmpty() ? "Other" : p.level, 13, Ui.DIM), 4); }
                 String sub = (st.isEmpty() ? "" : (st.equals("learning") ? "◐ learning" : "✓ known") + " · ") + (p.n > 0 ? "met " + p.n + "× · " : "") + p.explain;
                 LinearLayout it = Ui.item(a, p.name, sub.length() > 140 ? sub.substring(0, 137) + "…" : sub, v -> detail(a, lang, p, draw[0]));
-                Ui.add(list, it, 6);
+                Ui.add(list, Guide.spot(it, "point"), 6);
             }
             if (list.getChildCount() == 0) list.addView(Ui.hint(a, "None here."));
         };
@@ -293,6 +304,10 @@ final class Grammar {
         LinearLayout day = Ui.item(a, "Five minutes", GramDay.says(lang), v -> GramDay.daily(a, lang, () -> { if (five[0] != null) five[0].setText(GramDay.says(lang)); }));
         five[0] = (TextView) day.getChildAt(1);
         Ui.add(l, day, 8);
+        if (lang.equals("la") && a instanceof MainActivity) {
+            int ch = LatinPath.at();
+            Ui.add(l, Ui.item(a, "Latin by chapter", (ch == 0 ? "" : "You are at chapter " + com.batchmine.pocket.core.LatinForms.roman(ch) + ". ") + "Familia Romana from the start: each chapter's grammar and endings", v -> LatinPath.open((MainActivity) a)), 8);
+        }
         ts.add(Kit.tool(a, R.drawable.ic_mn_mic, "Say it yourself", "an English sentence that needs one of your weak points", null, v -> GramDay.make(a, lang, "say", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_mn_edit, "Rewrite", "another tense, the passive, indirect speech", null, v -> GramDay.make(a, lang, "rewrite", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_q_school, "Review", "the points you are learning that are due", due > 0 ? String.valueOf(due) : null, v -> Drill.mixed(a, lang, "reviews", null)));
@@ -302,6 +317,7 @@ final class Grammar {
         ts.add(Kit.tool(a, R.drawable.ic_q_states, "Easy to mix up", "pairs, how to decide, questions", null, v -> GramDay.pairs(a, lang)));
         ts.add(Kit.tool(a, R.drawable.ic_mn_check, "Placement check", "find out which grammar you know already", null, v -> GramDay.placement(a, lang)));
         ts.add(Kit.tool(a, R.drawable.ic_q_chart, "What gives you trouble", "which points you miss most", null, v -> GramDay.trouble(a, lang)));
+        if (App.get().pc() != null || !Json.arr(PcMore.raw("refbooks_" + lang).get("books")).isEmpty()) ts.add(Kit.tool(a, R.drawable.ic_nav_book, "Your grammar books", "the pages of the PDFs on your PC", null, v -> GramBooks.books(a, lang)));
         Ui.add(l, Kit.tools(a, 3, ts), 14);
         l.addView(Kit.chips(a, new String[]{"All", "Learning", "Known", "New"}, filter, i -> { filter = i; Ui.dismiss(d[0]); page(a); }));
         l.addView(new android.view.View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 12)));

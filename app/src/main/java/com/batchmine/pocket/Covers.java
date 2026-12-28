@@ -31,15 +31,19 @@ final class Covers {
 
     /** The picture kept next to the book, or the PC's. */
     static File file(String id) {
+        File own = OwnCover.file("book:" + id);
+        if (own.length() > 200) return own;
         File f = new File(App.get().dir("books"), id + ".jpg");
         return f.length() > 200 || !id.startsWith("pc") ? f : PcPics.file(App.get(), "book:" + id.substring(2));
     }
 
     /** The cover of a book, wDp wide (0: as wide as its place, one and a half times as high). ID "pc<key>": from the PC when it is not here. */
     static Cover of(Context c, String id, String title, String author, int wDp, int hDp) {
-        Cover v = new Cover(c, title, author, wDp <= 0);
+        String own = OwnCover.colour("book:" + id);
+        Cover v = new Cover(c, title, author, wDp <= 0, own.isEmpty() ? hue(title) : Color.parseColor(own));
         v.setLayoutParams(new LinearLayout.LayoutParams(wDp <= 0 ? ViewGroup.LayoutParams.MATCH_PARENT : Ui.dp(c, wDp), wDp <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, hDp)));
-        File f = new File(App.get().dir("books"), id + ".jpg");
+        if (!own.isEmpty()) return v;                                             // a drawn one, in the colour you chose
+        File f = OwnCover.has("book:" + id) ? OwnCover.file("book:" + id) : new File(App.get().dir("books"), id + ".jpg");
         if (f.length() > 200) {
             String key = f.getPath() + f.lastModified();
             Bitmap b = MEM.get(key);
@@ -83,10 +87,10 @@ final class Covers {
         private int tint;
         private java.util.function.IntConsumer tinted;
 
-        Cover(Context c, String title, String author, boolean wide) {
+        Cover(Context c, String title, String author, boolean wide, int colour) {
             super(c);
             this.wide = wide;
-            own = hue(title);
+            own = colour;
             tint = own;
             addView(new Drawn(c, title, author, own), new LayoutParams(-1, -1));
             pic = new ImageView(c);

@@ -1,0 +1,173 @@
+# grammar = Grammar
+group: Grammar
+on: sheet:Grammar · *
+open: Words > Grammar
+
+## Practise
+at: Five minutes^ | Say it yourself^
+auto: yes
+- ?Five minutes :: A short mix for today. It is a different one every day.
+
+## The points
+at: All^
+when: Learning
+Every grammar point of the language, by level. “met” says how often it came up in what you watched and read.
+- All, Learning, Known, New :: Show only some of them. :: All
+Tap a point for its explanation. There you also set whether you are learning it or know it.
+
+# grampoint = A grammar point
+group: Grammar
+on: grampoint
+open: Words > Grammar > #point
+how: Words → Grammar → a point in the list
+
+## What it is
+A short explanation with an example. Below are the forms, the idea behind it, how to get it more easily, and many examples.
+Tap an example to hear it.
+
+## Practise it
+at: Practise: ten questions ; Make sentences with this point
+- Practise: ten questions :: Fill in forms of this point.
+- Say it yourself :: You get an English sentence and say it with this point. :: Make sentences with this point
+
+## In your own things
+at: In my videos^ | In my videos
+when: In my videos
+- In my videos :: The lines that have it, one after the other.
+- ?Listen first :: You hear the line before you see it.
+- ?In my books :: Sentences of your books.
+
+## Where you are with it
+at: New^ | Learning
+A point you set to Learning is pointed out in word cards and after an episode, and comes back in Review. Known ones do not come any more.
+
+# grambooklines = A grammar point in your books
+group: Grammar
+on: grambooklines
+open: Words > Grammar > #point > In my books
+how: Words → Grammar → a point → In my books
+
+## Sentences of your books
+The PC looks for sentences that have this point. The place is marked. Tap a word for its meaning.
+
+# drill = An exercise
+group: Grammar
+on: drill
+open: Words > Grammar > Review
+
+## Answer
+at: Check | I don't know | Which one is right?
+Depending on the exercise you tap the right answer, type what is missing, put words in order or say a sentence.
+Capitals do not count. A wrong accent is only pointed out.
+- ?Hint :: A small help.
+- ?Speak :: Say the sentence instead of typing it. :: Say the sentence
+- ?I don't know :: Shows the answer. The point comes back sooner.
+- ?Check :: Tells you whether it is right, and why.
+
+## After the answer
+Read the explanation, then go on with Next.
+If your answer is right too, say so: it then counts as right. Missed questions come once more at the end.
+
+# verbs = Verb patterns
+group: Grammar
+on: sheet:Verb patterns
+open: Words > Grammar > Verb patterns
+
+## Which preposition or case
+at: Practise: eight verbs
+Verbs with the preposition or case each one takes, with an example.
+- Practise: eight verbs :: The ones you miss come back sooner.
+- All, On my cards, Practised :: Show only some of them. :: All
+
+# mixup = Easy to mix up
+group: Grammar
+on: sheet:Easy to mix up
+open: Words > Grammar > Easy to mix up
+
+## Pairs
+Words and forms that are often confused. Each has a rule to decide by, examples, and questions.
+
+# placement = Placement check
+group: Grammar
+on: sheet:Placement check
+open: Words > Grammar > Placement check
+
+## Which grammar do you know already?
+Questions from easy to hard. If you do not know one, say so instead of guessing.
+- ?Start :: Begins with the first question.
+At the end Glossa suggests which points to set as known. Nothing is set before you tap “Set them”, and Undo takes it back.
+
+# trouble = What gives you trouble
+group: Grammar
+on: sheet:What gives you trouble
+open: Words > Grammar > What gives you trouble
+
+## What you miss most
+Worked out from your answers in Anki and in the exercises. The longer the bar, the more often you miss it.
+- ?Practise what is hard :: Questions on just these.
+Tap a point to read about it.
+
+# gramlibrary = Your grammar books
+group: Grammar
+on: sheet:Your grammar books ; sheet:Search in *
+open: Words > Grammar > Your grammar books
+
+## The PDFs on your PC
+Tap a book to open it. A search looks through the pages of all books.
+A PDF is added on the PC, under Words → Grammar → Books.
+
+# grambook = A page of a grammar book
+group: Grammar
+on: grambook
+open: Words > Grammar > Your grammar books > #book
+how: Words → Grammar → Your grammar books → a book
+
+## Turn the pages
+at: Page before ; Next page ; Go to a page
+- Page before :: One page back.
+- Next page :: One page on.
+- Page … :: Tap it to go to a page or a section by its number. :: Go to a page
+
+## Find something
+at: Contents ; Search in this book
+- ?Contents :: The chapters of the book.
+- Search in this book :: A word or a form. Tap a result for its page.
+Two fingers make the page bigger.
+
+# latin = Latin by chapter
+group: Grammar
+on: sheet:Latin by chapter
+open: Words > Latin by chapter
+lang: la
+
+## Familia Romana from the start
+at: You are at^ | Begin here^
+Where you are in the book and how many chapters are done.
+- ?Go on :: Opens the chapter you are at.
+
+## All chapters
+Tap a chapter for its grammar and endings. A tick means done.
+
+# latinchapter = A chapter of Familia Romana
+group: Grammar
+on: latinchapter
+open: Words > Latin by chapter > Go on | Start with chapter I
+how: Words → Latin by chapter → a chapter
+lang: la
+
+## The new endings
+at: Endings+
+when: Endings
+- ?Practise the new endings :: Twelve questions on what this chapter brings.
+- ?All endings up to here :: A mix of everything so far. :: Practise all endings up to here
+
+## The grammar of the chapter
+at: Grammar+
+when: Grammar
+Tap a point to read about it.
+- ?Learn the new ones :: Sets the new points to Learning, so they come back in Review. :: Set the points without a status to learning
+
+## When you are done
+at: Done*
+when: Done*
+- Done :: Ticks the chapter off and goes on to the next one. :: Done*

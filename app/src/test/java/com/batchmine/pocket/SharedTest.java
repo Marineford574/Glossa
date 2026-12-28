@@ -101,7 +101,9 @@ public class SharedTest {
     }
 
     @Test public void onlyContentOfOtherAppsIsOpenedNotFilesByPath() throws Exception {
-        MainActivity a = start(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(new File(App.get().getFilesDir(), "x.txt")), "text/plain"));
+        File f = new File(App.get().getFilesDir(), "x.txt");
+        java.nio.file.Files.write(f.toPath(), "Capitolo 1\n\nC'era una volta.".getBytes(StandardCharsets.UTF_8));      // a readable one: only the rule keeps it out
+        MainActivity a = start(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(f), "text/plain"));
         Thread.sleep(200);
         ShadowLooper.idleMainLooper();
         assertNull(Shadows.shadowOf(a).getNextStartedActivity());

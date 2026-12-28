@@ -306,6 +306,25 @@ public final class Ui {
         return t;
     }
 
+    static final int RB = 14;             // the corners of every button (27 Dec 2026: there were pills, 12 and 8 dp side by side)
+
+    /** One line, cut off with "…". Not setSingleLine: that lays centred words out a million dots wide and scrolls them into view before the first
+     *  drawing, and where a phone leaves that scroll out the words are not there (the names over Watch, 26 Dec 2026). */
+    static <T extends TextView> T oneLine(T t) { t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); return t; }
+
+    /** A button gives way a little under the finger. */
+    static <T extends View> T springy(T v) {
+        android.animation.StateListAnimator s = new android.animation.StateListAnimator();
+        s.addState(new int[]{android.R.attr.state_pressed}, scale(v, 0.96f, 80));
+        s.addState(new int[0], scale(v, 1f, 160));
+        v.setStateListAnimator(s);
+        return v;
+    }
+
+    private static android.animation.Animator scale(View v, float to, int ms) {
+        return android.animation.ObjectAnimator.ofPropertyValuesHolder(v, android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, to), android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, to)).setDuration(ms);
+    }
+
     /** A drawable icon tinted with one colour (the bottom bar and the gear use the PC's side-menu drawings). */
     public static android.widget.ImageView icon(Context c, int res, int sizeDp, int color) {
         android.widget.ImageView v = new android.widget.ImageView(c);
@@ -365,18 +384,18 @@ public final class Ui {
     /** A button like the PC's .btn: a soft fill of the text colour, 8 dp corners, medium weight. */
     public static Button button(Context c, CharSequence s, View.OnClickListener l) {
         Button b = new Button(c);
-        b.setText(s);
+        b.setText(IconSpan.of(c, s));
         b.setAllCaps(false);
         b.setTextColor(TEXT);
         b.setTextSize(14);
         b.setTypeface(Ui.medium());
         b.setLetterSpacing(0.01f);
-        b.setBackground(press(tonal(), 0, dp(c, 99)));        // Material 3 filled tonal button
+        b.setBackground(press(tonal(), 0, dp(c, RB)));
         b.setTextColor(onTonal());
-        b.setStateListAnimator(null);
-        b.setPadding(dp(c, 20), 0, dp(c, 20), 0);
-        b.setMinHeight(dp(c, 40));
-        b.setMinimumHeight(dp(c, 40));
+        springy(b);
+        b.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+        b.setMinHeight(dp(c, 44));
+        b.setMinimumHeight(dp(c, 44));
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setOnClickListener(l);
         return b;
@@ -385,7 +404,7 @@ public final class Ui {
     /** The PC's .btn.suggested: the accent colour, bold. */
     public static Button primary(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
-        b.setBackground(press(ACCENT, 0, dp(c, 99)));            // Material 3 filled button
+        b.setBackground(press(ACCENT, 0, dp(c, RB)));
         b.setTextColor(ON_ACC);
         return b;
     }
@@ -393,7 +412,7 @@ public final class Ui {
     /** The PC's .btn.flat: no fill until pressed. */
     public static Button flat(Context c, CharSequence s, View.OnClickListener l) {
         Button b = button(c, s, l);
-        b.setBackground(press(0x00000000, 0, dp(c, 99)));        // Material 3 text button
+        b.setBackground(press(0x00000000, 0, dp(c, RB)));
         b.setTextColor(LIGHT ? ACCENT : mix(ACCENT, TEXT, 0.2f));
         b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         return b;
@@ -651,7 +670,15 @@ public final class Ui {
 
     // ---------------------------------------------------------------- sheets in the app's own colours (not the phone's grey dialogs)
     /** A panel that slides up from the bottom in the app's colours, with a title row (and ✕); FULL = the whole height. */
-    public static android.app.Dialog sheet(Context c, CharSequence title, View content, boolean full) {
+    public static android.app.Dialog sheet(Context c, CharSequence title, View content, boolean full) { return sheet(c, new Head(null, title, null), content, full); }
+
+    /** What a sheet is about: a picture of it (or null), its name and a line under the name (or null). */
+    public static final class Head {
+        final View picture; final CharSequence title, sub;
+        public Head(View picture, CharSequence title, CharSequence sub) { this.picture = picture; this.title = title; this.sub = sub; }
+    }
+
+    public static android.app.Dialog sheet(Context c, Head about, View content, boolean full) {
         android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_NoActionBar);
         int screen = c.getResources().getDisplayMetrics().heightPixels, most = (int) (screen * 0.9f);
         LinearLayout box = new LinearLayout(c) {                  // as tall as what is in it, up to most of the screen; the head can be pulled down to close it
@@ -686,13 +713,28 @@ public final class Ui {
         hp.topMargin = dp(c, 10);
         box.addView(handle, hp);
         LinearLayout head = row(c);
+        head.setTag("sheethead");                                 // Guide.on puts its ? here
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(c, 20), dp(c, 6), dp(c, 10), dp(c, 8));
-        TextView t = text(c, title, 19, TEXT);
+        if (about.picture != null) {
+            LinearLayout.LayoutParams pp = about.picture.getLayoutParams() != null ? new LinearLayout.LayoutParams(about.picture.getLayoutParams().width, about.picture.getLayoutParams().height) : new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48));
+            pp.rightMargin = dp(c, 14);
+            head.addView(about.picture, pp);
+        }
+        LinearLayout says = col(c);
+        TextView t = text(c, about.title, about.picture == null ? 19 : 17, TEXT);
         t.setTypeface(Ui.bold());
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        says.addView(t);
+        if (about.sub != null && about.sub.length() > 0) {
+            TextView st = text(c, about.sub, 13, DIM);
+            st.setPadding(0, dp(c, 2), 0, 0);
+            st.setMaxLines(2);
+            st.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            says.addView(st);
+        }
+        head.addView(says, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageView x = icon(c, com.batchmine.pocket.R.drawable.ic_pl_close, 20, DIM);
         x.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
         x.setBackground(press(mix(BG, TEXT, 0.08f), 0, dp(c, 99)));
@@ -719,73 +761,82 @@ public final class Ui {
         }
         d.setCanceledOnTouchOutside(true);
         if (!gone(c)) try { d.show(); } catch (RuntimeException ignored) { }      // shown at once (callers used to forget it)
+        Guide.on(d, "sheet:" + about.title);
         return d;
     }
 
     public interface Chosen { void pick(int i); }
 
-    /** A list to choose one from, in the app's colours. CURRENT 0 or more: the choices with round marks, that one marked; -1: a list of actions,
-     *  with icons, the ones that take something away in red. "Name\nwhat it does" gives a row a second line. A long list can be searched. */
-    public static void choose(Context c, CharSequence title, String[] items, int current, Chosen then) {
+    /** A list to choose one from, in the app's colours. CURRENT 0 or more: a choice, that one lit with a tick; -1: a list of actions, each with its
+     *  icon, the ones that take something away in red in a card of their own. "Name\nwhat it does" gives a row a second line. A long list can be searched. */
+    public static void choose(Context c, CharSequence title, String[] items, int current, Chosen then) { choose(c, title, items, current, null, then); }
+
+    /** The view in front of row I (null: none). */
+    public interface Lead { View of(int i); }
+
+    public static void choose(Context c, CharSequence title, String[] items, int current, Lead lead, Chosen then) { choose(c, new Head(null, title, null), items, current, lead, then); }
+
+    /** What can be done with one thing: its picture and name stand over the list. */
+    public static void actions(Context c, Head about, String[] items, Chosen then) { choose(c, about, items, -1, null, then); }
+
+    public static void choose(Context c, Head about, String[] items, int current, Lead lead, Chosen then) {
         LinearLayout l = col(c);
         l.setPadding(dp(c, 14), dp(c, 2), dp(c, 14), dp(c, 20));
         android.app.Dialog[] d = new android.app.Dialog[1];
-        LinearLayout g = group(c);
+        LinearLayout g = group(c), out = group(c);                 // the choices; what takes something away stands apart
+        g.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
+        out.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
         View[] rows = new View[items.length];
         boolean icons = false;
-        if (current < 0) for (String s : items) icons |= Menu.iconFor(s) != 0 && items.length <= 14;
+        if (current < 0 && lead == null) for (String s : items) icons |= Menu.iconFor(s) != 0 && items.length <= 16;
         for (int i = 0; i < items.length; i++) {
             final int k = i;
             int nl = items[i].indexOf('\n');
             String name = nl < 0 ? items[i] : items[i].substring(0, nl), hint = nl < 0 ? null : items[i].substring(nl + 1);
             String plain = name.replaceFirst("^[^\\p{L}\\p{N}(“]+", "");
-            if (current < 0 && Menu.iconFor(plain) != 0 && !plain.isEmpty()) name = plain;            // the icon stands for the sign in front of the name
-            boolean bad = current < 0 && Menu.danger(name);
-            LinearLayout r = srow(g, name, hint, null, v -> { dismiss(d[0]); then.pick(k); });
-            r.setMinimumHeight(dp(c, 52));
-            TextView nm = (TextView) ((ViewGroup) r.getChildAt(0)).getChildAt(0);
-            if (bad) nm.setTextColor(mix(0xFFE5484D, TEXT, 0.15f));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20));
-            p.rightMargin = dp(c, 14);
-            if (current >= 0) {
-                r.addView(Menu.radio(c, i == current), 0, p);
-                if (i == current) nm.setTextColor(ACCENT);
-            } else if (icons) {
-                int ic = Menu.iconFor(name);
-                r.addView(ic == 0 ? new View(c) : icon(c, ic, 20, bad ? mix(0xFFE5484D, TEXT, 0.15f) : DIM), 0, p);
+            if (current < 0 && lead == null && Menu.iconFor(plain) != 0 && !plain.isEmpty()) name = plain;     // the icon stands for the sign in front of the name
+            boolean bad = current < 0 && Menu.danger(name), on = i == current;
+            LinearLayout r = row(c);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setMinimumHeight(dp(c, icons ? 54 : 50));
+            r.setPadding(dp(c, icons || lead != null ? 8 : 12), dp(c, 7), dp(c, 12), dp(c, 7));
+            r.setBackground(press(on ? tonal() : 0x00000000, 0, dp(c, 12)));
+            r.setOnClickListener(v -> { dismiss(d[0]); then.pick(k); });
+            View front = lead != null ? lead.of(i) : icons ? Menu.badge(c, Menu.iconFor(name), bad) : null;
+            if (front != null) {
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(front.getLayoutParams() != null ? front.getLayoutParams().width : front.getMinimumWidth(), front.getLayoutParams() != null ? front.getLayoutParams().height : front.getMinimumHeight());
+                p.rightMargin = dp(c, 14);
+                r.addView(front, p);
             }
+            LinearLayout tx = col(c);
+            TextView nm = text(c, name, 15, bad ? Menu.red() : on ? onTonal() : TEXT);
+            nm.setTypeface(on ? Ui.bold() : Ui.medium());
+            tx.addView(nm);
+            if (hint != null && !hint.isEmpty()) { TextView h = text(c, hint, 12.5f, on ? mix(DIM, TEXT, 0.35f) : DIM); h.setPadding(0, dp(c, 1), 0, 0); tx.addView(h); }
+            r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (on) r.addView(icon(c, com.batchmine.pocket.R.drawable.ic_mn_check, 20, onTonal()), new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
+            r.setSelected(on);
+            (bad ? out : g).addView(r);
             rows[i] = r;
         }
         if (items.length > 12) {
-            android.widget.EditText q = new android.widget.EditText(c);
-            q.setHint("Search");
-            q.setSingleLine(true);
-            q.setTextSize(15);
-            q.setTextColor(TEXT);
-            q.setHintTextColor(DIM);
-            q.setBackground(round(CARD, dp(c, 99)));
-            q.setPadding(dp(c, 18), 0, dp(c, 18), 0);
-            q.addTextChangedListener(new android.text.TextWatcher() {
-                @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
-                @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
-                @Override public void afterTextChanged(android.text.Editable e) {
-                    String f = e.toString().trim().toLowerCase(java.util.Locale.ROOT);
-                    for (int i = 0; i < rows.length; i++) {
-                        int v = items[i].toLowerCase(java.util.Locale.ROOT).contains(f) ? View.VISIBLE : View.GONE;
-                        rows[i].setVisibility(v);
-                        int at = g.indexOfChild(rows[i]);
-                        if (at > 0) g.getChildAt(at - 1).setVisibility(v);          // the line above it
-                    }
-                }
+            View q = Kit.search(c, "", "Search", f -> {
+                String low = f.trim().toLowerCase(java.util.Locale.ROOT);
+                for (int i = 0; i < rows.length; i++) rows[i].setVisibility(items[i].toLowerCase(java.util.Locale.ROOT).contains(low) ? View.VISIBLE : View.GONE);
             });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 44));
             p.bottomMargin = dp(c, 12);
             l.addView(q, p);
         }
-        l.addView(g);
+        if (g.getChildCount() > 0) l.addView(g);
+        if (out.getChildCount() > 0) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (g.getChildCount() > 0) p.topMargin = dp(c, 10);
+            l.addView(out, p);
+        }
         android.widget.ScrollView sv = new android.widget.ScrollView(c);
         sv.addView(l);
-        d[0] = sheet(c, title, sv, items.length > 12);
+        d[0] = sheet(c, about, sv, items.length > 12);
         if (d[0].getWindow() != null) d[0].getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         if (current > 6 && current < rows.length) sv.post(() -> sv.scrollTo(0, Math.max(0, rows[current].getTop() - dp(c, 160))));        // the present one in view
     }

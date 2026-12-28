@@ -108,5 +108,6 @@ final class TvSheet {
         bl.topMargin = Ui.dp(a, 14);
         l.addView(Kit.textButton(a, "Go on here on the phone", "Go on here on the phone", true, v -> { Ui.dismiss(d[0]); if (Tv.now != null) back.run(); }), bl);
         d[0] = Ui.sheet(a, "On " + t.name(), Ui.scroll(a, l), false);
+        Guide.on(d[0], "tvplaying");
     }
 }

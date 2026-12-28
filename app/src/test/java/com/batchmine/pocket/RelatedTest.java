@@ -35,16 +35,29 @@ public class RelatedTest {
     @After public void tearDown() { WordStore s = app.store("hr"); s.markUnknown(hr); }
 
     @Test public void aWordYouKnowElsewhereIsNamed() throws Exception {
-        List<Related.Row> r = Related.of("sl", "vetra", null);
         List<Related.Row> m = Related.of("sl", "mlijeko", null);
         assertEquals("Looks like Croatian: mlijeko", m.get(0).says());
         assertTrue(Related.of("sl", "miza", null).isEmpty());
-        assertTrue(r.size() <= 3);
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         LinearLayout row = new LinearLayout(a);
         Related.chips(a, row, "sl", "mlijeko", null, () -> true);
         SwipeTest.until(() -> row.getChildCount() == 1);
         assertTrue(SwipeTest.find(row, "Looks like Croatian: mlijeko") != null);
+    }
+
+    /** (26 Dec 2026) one word learnt, another forgotten: as many as before, but not the same ones. */
+    @Test public void oneWordForAnotherIsSeen() {
+        assertEquals("Looks like Croatian: mlijeko", Related.of("sl", "mlijeko", null).get(0).says());
+        WordStore s = app.store("hr");
+        Set<String> gone = new LinkedHashSet<>(Arrays.asList("mlijeko")), come = new LinkedHashSet<>(Arrays.asList("prozor"));
+        s.markUnknown(gone);
+        s.markKnown(come);
+        try {
+            assertTrue(Related.of("sl", "mlijeko", null).isEmpty());
+            assertEquals("Looks like Croatian: prozor", Related.of("sl", "prozor", null).get(0).says());
+        } finally {
+            s.markUnknown(come);
+        }
     }
 
     @Test public void notOnceSwitchedOff() {

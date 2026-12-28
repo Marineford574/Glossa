@@ -28,10 +28,13 @@ import java.util.Set;
 final class WatchLib {
     private WatchLib() { }
 
-    static final class S extends SeriesSort.Row { PcVideos.Series s; }
+    static final class S extends SeriesSort.Row { PcVideos.Series s; Map<String, Object> pc = new HashMap<>(); }
 
     private static String find = "", tag = "", level = "";
     private static int list, shown = 60;
+
+    /** The Library, at one of its lists. */
+    static void at(int l) { reset(); list = l; }
 
     static void reset() { find = tag = level = ""; list = 0; shown = 60; }
 
@@ -48,23 +51,47 @@ final class WatchLib {
         } catch (java.security.NoSuchAlgorithmException e) { return ""; }
     }
 
-    static List<S> series(MainActivity a, List<PcVideos.Series> pcs) {
-        String lang = App.get().lang();
+    /** The PC's own list of series, by the id of each folder (its seasons' folders too). */
+    static Map<String, Map<String, Object>> library(MainActivity a, String lang) {
         PcMore.refresh("series_" + lang, "/api/series?lang=" + PcLink.enc(lang), 30 * 60000L, a::changedLater);
         Map<String, Map<String, Object>> by = new HashMap<>();
         for (Object o : Json.arr(PcMore.raw("series_" + lang).get("series"))) {
             Map<String, Object> x = Json.obj(o);
             by.put(idOf(Json.str(x.get("dir"), "")), x);
+            if (!Json.str(x.get("show"), "").isEmpty()) by.put(idOf(Json.str(x.get("show"), "")), x);
             for (String d : Json.obj(x.get("season_names")).keySet()) by.putIfAbsent(idOf(d), x);
         }
+        return by;
+    }
+
+    /** What the edit page needs to know of a series: its name, its key here and on the PC ("" = the PC does not have it), and its covers. */
+    static EditInfo.Of info(String name, Map<String, Object> pc, List<String> pics, List<String> frames, Runnable renamed) {
+        String lang = App.get().lang(), dir = Json.str(pc.get("dir"), "");
+        EditInfo.Of of = new EditInfo.Of(false, Details.seriesKey(name), lang);
+        of.first = name;
+        of.title = SeriesPage.shown(name);
+        of.pckey = dir.isEmpty() ? "" : "series:" + dir;
+        of.pc = Json.obj(pc.get("meta"));
+        of.cover = new CoverPick.Of(false, OwnCover.series(name), of.title, "", lang);
+        of.cover.pc = of.pckey;
+        of.cover.frames.addAll(frames);
+        of.pics.addAll(pics);
+        of.rename = t -> { SeriesPage.rename(name, t); renamed.run(); };
+        return of;
+    }
+
+    static List<S> series(MainActivity a, List<PcVideos.Series> pcs) {
+        String lang = App.get().lang();
+        Map<String, Map<String, Object>> by = library(a, lang);
         Map<String, Map<String, Object>> det = Details.all();
         List<S> out = new ArrayList<>();
         for (PcVideos.Series s : pcs) {
             S r = new S();
-            r.s = s; r.name = s.name; r.eps = s.eps.size(); r.done = s.done(); r.copies = s.copies(); r.last = s.touched();
+            r.s = s; r.name = SeriesPage.shown(s.name); r.eps = s.total(); r.film = s.eps.size() == 1; r.completed = s.show != null && s.show.completed; r.done = s.done(); r.copies = s.copies(); r.last = s.touched();
             for (PcVideos.Item i : s.eps) { r.size += i.size; r.begun |= i.done || i.pos > 5; }
-            Map<String, Object> x = by.get(s.key), m = det.get(Details.seriesKey(s.name));
+            Map<String, Object> x = by.get(s.key), m = det.get(Details.seriesKey(s.folder(s.next())));
             if (x != null) {
+                r.pc = x;
                 r.known = (int) Math.floor(Json.num(Json.obj(x.get("ease")).get("pct"), -1));
                 r.cards = (int) Json.num(x.get("cards"), 0);
                 if (m == null || m.isEmpty()) m = Json.obj(x.get("meta"));
@@ -146,19 +173,19 @@ final class WatchLib {
     /** "next: S1 · Ep 3", "6 episodes", "all watched". */
     static String state(PcVideos.Series s) {
         PcVideos.Item n = s.next();
-        int done = s.done();
-        return s.eps.size() == 1 ? (n.done ? "watched" : n.pos > 5 ? "at " + Ui.time(n.pos) : "film") : done >= s.eps.size() ? "all " + s.eps.size() + " watched"
-                : done == 0 && n.pos < 5 ? s.eps.size() + " episodes" : "next: " + n.label();
+        int done = s.done(), all = s.total();
+        return s.eps.size() == 1 ? (n.done ? "watched" : n.pos > 5 ? "at " + Ui.time(n.pos) : "film") : done >= all ? "all " + all + " watched" : s.finished() ? "completed"
+                : done == 0 && n.pos < 5 ? (s.seasons() ? s.show.seasons.size() + " seasons · " : "") + all + " episodes" : "next: " + n.label();
     }
 
-    private static View poster(MainActivity a, S r) {
+    static View poster(MainActivity a, S r) {
         LinearLayout c = Ui.col(a);
         FrameLayout pic = a.pcPicture(0, r.name, r.done / (float) Math.max(1, r.eps), r.s.pictures());
         FrameLayout f = new FrameLayout(a) {
             @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) * 3 / 2, MeasureSpec.EXACTLY)); }
         };
         f.addView(pic, new FrameLayout.LayoutParams(-1, -1));
-        if (r.known >= 0) f.addView(ReadLib.pill(a, r.known, false), corner(a, Gravity.BOTTOM | Gravity.END));
+        if (r.known >= 0) f.addView(Ease.corner(a, r.known), corner(a, Gravity.BOTTOM | Gravity.END));
         if (r.copies > 0) f.addView(ReadLib.badge(a, R.drawable.ic_mn_down), corner(a, Gravity.BOTTOM | Gravity.START));
         c.addView(f, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView t = Ui.text(a, r.name, 13, Ui.TEXT);
@@ -168,7 +195,7 @@ final class WatchLib {
         t.setPadding(0, Ui.dp(a, 7), 0, 0);
         c.addView(t);
         TextView s = Ui.text(a, state(r.s), 12, Ui.DIM);
-        s.setSingleLine(true);
+        Ui.oneLine(s);
         s.setEllipsize(TextUtils.TruncateAt.END);
         c.addView(s);
         return tap(a, c, r);
@@ -182,7 +209,7 @@ final class WatchLib {
     }
 
     static View wide(MainActivity a, S r) {
-        return tap(a, Kit.tile(a, a.pcPicture(96, r.name, r.done / (float) Math.max(1, r.eps), r.s.pictures()), r.name, state(r.s) + (r.copies > 0 ? " · ↓ " + r.copies : ""), null, null, true), r);
+        return tap(a, Kit.tile(a, a.pcPicture(96, r.name, r.done / (float) Math.max(1, r.eps), r.s.broad()), r.name, state(r.s) + (r.copies > 0 ? " · ↓ " + r.copies : ""), null, null, true), r);
     }
 
     private static View row(MainActivity a, S r) {
@@ -191,9 +218,9 @@ final class WatchLib {
         if (r.done > 0 && !r.finished()) bits.add(r.done + " of " + r.eps + " watched");
         if (!r.level.isEmpty()) bits.add(r.level);
         if (r.copies > 0) bits.add("↓ " + r.copies);
-        bits.add(Ui.size(r.size));
-        View end = r.known < 0 ? null : ReadLib.pill(a, r.known, false);
-        LinearLayout v = Kit.pictureRow(a, Kit.sized(a.pcPicture(0, r.name, r.done / (float) Math.max(1, r.eps), r.s.pictures()), 92, 54), r.name, TextUtils.join(" · ", bits), end, null, null);
+        View end = r.known < 0 ? null : Ease.mark(a, r.known, false);
+        if (end == null) bits.add(Ui.size(r.size));
+        LinearLayout v = Kit.pictureRow(a, Kit.sized(a.pcPicture(0, r.name, r.done / (float) Math.max(1, r.eps), r.s.broad()), 92, 54), r.name, TextUtils.join(" · ", bits), end, null, null);
         v.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 12)));
         v.setPadding(0, Ui.dp(a, 7), 0, Ui.dp(a, 7));
         return tap(a, v, r);
