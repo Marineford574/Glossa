@@ -2498,7 +2498,7 @@ public final class MainActivity extends Activity {
         List<View> ts = new ArrayList<>();
         ts.add(Kit.tool(this, R.drawable.ic_q_text, "Look up", "look up a sentence", null, v -> Lookup.open(this, null)));
         ts.add(Kit.tool(this, R.drawable.ic_pl_repeat, "Review", "lines and words that are due: hear, guess, see the answer", null, v -> Review.open(this)));
-        if (app.lang().equals("la")) ts.add(Kit.tool(this, R.drawable.ic_nav_book, "Latin by chapter", "Familia Romana from the start: each chapter's grammar and endings", null, v -> LatinPath.open(this)));
+        if (app.lang().equals("la")) ts.add(Kit.tool(this, R.drawable.ic_nav_book, "Latin plan", "Familia Romana from the start, a quarter of an hour a day: words, text, exercises", null, v -> LatinPage.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_q_school, "Grammar", "the grammar points, with what you are learning (from the PC)", null, v -> Grammar.page(this)));
         if (app.pc() != null) ts.add(Kit.tool(this, R.drawable.ic_mn_edit, "Correct my writing", "write a few sentences: the AI on the PC corrects them and says why", null, v -> Writing.open(this)));
         ts.add(Kit.tool(this, R.drawable.ic_q_states, "Word states", "your words by state: Seen, Suggested, Learning, Known, Ignored (the PC's keys 1-4 / x)", null, v -> wordStates()));

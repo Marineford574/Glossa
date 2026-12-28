@@ -134,10 +134,138 @@ at: Contents ; Search in this book
 - Search in this book :: A word or a form. Tap a result for its page.
 Two fingers make the page bigger.
 
+# latinplan = Latin plan
+group: Grammar
+on: sheet:Latin plan
+open: Words > Latin plan
+lang: la
+
+## A quarter of an hour a day
+at: Today · about 15 minutes^
+when: Today · about 15 minutes
+Three parts: words to repeat, a step of the chapter, three questions. The dots are the last seven days.
+- ?Start today | Go on with today :: Goes to the part that is not done yet.
+
+## The chapter, step by step
+at: Chapter *^
+when: Today · about 15 minutes
+Tap a step to see what it is. ✓ means done. The first one that is not done is open by itself.
+
+## Without the PC
+What you need for this chapter and the next one is on the phone. What you do goes to the PC, and to Anki, when they are on again.
+
+## Your words and your pace
+at: Your latin words .. Your pace+
+The first number is what Glossa counts as known. Choose how many chapters a week you want to do; the date moves with you.
+
+## All chapters
+at: Show all chapters ; Latin by chapter
+- Show all chapters :: How much of each chapter you still know. Tap one to go to it.
+- Latin by chapter :: The endings and the grammar of each chapter, with drills.
+
+# latinwords = Latin words, one by one
+group: Grammar
+on: latinwords
+open: Words > Latin plan > Start today
+how: Words → Latin plan → Start today
+lang: la
+
+## Did you know it?
+at: Show the meaning
+Say to yourself what the word means, then look. Be honest: that makes the count of your words right.
+- Show the meaning :: Then tap “I knew it” or “I didn't know it”.
+One you missed comes once more at the end, and again in Anki. “Undo” takes the last answer back.
+
+# latinquiz = Latin questions
+group: Grammar
+on: latinquiz
+open: Words > Latin plan > Check > Start the check
+how: Words → Latin plan → Check → Start the check
+lang: la
+
+## Answer
+at: I don't know
+Tap the right answer, or type it. Long marks, capitals and points do not matter.
+- I don't know :: Shows the answer. It counts as wrong and comes back another day.
+
+# latinnotes = Notes before a Latin chapter
+group: Grammar
+on: latinnotes
+open: Words > Latin plan > Before you read > Read the notes
+how: Words → Latin plan → Before you read → Read the notes
+lang: la
+
+## Read them once
+at: On to the text
+What the chapter is about, its new grammar, and how the Romans lived. You can come back to them at any time.
+- On to the text :: Ticks this step off.
+
+# latinnew = New words of a Latin chapter
+group: Grammar
+on: latinnew
+open: Words > Latin plan > Look through them
+how: Words → Latin plan → Words → Look through them, when a chapter has new words
+lang: la
+
+## Look through them
+Read them once before the text. You learn them in Anki.
+- ?I know it :: The word counts as known.
+
+# latinexercises = Latin exercises
+group: Grammar
+on: sheet:Exercises
+open: Words > Latin plan > Exercises > Open the exercises
+how: Words → Latin plan → Exercises → Open the exercises
+lang: la
+
+## A round or one exercise
+at: A short round^ | Start a round
+- Start a round :: Fifteen questions from all exercises, new ones first.
+- ?Try them again :: What you had wrong on another day.
+Or tap one exercise in the list. You don't have to do them all.
+
+# latinstories = Extra Latin stories
+group: Grammar
+on: sheet:Extra stories
+open: Words > Latin plan > Extra stories > Open the stories
+how: Words → Latin plan → Extra stories → Open the stories
+lang: la
+
+## Easy reading
+at: Read^
+Short stories with the grammar and the words up to this chapter. One or two are enough.
+- Read :: Opens it in the reader. :: Read *
+- ?Listen :: Your recording of it.
+- I have read it :: Ticks it off. :: I have read *
+
+# latinlisten = A Latin recording
+group: Grammar
+on: latinlisten
+open: Words > Latin plan > Listen > Play the recording
+how: Words → Latin plan → Listen → Play the recording
+lang: la
+
+## Listen without the text
+Catch who it is about and what happens. The place and the speed are kept.
+- ?Back 10 s :: Hear the last ten seconds again.
+
+# latintell = Tell a Latin chapter
+group: Grammar
+on: latintell
+open: Words > Latin plan > Retell > Tell it
+how: Words → Latin plan → Retell → Tell it
+lang: la
+
+## In your own words
+at: Check it
+Write or say three to five short Latin sentences about the chapter.
+- ?Speak :: Say a sentence; you can change what it heard.
+- Check it :: The AI on the PC corrects them. With the PC off they are kept until it is on.
+
 # latin = Latin by chapter
 group: Grammar
 on: sheet:Latin by chapter
-open: Words > Latin by chapter
+open: Words > Latin plan > Latin by chapter
 lang: la
 
 ## Familia Romana from the start
@@ -151,8 +279,8 @@ Tap a chapter for its grammar and endings. A tick means done.
 # latinchapter = A chapter of Familia Romana
 group: Grammar
 on: latinchapter
-open: Words > Latin by chapter > Go on | Start with chapter I
-how: Words → Latin by chapter → a chapter
+open: Words > Latin plan > Latin by chapter > Go on | Start with chapter I
+how: Words → Latin plan → Latin by chapter → a chapter
 lang: la
 
 ## The new endings
