@@ -248,7 +248,7 @@ public final class Player extends Activity implements Guide.Host {
         listView.setVerticalScrollBarEnabled(false);
         listView.setSelector(android.R.color.transparent);
         listView.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(android.widget.AbsListView v, int st) { if (st != SCROLL_STATE_IDLE) userScrolled = System.currentTimeMillis(); }
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int st) { if (st != SCROLL_STATE_IDLE) { userScrolled = System.currentTimeMillis(); if (glide != null) glide.cancel(); } }
             @Override public void onScroll(android.widget.AbsListView v, int a, int b, int c) { backToSign(); }
         });
         listView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) listView.post(this::listPad); });
@@ -542,8 +542,10 @@ public final class Player extends Activity implements Guide.Host {
     private void timesText(int ms) {
         if (tLeft == null) return;
         int dur = Math.max(1, video.getDuration());
-        tLeft.setText(Ui.time(ms / 1000.0));
-        tRight.setText(left(ms, dur));
+        String a = Ui.time(ms / 1000.0), b = left(ms, dur);
+        if (a.contentEquals(tLeft.getText()) && b.contentEquals(tRight.getText())) return;      // (a new text lays the whole screen out again: once a second, not at every tick)
+        tLeft.setText(a);
+        tRight.setText(b);
         if (cLeft != null) { cLeft.setText(tLeft.getText()); cRight.setText(tRight.getText()); }
     }
 
@@ -882,7 +884,19 @@ public final class Player extends Activity implements Guide.Host {
             boolean masked = pos >= lastLine && !modeShows(pos);
             boolean primed = cur && prime && pos == primeLine && ("read".equals(primePhase) || "listen".equals(primePhase));
             row.setBackground(cur && !lyr ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : pos >= stretchA && pos <= stretchB ? Ui.round(Ui.mix(Ui.BG, 0xFFF5C211, 0.13f), 0) : null);
-            body.setAlpha(!lyr || cur || curLine < 0 ? 1f : pos < curLine ? 0.38f : 0.55f);        // the PC's lyrics: what was said fades most, what comes a little less
+            float al = !lyr || cur || curLine < 0 ? 1f : pos < curLine ? 0.38f : 0.55f;            // the PC's lyrics: what was said fades most, what comes a little less
+            float sc = !lyr || cur ? 1f : LYR_SMALL;                                               // (scaled, not a smaller text: the line does not wrap anew when its turn comes)
+            String goal = pos + "|" + al + "|" + sc;
+            boolean moving = goal.equals(body.getTag()) && android.os.SystemClock.uptimeMillis() < easeEnd;      // already on its way there: only its words were filled in
+            if (!moving) {
+                body.setTag(goal);
+                body.animate().cancel();
+                if (easing) {
+                    easeEnd = android.os.SystemClock.uptimeMillis() + EASE_MS + 50;
+                    body.animate().alpha(al).scaleX(sc).scaleY(sc).setDuration(EASE_MS).setInterpolator(SOFT).start();
+                    if (cur && row.getBackground() != null) android.animation.ObjectAnimator.ofInt(row.getBackground(), "alpha", 0, 255).setDuration(EASE_MS).start();
+                } else { body.setAlpha(al); body.setScaleX(sc); body.setScaleY(sc); }
+            }
             boolean marked = Marks.isMarked(file.getName(), c.start);
             time.setVisibility(!lst && (marked || cur && !lyr) ? View.VISIBLE : View.GONE);
             side0.setText((marked ? "★ " : "") + Ui.time(c.start));
@@ -890,9 +904,9 @@ public final class Player extends Activity implements Guide.Host {
             time.setText((marked ? "★ " : "") + Ui.time(c.start));
             time.setTextColor(cur ? Ui.ACCENT : Ui.DIM);
             tx.setTypeface(lyr ? Ui.bold() : android.graphics.Typeface.DEFAULT);
-            tx.setTextSize(lyr ? listSp * (cur ? 1.5f : 1.25f) : cur && "line".equals(layout()) ? listSp + 7 : listSp);
+            tx.setTextSize(lyr ? listSp * 1.5f : cur && "line".equals(layout()) ? listSp + 7 : listSp);
             tx.setTextColor(cur ? Ui.TEXT : Ui.mix(Ui.BG, Ui.TEXT, 0.75f));
-            tr.setTextSize(Math.max(12, lyr && cur ? listSp : listSp - 3));
+            tr.setTextSize(Math.max(12, lyr ? listSp : listSp - 3));
             String t = cur ? withGloss(trFor(c), pos) : trFor(c);
             if (masked && !primed) {
                 tx.setText("· · ·");
@@ -907,12 +921,7 @@ public final class Player extends Activity implements Guide.Host {
                 CharSequence sp = spanCache.get(pos);
                 if (sp == null) {
                     tx.setText(c.text);
-                    final int p = pos;
-                    app.bg(() -> {
-                        CharSequence cs = col.spans(c.text, (word, start, end, text) -> tapped(word, start, text, c));
-                        spanCache.put(p, cs);
-                        app.post(() -> { if (lines() && !isFinishing()) adapter.notifyDataSetChanged(); });
-                    });
+                    loadSpans(pos);
                 } else tx.setText(sp);
                 tr.setText(t);
                 tr.setVisibility(t.isEmpty() || hideTr || (cur && !trShows()) ? View.GONE : View.VISIBLE);
@@ -929,12 +938,53 @@ public final class Player extends Activity implements Guide.Host {
         }
     }
 
-    /** The list follows the line being said, unless you scrolled it yourself a moment ago. */
-    private void followLine(int i) {
+    // ---------------------------------------------------------------- the list glides from line to line (28 Dec 2026). Before, every line
+    // built the whole list again and ListView's own ride counted as "you scrolled it", so the list then stood still for five seconds.
+    private static final float LYR_SMALL = 1.25f / 1.5f;      // the lines around the one being said (Lyrics)
+    private static final int EASE_MS = 260, GLIDE_MS = 420;
+    private static final android.view.animation.Interpolator SOFT = new android.view.animation.PathInterpolator(0.25f, 0.1f, 0.2f, 1f);
+    private boolean easing;                              // the rows drawn now go softly to their new look
+    private long easeEnd;
+    private android.animation.ValueAnimator glide;
+    private final java.util.Set<Integer> spanAsked = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The coloured words of line P, made in the background; only its own row is drawn again. */
+    private void loadSpans(int p) {
+        if (p < 0 || p >= main.size() || spanCache.containsKey(p) || !spanAsked.add(p)) return;
+        Subs.Cue c = main.get(p);
+        app.bg(() -> {
+            try { spanCache.put(p, col.spans(c.text, (word, start, end, text) -> tapped(word, start, text, c))); }
+            finally { spanAsked.remove(p); }
+            app.post(() -> { if (lines() && !isFinishing()) redraw(p, p); });
+        });
+    }
+
+    /** Draws the rows of lines A to B again where they stand. */
+    private void redraw(int a, int b) {
+        int first = listView.getFirstVisiblePosition();
+        for (int k = 0; k < listView.getChildCount(); k++) {
+            int pos = first + k;
+            if (pos >= a && pos <= b && pos < adapter.getCount()) adapter.getView(pos, listView.getChildAt(k), listView);
+        }
+    }
+
+    /** The list follows the line being said, unless you scrolled it yourself a moment ago. In a pause the last line stays lit. AFRESH: draw every row again. */
+    private void followLine(int i, boolean afresh) {
+        int was = curLine;
+        if (i < 0) {
+            double t = video.getCurrentPosition() / 1000.0 - delay;
+            while (i + 1 < main.size() && main.get(i + 1).start <= t) i++;
+        }
         curLine = i;
-        adapter.notifyDataSetChanged();
+        if (afresh) adapter.notifyDataSetChanged();
+        else if (was != i) {
+            easing = true;
+            try { if (was < 0 || i < 0) redraw(0, main.size()); else redraw(Math.min(was, i), Math.max(was, i)); }
+            finally { easing = false; }
+        }
+        for (int k = 1; k <= 8; k++) loadSpans(Math.max(0, i) + k);          // ready before they come into view
         newWordsText();
-        if (follow && i >= 0 && System.currentTimeMillis() - userScrolled > 5000) toLine(false);
+        if (follow && i >= 0 && (afresh || was != i) && System.currentTimeMillis() - userScrolled > 5000) toLine(false);
         backToSign();
     }
 
@@ -944,12 +994,36 @@ public final class Player extends Activity implements Guide.Host {
     private void toLine(boolean now) {
         int i = curLine >= 0 ? curLine : lastLine;
         if (i < 0 || i >= main.size() || listView.getHeight() == 0) return;
-        int first = listView.getFirstVisiblePosition(), last = listView.getLastVisiblePosition(), h0 = listView.getHeight();
-        View row = i >= first && i <= last ? listView.getChildAt(i - first) : null;
-        int off = "lyrics".equals(look) ? (int) ((h0 - (row == null ? Ui.dp(this, 90) : row.getHeight())) * 0.42f) : h0 / 4;
-        off -= listView.getPaddingTop();
-        if (i < first - 12 || i > last + 12) listView.setSelectionFromTop(i, off);
-        else listView.smoothScrollToPositionFromTop(i, off, now ? 180 : 280);
+        int first = listView.getFirstVisiblePosition(), last = listView.getLastVisiblePosition();
+        if (glide != null) glide.cancel();
+        if (i < first - 12 || i > last + 12) { listView.setSelectionFromTop(i, lineTop(null) - listView.getPaddingTop()); return; }
+        float[] done = {0};
+        glide = android.animation.ValueAnimator.ofFloat(0, 1).setDuration(now ? 220 : GLIDE_MS);
+        glide.setInterpolator(SOFT);
+        glide.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            if (f <= done[0]) return;
+            listView.scrollListBy(Math.round(wayTo(i) * (f - done[0]) / (1 - done[0])));       // (what is left is measured each time: rows may grow or shrink on the way)
+            done[0] = f;
+            if (f >= 1 && (i < listView.getFirstVisiblePosition() || i > listView.getLastVisiblePosition())) listView.setSelectionFromTop(i, lineTop(null) - listView.getPaddingTop());
+        });
+        glide.start();
+    }
+
+    /** Where the top of the line being said belongs in the list. */
+    private int lineTop(View row) {
+        int h0 = listView.getHeight();
+        return "lyrics".equals(look) ? (int) ((h0 - (row == null ? Ui.dp(this, 90) : row.getHeight())) * 0.42f) : h0 / 4;
+    }
+
+    /** How far line I still is from its place (a guess while it is out of view). */
+    private int wayTo(int i) {
+        int n = listView.getChildCount(), first = listView.getFirstVisiblePosition();
+        if (n == 0) return 0;
+        View a = listView.getChildAt(0), z = listView.getChildAt(n - 1);
+        if (i >= first && i < first + n) { View row = listView.getChildAt(i - first); return row.getTop() - lineTop(row); }
+        int each = Math.max(1, (z.getBottom() - a.getTop()) / n);
+        return (i < first ? a.getTop() - (first - i) * each : z.getBottom() + (i - first - n) * each) - lineTop(null);
     }
 
     /** "Back to the line" shows when you scrolled the line being said out of sight. */
@@ -1084,7 +1158,7 @@ public final class Player extends Activity implements Guide.Host {
                 unkN.put(k, n);
                 got = true;
             }
-            if (got) app.post(() -> { if (!isFinishing()) { shown = -2; if (lines()) adapter.notifyDataSetChanged(); newWordsText(); } });
+            if (got) app.post(() -> { if (!isFinishing()) { if (lines()) redraw(f, f + 5); else shown = -2; newWordsText(); } });       // (only their own rows: this comes at nearly every line)
         });
     }
 
@@ -2143,7 +2217,7 @@ public final class Player extends Activity implements Guide.Host {
             int i = Subs.at(main, t - delay);
             manyLines(i, t, pos);
             if (prime && loopUntil < 0) primeStep(i, t);
-            if (i != shown) { autoMine(shown); shown = i; showLine(i); }
+            if (i != shown) { boolean afresh = shown == -2; autoMine(shown); shown = i; showLine(i, afresh); }
             if (karaoke && i >= 0) karaokeStep(i, t - delay);
             if (needsCounts()) qualify(Math.max(0, i));
             String apm = app.prefs().getString(lk("pause_mode"), "off");      // Auto-pause of the settings (off / i1 / unknown / all), besides the modes
@@ -2167,14 +2241,25 @@ public final class Player extends Activity implements Guide.Host {
         } catch (RuntimeException e) {
             if (!tickFailed) { tickFailed = true; app.report("Player: showing a line", e); Ui.toast(this, "This line could not be shown: the details are in Settings → Problem report"); }
         }
-        h.postDelayed(ticker, 120);
+        h.postDelayed(ticker, nextTick());
     }
 
-    private void showLine(int i) {
+    /** 120 ms, or sooner when a line begins or ends before that: it then changes on time. */
+    private long nextTick() {
+        if (video == null || !video.isPlaying() || main.isEmpty()) return 120;
+        double t = video.getCurrentPosition() / 1000.0 - delay, next = t + 1;
+        int i = Subs.at(main, t);
+        if (i >= 0) next = Math.min(next, main.get(i).end);
+        for (Subs.Cue c : main) if (c.start > t) { next = Math.min(next, c.start); break; }
+        float sp = gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed;
+        return Math.max(16, Math.min(120, (long) Math.ceil((next - t) * 1000 / Math.max(0.1f, sp)) + 5));
+    }
+
+    private void showLine(int i, boolean afresh) {
         if (i >= 0) lastLine = i;
         if (lines()) {
             if (i >= 0) markIcon(Marks.isMarked(file.getName(), main.get(i).start));
-            followLine(i);
+            followLine(i, afresh);
             return;
         }
         if (i < 0) { subText.setVisibility(View.GONE); trText.setVisibility(View.GONE); return; }
@@ -2190,11 +2275,15 @@ public final class Player extends Activity implements Guide.Host {
             trText.setVisibility("read".equals(primePhase) && tr0.length() > 0 ? View.VISIBLE : View.GONE);
             return;
         }
-        final String text = c.text;
-        app.bg(() -> {
-            CharSequence s = col.spans(text, (word, start, end, tx) -> tapped(word, start, tx, c));
+        CharSequence ready = afresh ? null : spanCache.get(i);
+        if (ready != null) { if (!modeHides) { subText.setText(ready); subText.setVisibility(View.VISIBLE); } }      // made ahead: text and translation change together
+        else app.bg(() -> {
+            CharSequence s = col.spans(c.text, (word, start, end, tx) -> tapped(word, start, tx, c));
+            spanCache.put(i, s);
             app.post(() -> { if (shown == i && !hs && modeShows(i)) { subText.setText(s); subText.setVisibility(View.VISIBLE); } });
         });
+        loadSpans(i + 1);
+        loadSpans(i + 2);
         String tr = withGloss(trFor(c), i);
         trText.setText(tr);
         trText.setVisibility(tr.length() > 0 && !hideTr && trShows() ? View.VISIBLE : View.GONE);
@@ -3091,6 +3180,7 @@ public final class Player extends Activity implements Guide.Host {
     @Override protected void onDestroy() {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
+        if (glide != null) glide.cancel();
         nod.stop();
         if (video != null) video.release();
         scrubEx.execute(() -> { try { if (scrubR != null) scrubR.release(); } catch (Exception ignored) { } });
