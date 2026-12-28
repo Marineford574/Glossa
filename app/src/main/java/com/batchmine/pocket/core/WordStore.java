@@ -16,7 +16,9 @@ import java.util.Set;
 /**
  * What you know in one language, on the phone: the known-word list and card states that came from the PC, what you
  * changed here since the last sync (marked known / unknown, looked up), the words you saved, and the cards waiting for
- * the PC. Kept in one JSON file per language (words_LANG.json), written whole after each change.
+ * the PC. Kept in one JSON file per language (words_LANG.json), written whole after a sync. What you do in between (every
+ * word you tap) is one line more in words_LANG.log, which belongs to that JSON file and is read on top of it (26 Dec 2026:
+ * the whole file, half a megabyte, was written for every tap).
  *
  * Colour states are the PC's: k known, y learning, n new card, c has a card, s saved, m card made, e looked up before,
  * u unknown, "" no colour (names and junk).
@@ -38,15 +40,23 @@ public final class WordStore {
     private final Map<String, String> levels = new HashMap<>();             // word states from the PC: 1 Seen, 2 Suggested, 3 Learning, 4 Known, x ignored
     private final Map<String, String> levelAdd = new LinkedHashMap<>();     // set here, not sent yet ("0" = back to new)
     private long pulled = 0;
+    private static final int LOG_MOST = 400;                                // lines, then the whole file is written again
+    private final File log;
+    private String id = "";                                                 // of the JSON file as it is on the disk; the log begins with it
+    private int logged = -1;                                                // lines in the log; -1: none that belongs to the file
+    private boolean replaying;
 
     public WordStore(File dir, String lang) {
         this.lang = lang;
         this.file = new File(dir, "words_" + lang + ".json");
-        load();
+        this.log = new File(dir, "words_" + lang + ".log");
+        boolean lost = load();
+        replay(lost);
     }
 
-    private synchronized void load() {
-        if (!file.isFile()) return;
+    /** -> true: there was a file and it could not be read. */
+    private synchronized boolean load() {
+        if (!file.isFile()) return false;
         try {
             Map<String, Object> m = Json.obj(Json.parse(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)));
             for (Object w : Json.arr(m.get("known"))) known.add(Json.str(w, ""));
@@ -62,6 +72,8 @@ public final class WordStore {
             for (Map.Entry<String, Object> e : Json.obj(m.get("levels")).entrySet()) levels.put(e.getKey(), Json.str(e.getValue(), ""));
             for (Map.Entry<String, Object> e : Json.obj(m.get("level_add")).entrySet()) levelAdd.put(e.getKey(), Json.str(e.getValue(), ""));
             pulled = (long) Json.num(m.get("pulled"), 0);
+            id = Json.str(m.get("id"), "");
+            return false;
         } catch (IOException | RuntimeException e) {
             // Damaged (cut off while being written?): keep it aside so it is not overwritten by an empty list, and go on.
             //noinspection ResultOfMethodCallIgnored
@@ -71,15 +83,88 @@ public final class WordStore {
                 try {
                     Json.obj(Json.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8)));
                     if (tmp.renameTo(file)) { known.clear(); cards.clear(); knownAdd.clear(); knownDel.clear(); seen.clear(); seenAdd.clear();
-                        mined.clear(); saved.clear(); savedWords = null; pending.clear(); load(); }
+                        mined.clear(); saved.clear(); savedWords = null; pending.clear(); return load(); }
                 } catch (IOException | RuntimeException ignored) { }
             }
+            return true;
         }
     }
 
+    /** What was done since the file was written. A log of another file (it was replaced by a backup, or written whole just before the app was closed) says nothing. */
+    private synchronized void replay(boolean lost) {
+        if (!log.isFile()) return;
+        List<String> lines;
+        try { lines = java.util.Arrays.asList(new String(Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8).split("\n", -1)); }
+        catch (IOException e) { return; }
+        boolean whole = true;
+        int n = 0;
+        replaying = true;
+        try {
+            Map<String, Object> head = Json.obj(Json.parse(lines.get(0)));
+            if (!lost && (id.isEmpty() || !id.equals(Json.str(head.get("of"), "")))) return;
+            for (int i = 1; i < lines.size(); i++) {
+                if (i == lines.size() - 1) { whole = lines.get(i).isEmpty(); break; }        // every line ends with \n: what comes after the last one was cut off
+                again(Json.obj(Json.parse(lines.get(i))));
+                n++;
+            }
+        } catch (RuntimeException e) { whole = false; }
+        finally { replaying = false; }
+        logged = n;
+        if (lost || !whole) save();
+    }
+
+    private void again(Map<String, Object> o) {
+        Object a = o.get("a");
+        String s = Json.str(a, "");
+        switch (Json.str(o.get("do"), "")) {
+            case "known": markKnown(words(a)); break;
+            case "unknown": markUnknown(words(a)); break;
+            case "level": setLevel(words(a), Json.str(o.get("to"), "")); break;
+            case "seen": lookedUp(s); break;
+            case "save": saveWord(Json.obj(a)); break;
+            case "unsave": unsave(s); break;
+            case "mined": addMined(s); break;
+            case "unmined": removeMined(s); break;
+            case "card": addCard(Json.obj(a)); break;
+            case "uncard": removePending(s); break;
+            default: break;
+        }
+    }
+
+    private static Set<String> words(Object a) {
+        Set<String> out = new LinkedHashSet<>();
+        for (Object w : Json.arr(a)) out.add(Json.str(w, ""));
+        return out;
+    }
+
+    /** One thing you did, kept as a line of the log (the whole file when that is not possible, or the log has become long). */
+    private void note(String what, Object a, String to) {
+        if (replaying) return;
+        if (id.isEmpty() || !file.isFile() || logged >= LOG_MOST) { save(); return; }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("do", what);
+        m.put("a", a);
+        if (to != null) m.put("to", to);
+        String line = Json.write(m) + "\n";
+        if (logged < 0) line = Json.write(java.util.Collections.singletonMap("of", id)) + "\n" + line;
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(log, logged >= 0)) {
+            o.write(line.getBytes(StandardCharsets.UTF_8));
+            logged = Math.max(logged, 0) + 1;
+        } catch (IOException e) { save(); }
+    }
+
+    private void note(String what, Object a) { note(what, a, null); }
+
+    /** Everything into the one file, for a backup. */
+    public synchronized void settle() { if (logged > 0) save(); }
+
     public synchronized void save() {
+        if (replaying) return;
+        String was = id;
+        id = Long.toString(System.currentTimeMillis(), 36) + "-" + Long.toString((long) (Math.random() * 1e9), 36);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("lang", lang);
+        m.put("id", id);
         m.put("pulled", pulled);
         m.put("known", new ArrayList<>(known));
         m.put("cards", new LinkedHashMap<>(cards));
@@ -97,7 +182,10 @@ public final class WordStore {
             File tmp = new File(file.getPath() + ".tmp");
             Files.write(tmp.toPath(), Json.write(m).getBytes(StandardCharsets.UTF_8));
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file); }
-        } catch (IOException ignored) { }
+            //noinspection ResultOfMethodCallIgnored
+            log.delete();                                                    // (left behind, it would not count: it begins with the id of the file before)
+            logged = -1;
+        } catch (IOException e) { id = was; logged = LOG_MOST; }            // (no room left: the file before and its log still stand; the log may end in half a line, so nothing more goes into it and every change tries the whole file)
     }
 
     // ---------------------------------------------------------------- colour
@@ -170,7 +258,7 @@ public final class WordStore {
             if (lv.equals("4")) { knownAdd.add(k); knownDel.remove(k); }
             else if (!lv.equals("x") && isKnown(k) && !cards.containsKey(k)) { knownAdd.remove(k); if (known.contains(k)) knownDel.add(k); }
         }
-        save();
+        note("level", new ArrayList<Object>(words), lv);
     }
 
     public synchronized int levelCount(String v) {
@@ -193,19 +281,19 @@ public final class WordStore {
     // ---------------------------------------------------------------- changes made on the phone
     public synchronized void markKnown(Set<String> words) {
         for (String w : words) { w = w.toLowerCase(); knownDel.remove(w); if (!known.contains(w)) knownAdd.add(w); }
-        save();
+        note("known", new ArrayList<Object>(words));
     }
 
     public synchronized void markUnknown(Set<String> words) {
         for (String w : words) { w = w.toLowerCase(); knownAdd.remove(w); if (known.contains(w)) knownDel.add(w); }
-        save();
+        note("unknown", new ArrayList<Object>(words));
     }
 
     public synchronized void lookedUp(String word) {
         word = word.toLowerCase();
         seen.merge(word, 1, Integer::sum);
         seenAdd.merge(word, 1, Integer::sum);
-        save();
+        note("seen", word);
     }
 
     public synchronized void saveWord(Map<String, Object> item) {
@@ -213,20 +301,20 @@ public final class WordStore {
         saved.removeIf(x -> Json.str(x.get("word"), "").equalsIgnoreCase(w));
         saved.add(0, item);
         savedWords = null;
-        save();
+        note("save", item);
     }
 
-    public synchronized void unsave(String word) { saved.removeIf(x -> Json.str(x.get("word"), "").equalsIgnoreCase(word)); savedWords = null; save(); }
+    public synchronized void unsave(String word) { saved.removeIf(x -> Json.str(x.get("word"), "").equalsIgnoreCase(word)); savedWords = null; note("unsave", word); }
 
     public synchronized List<Map<String, Object>> saved() { return new ArrayList<>(saved); }
 
     /** Whether the word had no card before. */
-    public synchronized boolean addMined(String word) { boolean fresh = mined.add(word.toLowerCase()); save(); return fresh; }
+    public synchronized boolean addMined(String word) { boolean fresh = mined.add(word.toLowerCase()); note("mined", word); return fresh; }
 
     public synchronized boolean hasNoCard(String word) { return !mined.contains(word.toLowerCase()); }
 
     /** Its only card was taken back. */
-    public synchronized void removeMined(String word) { mined.remove(word.toLowerCase()); save(); }
+    public synchronized void removeMined(String word) { mined.remove(word.toLowerCase()); note("unmined", word); }
 
     /** A card the PC makes when you sync (video line or sentence with the word); returns its id. */
     public synchronized String addPending(Map<String, Object> card) {
@@ -234,15 +322,19 @@ public final class WordStore {
         card.put("id", id);
         card.put("lang", lang);
         card.put("made", System.currentTimeMillis());
+        addCard(card);
+        return id;
+    }
+
+    private void addCard(Map<String, Object> card) {
         pending.add(card);
         mined.add(Json.str(card.get("word"), "").toLowerCase());
-        save();
-        return id;
+        note("card", card);
     }
 
     public synchronized List<Map<String, Object>> pending() { return new ArrayList<>(pending); }
 
-    public synchronized void removePending(String id) { pending.removeIf(x -> id.equals(x.get("id"))); save(); }
+    public synchronized void removePending(String id) { pending.removeIf(x -> id.equals(x.get("id"))); note("uncard", id); }
 
     public synchronized int knownCount() {
         Set<String> s = new HashSet<>(known);

@@ -90,6 +90,7 @@ final class AutoBackup {
                 try {
                     Map<String, Object> prefs = new LinkedHashMap<>(sp().getAll());
                     prefs.keySet().removeIf(AutoBackup::own);
+                    app.settleStores();
                     try (OutputStream o = Files.newOutputStream(zip.toPath())) { Backup.write(o, prefs, folders()); }
                     store(app.getContentResolver(), zip);
                 } finally { //noinspection ResultOfMethodCallIgnored

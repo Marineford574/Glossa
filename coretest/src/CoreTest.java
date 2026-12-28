@@ -197,6 +197,70 @@ public class CoreTest {
     check("series: the lists", Arrays.equals(m, new int[]{6, 2, 3, 1, 0}), Arrays.toString(m));
   }
 
+  /** The word file is written whole at a sync; what is done in between is a line in its log (26 Dec 2026). */
+  static void wordLog(File dir) throws Exception {
+    Dict.deleteTree(dir); dir.mkdirs();
+    File json = new File(dir, "words_it.json"), log = new File(dir, "words_it.log");
+    Map<String,Object> pc = new LinkedHashMap<>(); pc.put("known", Arrays.asList("casa","andare","re")); pc.put("cards", Collections.singletonMap("tornare","young")); pc.put("seen", Collections.singletonMap("volta", 2));
+    pc.put("levels", Collections.singletonMap("mare", "1"));
+    WordStore s = new WordStore(dir, "it");
+    s.pulled(pc);
+    byte[] base = java.nio.file.Files.readAllBytes(json.toPath());
+    s.lookedUp("Acqua"); s.lookedUp("acqua"); s.markKnown(new HashSet<>(Arrays.asList("Fresca","dopo"))); s.markUnknown(Collections.singleton("re"));
+    s.setLevel(Collections.singleton("mare"), "3"); s.setLevel(Collections.singleton("sole"), "4"); s.setLevel(Collections.singleton("casa"), "0");
+    Map<String,Object> it = new LinkedHashMap<>(); it.put("word","luna"); it.put("sentence","Prima riga\nseconda \"riga\""); it.put("t", 1766700000000L); s.saveWord(it);
+    Map<String,Object> gone = new LinkedHashMap<>(); gone.put("word","via"); s.saveWord(gone); s.unsave("via");
+    s.addMined("Stella"); s.addMined("no"); s.removeMined("no");
+    Map<String,Object> c1 = new LinkedHashMap<>(); c1.put("word","luna"); c1.put("sentence","La luna."); String keep = s.addPending(c1);
+    Map<String,Object> c2 = new LinkedHashMap<>(); c2.put("word","sera"); s.removePending(s.addPending(c2));
+    check("word log: a tap does not write the whole file", Arrays.equals(base, java.nio.file.Files.readAllBytes(json.toPath())) && log.isFile(), log.length());
+    WordStore b = new WordStore(dir, "it");
+    String want = Json.write(s.outgoing());
+    check("word log: all of it is back after a restart", Json.write(b.outgoing()).equals(want) && b.knownWords().equals(s.knownWords()) && b.pending().size()==1 && keep.equals(b.pending().get(0).get("id"))
+        && b.saved().size()==1 && b.saved().get(0).get("sentence").equals(it.get("sentence")) && !b.hasNoCard("stella") && b.hasNoCard("no") && b.level("mare").equals("3"), Json.write(b.outgoing()) + " / " + want);
+    b.lookedUp("altro");
+    check("word log: goes on after a restart", new WordStore(dir, "it").outgoing().equals(b.outgoing()), "");
+    byte[] l = java.nio.file.Files.readAllBytes(log.toPath());
+    java.nio.file.Files.write(log.toPath(), Arrays.copyOf(l, l.length - 5));                         // the phone went off while a line was written
+    WordStore cut = new WordStore(dir, "it");
+    check("word log: a line cut off loses only itself", Json.write(cut.outgoing()).equals(want) && !log.exists() && new WordStore(dir, "it").outgoing().equals(cut.outgoing()), Json.write(cut.outgoing()));
+    cut.lookedUp("poi");
+    byte[] old = java.nio.file.Files.readAllBytes(log.toPath());
+    cut.settle();
+    check("word log: into the file for a backup", !log.exists() && new WordStore(dir, "it").outgoing().equals(cut.outgoing()), "");
+    java.nio.file.Files.write(log.toPath(), old);                                                    // closed between the file and the end of its log
+    check("word log: never counted twice", new WordStore(dir, "it").outgoing().equals(cut.outgoing()), "");
+    // a backup holds the words without a log, and what was done after it does not come back with it
+    Map<String,File> folders = Collections.singletonMap("words", dir);
+    String then = Json.write(cut.outgoing());
+    java.io.ByteArrayOutputStream zip = new java.io.ByteArrayOutputStream();
+    Backup.write(zip, new LinkedHashMap<String,Object>(), folders);
+    WordStore after = new WordStore(dir, "it"); after.lookedUp("dopobackup");
+    Backup.read(new java.io.ByteArrayInputStream(zip.toByteArray()), folders, null);
+    check("word log: a restore is the backup alone", Json.write(new WordStore(dir, "it").outgoing()).equals(then), "");
+    after.lookedUp("vecchio");                                                                       // a screen still holding the words of before the restore
+    check("word log: an old screen does not spoil it", Json.write(new WordStore(dir, "it").outgoing()).equals(then), "");
+    // a damaged file: what was done since is still there
+    WordStore d = new WordStore(dir, "it"); d.lookedUp("salvo");
+    java.nio.file.Files.write(json.toPath(), "{\"lang\": \"it\", \"kno".getBytes());
+    new File(json.getPath() + ".tmp").delete();
+    check("word log: outlives a damaged file", Json.write(new WordStore(dir, "it").outgoing()).contains("salvo"), "");
+    // the phone is full for a while: half a line gets into the log, nothing else can be written; what is done once there is room again stays
+    WordStore full = new WordStore(dir, "it"); full.lookedUp("vorher");
+    byte[] half = java.nio.file.Files.readAllBytes(log.toPath());
+    log.delete(); log.mkdir();
+    File tmp = new File(json.getPath() + ".tmp"); tmp.mkdir();
+    full.lookedUp("voll");
+    log.delete(); tmp.delete();
+    java.io.ByteArrayOutputStream torn = new java.io.ByteArrayOutputStream(); torn.write(half); torn.write("{\"do\":\"se".getBytes());
+    java.nio.file.Files.write(log.toPath(), torn.toByteArray());
+    full.lookedUp("nachher1"); full.lookedUp("nachher2");
+    check("word log: nothing is lost after the phone was full", new WordStore(dir, "it").outgoing().equals(full.outgoing()) && Json.write(full.outgoing()).contains("voll"), Json.write(new WordStore(dir, "it").outgoing()));
+    WordStore many = new WordStore(dir, "it");
+    for (int i = 0; i < 1000; i++) many.lookedUp("w" + i);
+    check("word log: never grows long", java.nio.file.Files.readAllLines(log.toPath()).size() <= 401 && new WordStore(dir, "it").outgoing().equals(many.outgoing()), "");
+  }
+
   public static void main(String[] a) throws Exception {
     String d = "coretest/";
     List<Subs.Cue> c = Subs.parse(new String(Files.readAllBytes(Paths.get(d+"s.srt")), "UTF-8"));
@@ -243,6 +307,7 @@ public class CoreTest {
     check("pull keeps unsent phone changes", s.isKnown("dopo") && s.isKnown("fresca") && s.state(Collections.singleton("acqua"),"acqua",true).equals("e"), s.outgoing());
     WordStore s2 = new WordStore(sd, "it");
     check("store: saved to disk", s2.isKnown("dopo") && s2.knownCount()==s.knownCount(), s2.knownCount());
+    wordLog(new File(d+"wordlog"));
     check("pc link parsed", PcLink.parse("http://192.168.1.5:8780/?t=abc_DEF-1").base.equals("http://192.168.1.5:8780") && PcLink.parse("http://x:1/?t=abc").token.equals("abc") && PcLink.parse("nope")==null, "");
     // series from file names
     String[][] eps = {
