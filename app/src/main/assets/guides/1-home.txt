@@ -65,6 +65,13 @@ when: I have
 Say how much time you have and Glossa makes a plan of it: reviews first, then some grammar, reading and watching.
 Its card then shows the step you are at. Start opens it, Skip leaves it out.
 
+## A line from your shows
+at: #homeline
+when: #homeline
+A line of a video on this phone with a word that keeps coming up and has no card yet, another one each day.
+Tap it to look the word up and make a card.
+- Hear the line :: Plays the video from there.
+
 ## Your goals
 at: Your goals today+
 when: Your goals today
@@ -101,6 +108,12 @@ at: What to read next+
 when: What to read next
 Books that suit what you know now.
 - More :: All readers and classics.
+
+## How Home looks
+at: #homelook
+when: #homelook
+The same things in three looks. Tap a name to see it.
+- Keep this one :: Takes this bar away. Later you change the look in Settings → Look → Home page.
 
 ## Continue from the PC
 at: Continue from the PC+

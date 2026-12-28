@@ -39,8 +39,26 @@ final class Thumbs {
         });
     }
 
-    private static Bitmap load(File video) {
-        File f = file(video);
+    /** The same picture for a large place: cut again, as wide as the screen, and kept beside the small one. */
+    static void large(ImageView view, File video) {
+        into(view, video);                                         // the small one stands there meanwhile
+        String key = video.getName(), big = key + " large";
+        Bitmap m = MEM.get(big);
+        if (m != null) { view.setImageDrawable(new Pic(m)); return; }
+        if (BAD.contains(big)) return;
+        App app = App.get();
+        app.bg(() -> {
+            Bitmap b = load(video, new File(app.dir("thumbs"), "large_" + file(video).getName()), 1080);
+            if (b == null) { BAD.add(big); return; }
+            if (MEM.keySet().stream().filter(k -> k.endsWith(" large")).count() > 3) MEM.keySet().removeIf(k -> k.endsWith(" large"));      // a few at a time: they are large in memory too
+            MEM.put(big, b);
+            app.post(() -> { if (key.equals(view.getTag())) { view.setTag(big); view.setImageDrawable(new Pic(b)); } });
+        });
+    }
+
+    private static Bitmap load(File video) { return load(video, file(video), 360); }
+
+    private static Bitmap load(File video, File f, int w) {
         if (f.isFile() && f.length() > 0) {
             Bitmap b = BitmapFactory.decodeFile(f.getPath());
             if (b != null) return b;
@@ -54,7 +72,7 @@ final class Thumbs {
             try { us = Long.parseLong(d) * 250; } catch (RuntimeException ignored) { }          // a quarter of the way in (ms -> us)
             Bitmap b = r.getFrameAtTime(Math.min(us, 600_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
             if (b == null) return null;
-            int w = 360, h = Math.max(1, b.getHeight() * w / Math.max(1, b.getWidth()));
+            int h = Math.max(1, b.getHeight() * w / Math.max(1, b.getWidth()));
             Bitmap s = Bitmap.createScaledBitmap(b, w, h, true);
             if (s != b) b.recycle();
             try (FileOutputStream o = new FileOutputStream(f)) { s.compress(Bitmap.CompressFormat.JPEG, 80, o); } catch (IOException ignored) { }

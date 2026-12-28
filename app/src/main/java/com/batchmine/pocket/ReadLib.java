@@ -245,6 +245,7 @@ final class ReadLib {
         card.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 14));
         Covers.Cover pic = Covers.of(a, b.id, b.title, b.author, 96, 144);
         pic.onTint(c -> card.setBackground(tinted(a, c)));
+        Ui.lift(card, 5); Ui.lift(pic, 6);
         card.addView(pic);
         LinearLayout t = Ui.col(a);
         t.setPadding(Ui.dp(a, 16), 0, 0, 0);

@@ -362,11 +362,47 @@ public final class Ui {
     /** A shape with a pressed state: COLOR, a little darker / lighter while the finger is on it (like :hover on the PC). */
     public static android.graphics.drawable.Drawable press(int color, int border, float radius) {
         // Material 3 (14 Dec 2026): a ripple of the text colour spreads from the finger over the shape (it was a flat colour change)
-        GradientDrawable off = round(color, radius);
+        GradientDrawable off = color == CARD && border == 0 ? raised(radius) : color == ACCENT && border == 0 ? shine(radius) : round(color, radius);
         if (border != 0) off.setStroke(Math.max(1, Math.round(radius > 0 ? 2.5f : 1)), border);
         GradientDrawable mask = round(0xFFFFFFFF, radius);
         int ripple = (TEXT & 0x00FFFFFF) | (LIGHT ? 0x1F000000 : 0x29000000);
         return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ripple), off, mask);
+    }
+
+    // ---------------------------------------------------------------- depth (28 Dec 2026: the user found the app "a bit flat")
+    /** A card that stands off the page: lighter at the top than at the foot, with a fine edge that catches the light. */
+    static GradientDrawable raised(float radius) {
+        int hi = LIGHT ? mix(CARD, 0xFFFFFFFF, 0.7f) : mix(CARD, TEXT, 0.085f), lo = LIGHT ? CARD : mix(CARD, TEXT, 0.03f);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{hi, lo});
+        g.setCornerRadius(radius);
+        g.setStroke(2, LIGHT ? mix(lo, TEXT, 0.05f) : mix(hi, TEXT, 0.07f));
+        return g;
+    }
+
+    /** A button in the theme's colour, a little lighter at the top. */
+    private static GradientDrawable shine(float radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{mix(ACCENT, 0xFFFFFFFF, LIGHT ? 0.08f : 0.14f), ACCENT});
+        g.setCornerRadius(radius);
+        return g;
+    }
+
+    /** V throws a soft shadow. What it stands in must not cut it off (setClipChildren). */
+    static <T extends View> T lift(T v, float dp) { v.setElevation(dp(v.getContext(), dp)); return v; }
+
+    /** The colour at the top of every page: a hint of the theme's colour; pure black stays black. */
+    static int pageTop() { return (BG & 0xFFFFFF) == 0 ? BG : mix(BG, ACCENT, LIGHT ? 0.10f : 0.13f); }
+
+    static android.graphics.drawable.Drawable page() {
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{pageTop(), mix(pageTop(), BG, 0.75f), BG, BG});
+    }
+
+    /** The phone's own signs in the status bar: dark ones on a light page. */
+    static void statusBar(android.app.Activity a, int color, boolean darkSigns) {
+        android.view.Window w = a.getWindow();
+        w.setStatusBarColor(color);
+        View d = w.getDecorView();
+        int f = d.getSystemUiVisibility();
+        d.setSystemUiVisibility(darkSigns ? f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
 
     // ---------------------------------------------------------------- Material 3 colour roles, made from the theme's colours
@@ -430,14 +466,14 @@ public final class Ui {
 
     /** A card like the PC's .card / .lv: the card colour, a 1 px border, 12 dp corners. */
     public static GradientDrawable cardBg(Context c) {
-        return round(CARD, dp(c, R));                    // flat: no frame, the card colour against the page (as in the redesign)
+        return raised(dp(c, R));
     }
 
     public static LinearLayout card(Context c) {
         LinearLayout v = col(c);
         v.setBackground(cardBg(c));
         v.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        return v;
+        return lift(v, 3);
     }
 
     /** A tappable row: a title with a line of detail under it. */
@@ -477,7 +513,7 @@ public final class Ui {
         LinearLayout v = col(c);
         v.setBackground(cardBg(c));
         v.setPadding(dp(c, 14), 0, dp(c, 14), 0);
-        return v;
+        return lift(v, 3);
     }
 
     /** One settings row: a bold name and a dim line under it on the left, the control on the right; a tap on the row runs TAP. */

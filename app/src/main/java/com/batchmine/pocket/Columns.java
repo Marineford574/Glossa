@@ -17,7 +17,7 @@ class Columns extends LinearLayout {
     private int cut = -1;                                                   // the first child of the right column; -1: one plain column
     private int colW;
 
-    Columns(Context c) { super(c); setOrientation(VERTICAL); }
+    Columns(Context c) { super(c); setOrientation(VERTICAL); setClipChildren(false); setClipToPadding(false); }
 
     /** V is the title of what follows it. */
     static <T extends View> T head(T v) { v.setTag(R.id.head, true); return v; }
