@@ -1439,8 +1439,7 @@ public final class MainActivity extends Activity {
         jobsCard(l);
         if (watchTab == 1) lostCard(l, fs);
         if (watchTab == 0) {
-            watchContinue(l, pcs, fs);
-            pcShelf(l, pcs, 6);
+            WatchHome.add(this, l, pcs, fs);
             PcMore.coming(this, l, 3, () -> { watchTab = 2; show(); });
             if (fs != null && fs.length > 0 || !pcs.isEmpty()) Kit.add(l, Kit.actionCard(this, "Clip digest", "Short scenes of your videos, each with one new word. Swipe up for the next.", "Open", v -> Swipe.open(this)));
         } else WatchLib.add(this, l, pcs);
@@ -1525,38 +1524,8 @@ public final class MainActivity extends Activity {
         return fl;
     }
 
-    /** Continue watching: the one touched last, of the PC or of the phone. */
-    private void watchContinue(LinearLayout l, List<PcVideos.Series> pcs, File[] fs) {
-        PcVideos.Series bs = null; PcVideos.Item bi = null; File last = null; long t = 0;
-        for (PcVideos.Series s : pcs) for (PcVideos.Item i : s.eps) if (!i.done && i.pos > 5 && i.touched > t) { t = i.touched; bs = s; bi = i; }
-        if (fs != null) for (File f : fs) {
-            long at = app.prefs().getLong("vpost_" + f.getName(), 0);
-            if (at > t && app.prefs().getFloat("vpos_" + f.getName(), 0) >= 5 && !watched(f)) { t = at; last = f; }
-        }
-        if (last != null) {
-            final File f = last;
-            float at = app.prefs().getFloat("vpos_" + f.getName(), 0), dur = app.prefs().getFloat("vdur_" + f.getName(), 0);
-            String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
-            String sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
-            Kit.add(l, Kit.heroWide(this, Thumbs.tile(this, f, vtitle(f), 0f), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
-        } else if (bi != null) {
-            final PcVideos.Series s = bs; final PcVideos.Item i = bi;
-            float dur = i.here == null ? 0 : app.prefs().getFloat("vdur_" + i.here.getName(), 0);
-            String sub = i.label() + " · " + (dur > 30 ? Ui.time(Math.max(0, dur - i.pos)) + " left" : "at " + Ui.time(i.pos)) + (i.copy ? " · on the phone" : " · from the PC");
-            Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, s.frame(i)), "Continue watching", SeriesPage.shown(s.name), sub, dur > 30 ? (float) (i.pos / dur) : 0f, v -> playPc(s, i)));
-        }
-    }
-
-    /** The PC's series on the first page of Watch: the MAX that were watched last, or suit you next. */
-    private void pcShelf(LinearLayout l, List<PcVideos.Series> pcs, int max) {
-        if (pcs.isEmpty()) return;
-        Ui.add(l, Kit.sectionHead(this, PcVideos.offline ? "On the PC (it does not answer now)" : "From your PC", pcs.size() > max ? "All " + pcs.size() : "Library", v -> { watchTab = 1; show(); }), 4);
-        List<WatchLib.S> all = WatchLib.series(this, pcs);
-        com.batchmine.pocket.core.SeriesSort.sort(all, "smart");
-        List<View> cells = new ArrayList<>();
-        for (WatchLib.S r : all.subList(0, Math.min(max, all.size()))) cells.add(WatchLib.wide(this, r));
-        Kit.add(l, Kit.grid(this, cells, getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2, 10));
-    }
+    /** Watch → Library, at one of its lists (SeriesSort.LISTS). */
+    void toWatchList(int list) { WatchLib.at(list); watchTab = 1; show(); }
 
     /** One series of the PC: play the next episode at once, the next few to take along, and all episodes. */
     private View pcPage(String key) {
@@ -2037,7 +2006,7 @@ public final class MainActivity extends Activity {
         return t;
     }
 
-    private boolean watched(File f) { return app.prefs().getBoolean("vdone_" + f.getName(), false); }
+    boolean watched(File f) { return app.prefs().getBoolean("vdone_" + f.getName(), false); }
 
     /** The episode to go on with: the one you left in the middle, else the first not watched after the last watched one. */
     private File nextEpisode(List<File> eps) {
@@ -2234,7 +2203,7 @@ public final class MainActivity extends Activity {
     }
 
     /** "Season 1 · Episode 3" for an episode, else "". */
-    private String vepisode(File f) {
+    String vepisode(File f) {
         String l = Player.epOf(f).longLabel(), n = app.prefs().getString("vtitle_" + f.getName(), "");     // the episode's name, as the PC knows it
         return n.isEmpty() || n.equalsIgnoreCase(vtitle(f)) ? l : (l.isEmpty() ? n : l + " · " + n);
     }
@@ -2766,6 +2735,7 @@ public final class MainActivity extends Activity {
         String[] bfK = {"app", "wide", "narrow"}, bfN = {"The app's font, bold", "WIDE CAPITALS", "NARROW CAPITALS"};
         int bfI = Math.max(0, java.util.Arrays.asList(bfK).indexOf(app.prefs().getString("banner_font", "app")));
         Ui.pickRow(g, "Banner lettering", bfN[bfI], v -> Ui.choose(this, "Banner lettering", bfN, bfI, i -> { app.prefs().edit().putString("banner_font", bfK[i]).apply(); show(); }));
+        Ui.pickRow(g, "Series on Watch", WatchHome.NAMES[WatchHome.look()], v -> Ui.choose(this, "Series on Watch", WatchHome.NAMES, WatchHome.look(), i -> { app.prefs().edit().putString("watch_home", WatchHome.KEYS[i]).apply(); show(); }));
         Ui.switchRow(g, "The PC's font (Inter)", "Off: the phone's own font.", app.prefs().getBoolean("pc_font", true),
                 (b, on) -> { app.prefs().edit().putBoolean("pc_font", on).apply(); Ui.fonts(this); recreate(); });
         Ui.switchRow(g, "Swipe between tabs", "A quick sideways swipe on Home, Watch, Read or Words goes to the tab beside it.", app.prefs().getBoolean("swipe_tabs", true),

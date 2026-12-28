@@ -33,6 +33,9 @@ final class WatchLib {
     private static String find = "", tag = "", level = "";
     private static int list, shown = 60;
 
+    /** The Library, at one of its lists. */
+    static void at(int l) { reset(); list = l; }
+
     static void reset() { find = tag = level = ""; list = 0; shown = 60; }
 
     private static SharedPreferences sp() { return App.get().prefs(); }
@@ -84,7 +87,7 @@ final class WatchLib {
         List<S> out = new ArrayList<>();
         for (PcVideos.Series s : pcs) {
             S r = new S();
-            r.s = s; r.name = SeriesPage.shown(s.name); r.eps = s.total(); r.completed = s.show != null && s.show.completed; r.done = s.done(); r.copies = s.copies(); r.last = s.touched();
+            r.s = s; r.name = SeriesPage.shown(s.name); r.eps = s.total(); r.film = s.eps.size() == 1; r.completed = s.show != null && s.show.completed; r.done = s.done(); r.copies = s.copies(); r.last = s.touched();
             for (PcVideos.Item i : s.eps) { r.size += i.size; r.begun |= i.done || i.pos > 5; }
             Map<String, Object> x = by.get(s.key), m = det.get(Details.seriesKey(s.folder(s.next())));
             if (x != null) {
@@ -175,7 +178,7 @@ final class WatchLib {
                 : done == 0 && n.pos < 5 ? (s.seasons() ? s.show.seasons.size() + " seasons · " : "") + all + " episodes" : "next: " + n.label();
     }
 
-    private static View poster(MainActivity a, S r) {
+    static View poster(MainActivity a, S r) {
         LinearLayout c = Ui.col(a);
         FrameLayout pic = a.pcPicture(0, r.name, r.done / (float) Math.max(1, r.eps), r.s.pictures());
         FrameLayout f = new FrameLayout(a) {
