@@ -46,6 +46,10 @@ public final class MainActivity extends Activity {
     private FrameLayout body;
     private TextView status, pageTitle;
     private Langs.Button langBtn;
+    private FrameLayout whole;                                // everything, with the picture of Home behind it
+    private View backdrop;                                    // the picture that fills the top of Home ("Picture"), else null
+    private boolean onPicture;                                // the bar at the top stands on it now
+    private android.widget.ImageView find, guideBtn;
     private String tab = "home";
 
     static boolean syncing() { return Sync.busy(); }
@@ -62,7 +66,6 @@ public final class MainActivity extends Activity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         Ui.bars(this);
         LinearLayout root = Ui.col(this);
-        root.setBackgroundColor(Ui.BG);
         int p = Ui.dp(this, 12);
         // top bar: the page's title, then language, sync and settings; one quiet line about the page under it
         LinearLayout top = Ui.row(this);
@@ -87,7 +90,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
         slp.leftMargin = Ui.dp(this, 4);
         top.addView(syncBtn, slp);
-        View find = Ui.icon(this, R.drawable.ic_mn_search, 24, Ui.DIM);        // one search for everything
+        find = Ui.icon(this, R.drawable.ic_mn_search, 24, Ui.DIM);        // one search for everything
         find.setContentDescription("Search");
         int fp = Ui.dp(this, 8);
         find.setPadding(fp, fp, fp, fp);
@@ -108,7 +111,8 @@ public final class MainActivity extends Activity {
         under.setGravity(Gravity.CENTER_VERTICAL);
         under.setPadding(0, 0, Ui.dp(this, 4), Ui.dp(this, 6));
         under.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        View q = Guide.button(this, "", () -> getWindow().getDecorView());
+        android.widget.ImageView q = (android.widget.ImageView) Guide.button(this, "", () -> getWindow().getDecorView());
+        guideBtn = q;
         q.setOnClickListener(v -> Guide.ask(this, getWindow().getDecorView(), "page:" + pageKey()));
         under.addView(q, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         root.addView(under);
@@ -149,7 +153,9 @@ public final class MainActivity extends Activity {
         pcBar.changed = this::pcChanged;
         root.addView(pcBar.view);
         root.addView(bar);
-        FrameLayout whole = new FrameLayout(this);
+        whole = new FrameLayout(this);
+        whole.setBackground(Ui.page());                                         // a hint of the theme's colour at the top of every page
+        Ui.statusBar(this, Ui.pageTop(), Ui.LIGHT);
         whole.addView(root);
         XmasFx fx = XmasFx.of(this);                                            // the Christmas themes: lights and snow over the page, as on the PC
         if (fx != null) whole.addView(fx);
@@ -171,6 +177,7 @@ public final class MainActivity extends Activity {
     private float swX, swY; private long swT; private boolean swOk;
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            Motion.touch(body, e.getRawX(), e.getRawY());
             swX = e.getRawX(); swY = e.getRawY(); swT = e.getEventTime();
             swOk = app.prefs().getBoolean("swipe_tabs", true) && openShow == null && openPc == null && openPod == null && openBookId == null && openMore == null && !"settings".equals(tab) && !inSideScroll(body, swX, swY);
         } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && swOk) {
@@ -294,7 +301,7 @@ public final class MainActivity extends Activity {
             float at = sp.getFloat("vpos_" + f.getName(), 0), dur = sp.getFloat("vdur_" + f.getName(), 0);
             String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
             String sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
-            pages.add(Kit.heroWide(this, Thumbs.tile(this, f, vtitle(f), 0f), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
+            pages.add(Kit.heroWide(this, large(f, vtitle(f)), "Continue watching", vtitle(f), sub, dur > 30 ? at / dur : 0f, v -> openVideo(f)));
             bannered.add(f);
         }
         if (pages.size() < 2 || !sp.getBoolean("home_banner_turns", true)) { View one = pages.get(0); File f0 = bannered.iterator().next(); bannered.clear(); bannered.add(f0); return one; }
@@ -573,9 +580,9 @@ public final class MainActivity extends Activity {
         String dot = app.pc() == null ? "" : here ? "● " : "○ ";
         String s = app.pc() == null ? "Link PC" : syncing() && here ? "Syncing…" : here ? "PC on" : is == PcBar.GONE ? "PC off" : is == PcBar.REFUSED ? "Link again" : "PC…";
         android.text.SpannableString t = new android.text.SpannableString(dot + s);
-        if (here && !dot.isEmpty()) t.setSpan(new android.text.style.ForegroundColorSpan(Ui.good()), 0, 1, 0);
+        if (here && !dot.isEmpty()) t.setSpan(new android.text.style.ForegroundColorSpan(onPicture ? Ui.GOOD : Ui.good()), 0, 1, 0);
         syncBtn.setText(t);
-        syncBtn.setTextColor(here || app.pc() == null ? Ui.TEXT : Ui.DIM);
+        syncBtn.setTextColor(onPicture ? 0xFFFFFFFF : here || app.pc() == null ? Ui.TEXT : Ui.DIM);
         syncBtn.setContentDescription(app.pc() == null ? "Not linked to the PC" : pcSays() + ". Tap for more");
     }
 
@@ -640,8 +647,10 @@ public final class MainActivity extends Activity {
             lb.setTextColor(on ? Ui.TEXT : Ui.DIM);
             lb.setTypeface(on ? Ui.bold() : Ui.medium());
         }
+        boolean moved = !shownPage.isEmpty() && !pageNow().equals(shownPage);
+        if (backdrop != null) { whole.removeView(backdrop); backdrop = null; }
+        paintTop(false);
         boolean set = "settings".equals(tab);
-        gear.setColorFilter(set ? Ui.onTonal() : Ui.DIM);
         gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
         langBtn.paint();
         String[] pt = {"home", "Home", "videos", "Watch", "pods", "Listen", "books", "Read", "words", "Words", "settings", "Settings"};
@@ -650,7 +659,7 @@ public final class MainActivity extends Activity {
         if ("home".equals(tab) && "history".equals(openMore)) pageTitle.setText("History");
         if (inReaders()) pageTitle.setText("Readers");
         status.setText(pageLine());
-        String page = tab + "|" + watchTab + "|" + openPc + "|" + openPod + "|" + openShow + "|" + openBookId + "|" + openList + "|" + openMore;
+        String page = pageNow();
         android.widget.ScrollView was = firstScroll(body);
         int keepY = was != null && page.equals(shownPage) ? was.getScrollY() : -1;   // the same page drawn again (a sync, a change): stay where you were
         shownPage = page;
@@ -667,6 +676,9 @@ public final class MainActivity extends Activity {
             default: v = home();
         }
         body.addView(v);
+        if ("home".equals(tab) && openMore == null && HomePage.trying()) HomePage.bar(this, body, this::show);
+        if (moved) Motion.enter(whole, v);
+        if (backdrop != null) follow(firstScroll(body));
         if (keepY > 0) {
             android.widget.ScrollView now = firstScroll(body);
             if (now != null) {
@@ -678,6 +690,40 @@ public final class MainActivity extends Activity {
     }
 
     private String shownPage = "";
+
+    private String pageNow() { return tab + "|" + watchTab + "|" + openPc + "|" + openPod + "|" + openShow + "|" + openBookId + "|" + openList + "|" + openMore + ("home".equals(tab) ? "|" + HomePage.look() : ""); }
+
+    /** The colours of the bar at the top: light ones while it stands on the picture of Home. */
+    private void paintTop(boolean picture) {
+        onPicture = picture;
+        int dim = picture ? 0xFFDDE2EA : Ui.DIM;
+        boolean set = "settings".equals(tab);
+        pageTitle.setTextColor(picture ? 0xFFFFFFFF : Ui.TEXT);
+        status.setTextColor(dim);
+        find.setColorFilter(dim);
+        guideBtn.setColorFilter(dim);
+        gear.setColorFilter(set ? Ui.onTonal() : dim);
+        paintSync();
+        if (!picture) Ui.statusBar(this, Ui.pageTop(), Ui.LIGHT);
+    }
+
+    /** The picture goes up with the page, a little slower, and fades out. */
+    private void follow(android.widget.ScrollView s) {
+        if (s == null) return;
+        View b = backdrop;
+        int top = (Integer) b.getTag();
+        float far = Ui.dp(this, 230);
+        View.OnScrollChangeListener go = (v, x, y, ox, oy) -> {
+            if (b != backdrop) return;
+            float f = Math.min(1f, Math.max(0, y) / far);
+            b.setTranslationY(-y * 0.6f);
+            b.setAlpha(1 - f);
+            if (onPicture != f < 0.5f) paintTop(f < 0.5f);
+            Ui.statusBar(this, Ui.mix(top, Ui.pageTop(), f), Ui.LIGHT && f >= 0.5f);
+        };
+        s.setOnScrollChangeListener(go);
+        go.onScrollChange(s, 0, 0, 0, 0);
+    }
 
     void redraw() { settingIx = null; show(); }
 
@@ -907,6 +953,8 @@ public final class MainActivity extends Activity {
             Kit.add(l, Kit.actionCard(this, "Nothing open yet", "Open a video or a book: it waits here, at the place you stopped.", null, null));
         }
         bannered.clear();
+        int look = HomePage.look();
+        if (look != HomePage.LAYERS) { homeOther(l, look, recent); return Ui.scroll(this, l); }
         for (int i = 0; i < Math.min(2, recent.size()); i++) {          // one next step, and the one after it
             Object[] r = recent.get(i);
             if ("a".equals(r[1])) {
@@ -921,7 +969,7 @@ public final class MainActivity extends Activity {
                 float dur = it.here == null ? 0 : sp.getFloat("vdur_" + it.here.getName(), 0);
                 String sub = it.label() + " · " + (dur > 30 ? Ui.time(Math.max(0, dur - it.pos)) + " left" : "at " + Ui.time(it.pos)) + (it.copy ? "" : " · from the PC");
                 float part = dur > 30 ? (float) (it.pos / dur) : 0f;
-                if (i == 0) Kit.add(l, Kit.heroWide(this, pcPicture(0, s.name, 0f, s.frame(it)), "Continue watching", s.name, sub, part, v -> playPc(s, it)));
+                if (i == 0) Kit.add(l, Kit.heroWide(this, goOn(r).wide.get(), "Continue watching", s.name, sub, part, v -> playPc(s, it)));
                 else Kit.add(l, Kit.pictureRow(this, Kit.sized(pcPicture(0, s.name, part, s.frame(it)), 96, 54), s.name, sub, null, v -> playPc(s, it), null), 8);
                 continue;
             }
@@ -948,12 +996,24 @@ public final class MainActivity extends Activity {
         // 1b. Today: what waits, as one list with one time (the lines to review, AnkiDroid, the Mining queue, the tray)
         Today.add(this, l);
         Session.add(this, l);
+        homeNews(l, true);
+        Extras.addHomeCards(this, l, 0, 300);                                           // 2. the rings and the week, "Continue from the PC"
+        homeTools(l);                                                                    // 3.
+        Extras.addHomeCards(this, l, 300, 1000);                                         // 4. lines to review, words that keep coming up (the shelves are on Read and Watch, the numbers on Words)
+        l.addView(new View(this), new LinearLayout.LayoutParams(1, HomePage.trying() ? Ui.dp(this, 56) : 0));
+        return Ui.scroll(this, l);
+    }
+
+    /** A backup that failed, the line of the day and what comes out soon. */
+    private void homeNews(LinearLayout l, boolean soon) {
         if (AutoBackup.trouble()) Kit.add(l, Kit.actionCard(this, "The weekly backup did not work", AutoBackup.error(), "Look", v -> toSettings("BACKUP")));
+        HomePage.line(this, l);
+        String[] s = soon ? PcMore.soon(this) : null;
+        if (s != null) Kit.add(l, Kit.pictureRow(this, Kit.sized(pcPicture(0, s[1], 0f, "cover:" + s[3]), 96, 54), s[1], s[0] + (s[2].isEmpty() ? "" : " · " + s[2]), null, v -> openSeriesOf(s[3]), null));
+    }
 
-        // 2. the rings and the week, "Continue from the PC"
-        Extras.addHomeCards(this, l, 0, 300);
-
-        // 3. linking the PC
+    /** Linking the PC, and the tools. */
+    private void homeTools(LinearLayout l) {
         if (app.pc() == null)
             Kit.add(l, Kit.actionCard(this, "Link the PC", "Exchange words, cards and where you stopped with Glossa on the PC.", "Link", v -> toSettings()));
         List<View> quick = new ArrayList<>();                                         // the tools, all in view
@@ -962,10 +1022,110 @@ public final class MainActivity extends Activity {
         if (app.pc() != null) quick.add(Kit.tool(this, R.drawable.ic_q_ask, "Quiz me", "a short quiz on words you mined lately, written by the AI on the PC", null, v -> Ai.quiz(this, app.lang(), null)));
         if (app.pc() != null) quick.add(Kit.tool(this, R.drawable.ic_mn_clock, "History", "what you watched, heard and read, here and on the PC", null, v -> { openMore = "history"; show(); }));
         Kit.add(l, Kit.tools(this, Math.max(2, quick.size()), quick));
+    }
 
-        // 4. lines to review, words that keep coming up (the shelves are on Read and Watch, the numbers on Words)
+    /** Home as "Picture" or "Tiles" (HomePage): the same blocks in another order; the goals are in the card of the day. */
+    private void homeOther(LinearLayout l, int look, List<Object[]> recent) {
+        List<HomePage.On> on = new ArrayList<>();
+        for (Object[] r : recent.subList(0, Math.min(6, recent.size()))) { HomePage.On o = goOn(r); if (o != null) on.add(o); }
+        HomePage.On first = on.isEmpty() ? null : on.get(0);
+        boolean tiles = look == HomePage.TILES;
+        if (first != null && !tiles) {
+            backdrop = HomePage.backdrop(this, first);
+            backdrop.setTag(HomePage.topOf(first));
+            whole.addView(backdrop, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 400)));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.bottomMargin = Ui.dp(this, 20);
+            l.addView(Columns.across(HomePage.onPicture(this, first)), 0, p);            // over everything, on a tablet over both columns
+        } else if (first != null) {
+            Kit.add(l, first.cover != null ? bookHero(recent.get(0)) : Kit.heroWide(this, first.wide.get(), first.kicker, first.title, first.sub, first.part, v -> first.play.run()), 12);
+        }
+        Today.add(this, l, look);
+        if (tiles) {
+            homeNews(l, false);
+            List<View> two = new ArrayList<>();
+            if (on.size() > 1) { HomePage.On o = on.get(1); two.add(HomePage.half(this, o.small.get(), o.title, o.sub, o.title + ", " + o.kicker, o.play)); }
+            String[] s = PcMore.soon(this);
+            if (s != null) two.add(HomePage.half(this, Kit.tint(this, R.drawable.ic_mn_calendar, Ui.ACCENT, 40), s[0], s[1] + (s[2].isEmpty() ? "" : ", " + s[2]), s[1] + " " + s[0], () -> openSeriesOf(s[3])));
+            if (!two.isEmpty()) Kit.add(l, Kit.even(Kit.grid(this, two, Kit.bigText(this) ? 1 : Math.min(2, two.size()), 12)));
+            Session.add(this, l);
+        } else {
+            if (on.size() > 1) {
+                l.addView(Kit.sectionHead(this, "Also begun", null, null));
+                for (HomePage.On o : on.subList(1, Math.min(4, on.size()))) Kit.add(l, Kit.pictureRow(this, o.small.get(), o.title, o.sub, null, v -> o.play.run(), null), 8);
+                l.addView(new View(this), new LinearLayout.LayoutParams(1, Ui.dp(this, Kit.GAP - 8)));
+            }
+            Session.add(this, l);
+            homeNews(l, true);
+        }
+        Extras.addHomeCards(this, l, 0, 100);
+        Extras.addHomeCards(this, l, 101, 300);
+        homeTools(l);
         Extras.addHomeCards(this, l, 300, 1000);
-        return Ui.scroll(this, l);
+        l.addView(new View(this), new LinearLayout.LayoutParams(1, HomePage.trying() ? Ui.dp(this, 56) : 0));
+    }
+
+    private FrameLayout large(File f, String name) {
+        FrameLayout t = Thumbs.frame(this, name, 0f);
+        Thumbs.large((android.widget.ImageView) t.getChildAt(1), f);
+        return t;
+    }
+
+    private View bookHero(Object[] r) { return ReadLib.continueCard(this, ReadLib.of(this, (BookInfo) r[2])); }
+
+    /** An entry of the list of what was touched last ({time, kind, what}), ready to show. Null: a book the library does not know. */
+    private HomePage.On goOn(Object[] r) {
+        android.content.SharedPreferences sp = app.prefs();
+        HomePage.On o = new HomePage.On();
+        o.kicker = "Continue watching";
+        if ("a".equals(r[1])) {
+            PcPods.Ep e = (PcPods.Ep) r[2];
+            o.kicker = "Continue listening"; o.title = e.title;
+            String st = podState(e);
+            o.sub = e.show.title + (st.isEmpty() ? "" : " · " + st);
+            o.part = e.dur > 30 ? (float) (e.pos / e.dur) : 0f;
+            o.play = () -> PcPods.play(this, e, -1);
+            o.more = "Podcast"; o.open = () -> toPod(e.show.id);
+            o.small = () -> Kit.sized(podPicture(e.show, 0f), 54, 54);
+            o.wide = () -> podPicture(e.show, 0f);
+            o.hue = Covers.hue(e.show.title);
+        } else if ("p".equals(r[1])) {
+            PcVideos.Series s = (PcVideos.Series) r[2];
+            PcVideos.Item it = s.next();
+            float dur = it.here == null ? 0 : sp.getFloat("vdur_" + it.here.getName(), 0);
+            o.title = s.name;
+            o.sub = it.label() + " · " + (dur > 30 ? Ui.time(Math.max(0, dur - it.pos)) + " left" : "at " + Ui.time(it.pos)) + (it.copy ? "" : " · from the PC");
+            o.part = dur > 30 ? (float) (it.pos / dur) : 0f;
+            o.play = () -> playPc(s, it);
+            o.more = "Episodes"; o.open = () -> toPcSeries(s.key);
+            o.small = () -> Kit.sized(pcPicture(0, s.name, 0f, s.frame(it)), 72, 48);
+            o.wide = () -> it.here != null && !Stream.isStream(it.here) ? large(it.here, s.name) : pcPicture(0, s.name, 0f, s.frame(it));
+            o.hue = Covers.hue(s.name);
+        } else if ("v".equals(r[1])) {
+            File f = (File) r[2];
+            float at = sp.getFloat("vpos_" + f.getName(), 0), dur = sp.getFloat("vdur_" + f.getName(), 0);
+            String ep = vepisode(f).replace("Season ", "S").replace(" · Episode ", " · Ep ");
+            o.title = vtitle(f);
+            o.sub = (ep.isEmpty() ? "" : ep + " · ") + (dur > 30 ? Ui.time(Math.max(0, dur - at)) + " left" : "at " + Ui.time(at));
+            o.part = dur > 30 ? at / dur : 0f;
+            o.play = o.open = () -> openVideo(f);
+            o.small = () -> videoTile(f, 72, 48);
+            o.wide = () -> large(f, vtitle(f));
+            o.hue = Covers.hue(o.title);
+        } else {
+            BookInfo bk = (BookInfo) r[2];
+            if (ReadLib.of(this, bk) == null) return null;
+            int[] pos = Reader.position(bk.id);
+            o.kicker = "Continue reading"; o.title = bk.title;
+            o.part = sp.getFloat("rf_" + bk.id, 0);
+            o.sub = "Chapter " + (pos[0] + 1) + " of " + bk.chapters + " · " + Math.round(o.part * 100) + "%";
+            o.play = () -> openBook(bk);
+            o.more = "About it"; o.open = () -> toBook(bk.id);
+            o.small = () -> bookCover(bk.id, bk.title, 40, 56);
+            o.cover = () -> Covers.of(this, bk.id, bk.title, "", 96, 144);
+            o.hue = Covers.hue(bk.title);
+        }
+        return o;
     }
 
     // the blocks of Home that are registered in Extras (they can be moved or added to there)
@@ -975,28 +1135,11 @@ public final class MainActivity extends Activity {
     void homeReview(LinearLayout l) { reviewBox(l); }
     void homeTrouble(LinearLayout l) { troubleBox(l); }
 
-    /** A ring that fills towards a goal, with the number inside (the PC's Home rings). */
+    /** A ring that fills towards a goal, with the number inside and its name under it (the PC's Home rings). */
     private View ring(int val, int goal, String label) {
         LinearLayout box = Ui.col(this);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        final float f = goal > 0 ? Math.min(1f, val / (float) goal) : 0f;
-        final boolean done = goal > 0 && val >= goal;
-        View v = new View(this) {
-            final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            @Override protected void onDraw(android.graphics.Canvas c) {
-                float w = Ui.dp(MainActivity.this, 7), s = Math.min(getWidth(), getHeight()) - w;
-                android.graphics.RectF r = new android.graphics.RectF(w / 2, w / 2, w / 2 + s, w / 2 + s);
-                p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(w); p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-                p.setColor(Ui.mix(Ui.CARD, Ui.TEXT, 0.14f)); c.drawArc(r, 0, 360, false, p);
-                if (f > 0) { p.setColor(done ? 0xFF3FB950 : Ui.ACCENT); c.drawArc(r, -90, 360 * f, false, p); }
-                p.setStyle(android.graphics.Paint.Style.FILL); p.setStrokeWidth(0); p.setColor(Ui.TEXT); p.setTextAlign(android.graphics.Paint.Align.CENTER);
-                p.setTextSize(Ui.dp(MainActivity.this, 20)); p.setTypeface(Ui.bold());
-                c.drawText(String.valueOf(val), getWidth() / 2f, getHeight() / 2f + Ui.dp(MainActivity.this, 2), p);
-                p.setTextSize(Ui.dp(MainActivity.this, 11)); p.setColor(Ui.DIM); p.setTypeface(Ui.regular());
-                c.drawText(goal > 0 ? "of " + goal : "", getWidth() / 2f, getHeight() / 2f + Ui.dp(MainActivity.this, 17), p);
-            }
-        };
-        box.addView(v, new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88)));
+        box.addView(new Motion.Ring(this, val, goal, label, Ui.ACCENT, Ui.mix(Ui.CARD, Ui.TEXT, 0.14f), Ui.TEXT, Ui.DIM), new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88)));
         TextView t = Ui.text(this, label, 12, Ui.DIM);
         t.setPadding(0, Ui.dp(this, 4), 0, 0);
         t.setGravity(Gravity.CENTER);
@@ -1004,24 +1147,31 @@ public final class MainActivity extends Activity {
         return box;
     }
 
-    /** Today towards the goals set on the PC: cards made (here and there) and minutes watched / read, and the streak. */
-    private void todayBox(LinearLayout l) {
+    /** {cards made today, the goal, minutes today, the goal, days in a row}; null before the first sync: nothing to measure against. */
+    int[] goals() {
         android.content.SharedPreferences sp = app.prefs();
         String today = Stopwatch.day(System.currentTimeMillis());
         boolean fresh = today.equals(sp.getString(app.lk("pc_home_day"), ""));
         int goalC = sp.getInt(app.lk("pc_goal_cards"), 0), goalM = sp.getInt(app.lk("pc_goal_min"), 0);
-        if (goalC == 0 && goalM == 0 && !fresh) return;               // never synced with a PC: nothing to measure against
+        if (goalC == 0 && goalM == 0 && !fresh) return null;
         int cards = sp.getInt("cards_" + today, 0) + (fresh ? sp.getInt(app.lk("pc_cards_today"), 0) : 0);     // made here in AnkiDroid, and made on the PC
         for (Map<String, Object> c : app.store(app.lang()).pending()) if (today.equals(Stopwatch.day((long) Json.num(c.get("made"), 0)))) cards++;      // on their way to the PC
         int mins = Math.round((Stopwatch.seconds(today, "watch") + Stopwatch.seconds(today, "read")) / 60f) + (fresh ? sp.getInt(app.lk("pc_min_today"), 0) : 0);
+        return new int[]{cards, goalC, mins, goalM, sp.getInt(app.lk("pc_streak"), 0)};
+    }
+
+    /** Today towards the goals set on the PC: cards made (here and there) and minutes watched / read, and the streak. */
+    private void todayBox(LinearLayout l) {
+        int[] g = goals();
+        if (g == null) return;
         l.addView(Ui.title(this, "Your goals today"));
         LinearLayout card = Ui.card(this);
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER);
-        row.addView(Ui.weight(ring(cards, goalC, "cards made"), 1));
-        row.addView(Ui.weight(ring(mins, goalM, "minutes"), 1));
+        row.addView(Ui.weight(ring(g[0], g[1], "cards made"), 1));
+        row.addView(Ui.weight(ring(g[2], g[3], "minutes"), 1));
         card.addView(row);
-        int streak = sp.getInt(app.lk("pc_streak"), 0);
+        int streak = g[4];
         if (streak > 0) {
             TextView st = Ui.text(this, streak + (streak == 1 ? " day" : " days") + " in a row with a card", 12, Ui.DIM);
             st.setGravity(Gravity.CENTER);
@@ -1521,7 +1671,7 @@ public final class MainActivity extends Activity {
         FrameLayout fl = Thumbs.frame(this, fallback, progress);
         PcPics.into((android.widget.ImageView) fl.getChildAt(1), pics);
         if (hDp > 0) fl.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, hDp)));
-        return fl;
+        return Motion.grows(fl, "video:" + fallback);
     }
 
     /** Watch → Library, at one of its lists (SeriesSort.LISTS). */
@@ -2729,8 +2879,9 @@ public final class MainActivity extends Activity {
         g = Ui.group(this);
         String cur = app.prefs().getString("theme", "pc");
         Ui.pickRow(g, "Theme", Ui.themeName(cur) + ("dark".equals(Ui.mode(this)) ? " · always dark" : "system".equals(Ui.mode(this)) ? " · follows the phone" : ""), v -> Pickers.theme(this, this::recreate));
-        String[] bsK = {"glow", "glass", "pill", "plain"}, bsN = {"Glow", "Glass", "Pill", "Plain ▶"};
-        int bsI = Math.max(0, java.util.Arrays.asList(bsK).indexOf(app.prefs().getString("banner_btn", "glow")));
+        Ui.pickRow(g, "Home page", HomePage.NAMES[HomePage.look()], v -> Ui.choose(this, "Home page", HomePage.NAMES, HomePage.look(), i -> { HomePage.look(i); HomePage.keep(); show(); }));
+        String[] bsK = {"round", "glow", "glass", "pill", "plain"}, bsN = {"Round ▶", "Glow", "Glass", "Pill", "Plain ▶"};
+        int bsI = Math.max(0, java.util.Arrays.asList(bsK).indexOf(app.prefs().getString("banner_btn", "round")));
         Ui.pickRow(g, "Banner buttons", bsN[bsI], v -> Ui.choose(this, "Banner buttons (as the PC's)", bsN, bsI, i -> { app.prefs().edit().putString("banner_btn", bsK[i]).apply(); show(); }));
         String[] bfK = {"app", "wide", "narrow"}, bfN = {"The app's font, bold", "WIDE CAPITALS", "NARROW CAPITALS"};
         int bfI = Math.max(0, java.util.Arrays.asList(bfK).indexOf(app.prefs().getString("banner_font", "app")));

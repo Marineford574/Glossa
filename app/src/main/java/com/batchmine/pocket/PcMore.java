@@ -142,6 +142,28 @@ final class PcMore {
         }
     }
 
+    /** The next episode to come out of all series, today or in the next two days: {when, series, "Ep 4 subbed", its id}; null when none does. */
+    static String[] soon(MainActivity a) {
+        App app = App.get();
+        if (app.pc() == null) return null;
+        String key = "coming_" + app.lang();
+        refresh(key, "/api/pocket/coming?lang=" + PcLink.enc(app.lang()), 10 * 60000, redraw(a));
+        long now = System.currentTimeMillis();
+        double best = now + 2 * 86400000.0;
+        String[] out = null;
+        for (Object o : Json.arr(raw(key).get("items"))) for (String how : new String[]{"sub", "dub"}) {
+            Map<String, Object> x = Json.obj(o), d = Json.obj(x.get(how));
+            double t = Json.num(d.get("t"), 0) * 1000;
+            if (t < now || t >= best) continue;
+            best = t;
+            String when = day((long) (t / 1000), now, false);
+            int ep = (int) Json.num(d.get("ep"), 0);
+            String kind = how.equals("dub") ? "dubbed" : Json.bool(x.get("made_elsewhere"), false) ? "subbed" : "";
+            out = new String[]{when.substring(0, 1).toUpperCase(Locale.ROOT) + when.substring(1), Json.str(x.get("name"), "?"), ((ep > 0 ? "Ep " + ep + " " : "") + kind).trim(), Json.str(x.get("sid"), "")};
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- History
     private static int histKind;                        // 0 everything, 1 watched, 2 heard, 3 read
     private static int histShown = 60;

@@ -4,4 +4,5 @@
     <item name="across" type="id" />
     <item name="guide" type="id" />
     <item name="guide_host" type="id" />
+    <item name="grows" type="id" />
 </resources>

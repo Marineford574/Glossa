@@ -54,6 +54,7 @@ final class Session {
     static void add(MainActivity a, LinearLayout page) {
         GramPack.ask(App.get().lang(), GramPack.FRESH, null);                      // a few days of grammar, for when the PC is off
         LinearLayout slot = Ui.col(a);
+        slot.setClipChildren(false); slot.setClipToPadding(false);
         page.addView(slot);
         draw(a, slot);
     }
