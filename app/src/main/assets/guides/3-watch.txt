@@ -10,16 +10,15 @@ at: Library^
 - Up next :: The next episode of everything you have started.
 - Discover :: YouTube, your lists, search in all lines.
 
-## Go on watching
-at: Continue watching^
-when: Continue watching
-The video you had open last, with how much is left. A tap plays it from there.
+## Go on
+at: Go on+
+when: Go on
+What you are in the middle of, the last one first. The round button plays it from where you stopped, a tap beside it opens its page.
 
-## From your PC
-at: From your PC+ | On the PC (it does not answer now)+
-when: From your PC | On the PC (it does not answer now)
-The series you watched last, or that suit you next. They play over the Wi-Fi without being copied. Tap one for its page.
-- ?Library :: All of them.
+## Not begun yet
+at: Not begun yet+ | Films+
+when: Not begun yet | Films
+Series of your PC you have not started, those that suit you first, and films under them. Swipe a row sideways for more; All opens the whole list. Another look for this page: Settings, Series on Watch.
 
 ## Coming next
 at: Coming next+

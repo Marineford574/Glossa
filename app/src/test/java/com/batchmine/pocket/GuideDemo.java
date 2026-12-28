@@ -49,9 +49,9 @@ final class GuideDemo {
         long now = System.currentTimeMillis() / 1000;
         String[][] all = {
                 {"/api/pocket/now", "{\"connected\":false,\"v\":1}"}, {"/api/remote/state", "{\"connected\":false,\"v\":1}"},
-                {"/api/pocket/videos", "{\"videos\":[" + video(1, true, 0) + "," + video(2, false, 400) + "," + video(3, false, 0) + ",{\"id\":\"f1\",\"sid\":\"sf\",\"show\":\"Der Film\",\"name\":\"Der Film.mkv\",\"size\":900000000,\"subs\":[]}"
+                {"/api/pocket/videos", "{\"videos\":[" + video(1, true, 0) + "," + video(2, false, 400) + "," + video(3, false, 0) + ",{\"id\":\"f1\",\"sid\":\"sf\",\"show\":\"Der Film\",\"name\":\"Der Film.mkv\",\"size\":900000000,\"subs\":[]}" + more
                         + ",{\"id\":\"c1\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E01.mkv\",\"size\":900,\"subs\":[]},{\"id\":\"c2\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E02.mkv\",\"size\":900,\"subs\":[]}]}"},
-                {"/api/pocket/shows", "{\"shows\":[{\"id\":\"dark\",\"name\":\"Dark\",\"seasons\":[" + season("90b26468df1ea972", "Season 1", "A boy is missing in a small town.", "v1", "v2", "v3") + "," + season("sc", "Babylon", "Another town.", "c1", "c2") + "]}]}"},
+                {"/api/pocket/shows", "{\"shows\":[" + moreShows + "{\"id\":\"dark\",\"name\":\"Dark\",\"seasons\":[" + season("90b26468df1ea972", "Season 1", "A boy is missing in a small town.", "v1", "v2", "v3") + "," + season("sc", "Babylon", "Another town.", "c1", "c2") + "]}]}"},
                 {"/api/series", "{\"series\":[{\"dir\":\"/v/Dark\",\"meta\":{\"desc\":\"A boy is missing in a small town.\",\"level\":\"B2\",\"tags\":[\"mystery\"],\"aired\":\"2017\"},\"ease\":{\"pct\":91},\"cards\":12}]}"},
                 {"/api/video/known", "{\"map\":{}}"},
                 {"/api/pocket/podcasts", "{\"shows\":[{\"show\":\"p1\",\"title\":\"Slow German\",\"src\":\"feed\",\"episodes\":[{\"ep\":\"e1\",\"title\":\"Die Bahn\",\"pos\":100,\"t\":" + now + ",\"date\":" + now + ",\"dur\":600,\"url\":\"http://127.0.0.1/a.mp3\",\"size\":9000000,\"subs\":[]},{\"ep\":\"e2\",\"title\":\"Das Brot\",\"date\":" + (now - 90000)
@@ -109,6 +109,9 @@ final class GuideDemo {
         return "{\"key\":\"" + key + "\",\"title\":\"" + title + "\",\"lang\":\"de\",\"kind\":\"book\",\"built\":1760000000,\"screen\":" + screen + ",\"total\":100,\"last\":" + (screen > 0 ? 1766000000000L : 0)
                 + ",\"rate\":{\"pct\":" + pct + ",\"words\":30000},\"meta\":{\"creator\":\"" + author + "\",\"level\":\"B1\",\"tags\":[\"sea\"]}}";
     }
+
+    /** More of the PC's videos and series, each with a comma (before the first, behind the last), for a test that needs a fuller Watch page. */
+    static String more = "", moreShows = "";
 
     GuideDemo() throws Exception {
         clear();
@@ -231,7 +234,7 @@ final class GuideDemo {
     private void clear() throws Exception {
         forget(Grammar.class, "CACHE"); forget(GramPack.class, "ASKED");
         PcMore.ytForgetForTest();
-        ReadLib.reset(); WatchLib.reset(); PcPods.forgetForTest();
+        ReadLib.reset(); WatchLib.reset(); PcPods.forgetForTest(); PcVideos.forgetForTest();
         for (String d : new String[]{"books", "pclists", "ankimedia", "scenes", "readera"}) { File[] fs = app.dir(d).listFiles(); if (fs != null) for (File f : fs) assertTrue(f.delete()); }
         File[] fs = app.videoDir().listFiles();
         if (fs != null) for (File f : fs) assertTrue(f.delete());
