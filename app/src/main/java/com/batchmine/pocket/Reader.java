@@ -247,7 +247,7 @@ public final class Reader extends Activity implements UnderCard.Page {
         turner = new Turner(this, sp, list, turned);
         english.match.refresh(book, () -> { if (!isFinishing()) refresh(); });
         draw(false);
-        marks.sync(this::showMark);
+        marks.sync(() -> { if (!isFinishing()) { showMark(); refresh(); } });       // bookmarks and highlights, both ways
         countWords();
         if (base + list.getFirstVisiblePosition() == 0 && firstPara == 0) wordsFirst();
         if (getIntent().getBooleanExtra("listen", false)) { getIntent().removeExtra("listen"); listen(); }
@@ -1437,6 +1437,7 @@ public final class Reader extends Activity implements UnderCard.Page {
         int c = chapter;
         String now = notesIn(c, k).get(h);
         Note.ask(this, lang(), h, now == null ? "" : now, n -> {
+            synchronized (PcNotes.LOCAL) {
             org.json.JSONArray a = highlights();
             for (int i = 0; i < a.length(); i++) {
                 org.json.JSONObject o = a.optJSONObject(i);
@@ -1444,8 +1445,9 @@ public final class Reader extends Activity implements UnderCard.Page {
                 try { if (n.isEmpty()) o.remove("note"); else o.put("note", n); } catch (org.json.JSONException ignored) { }
             }
             sp.edit().putString("hl_" + book.id, a.toString()).apply();
+            }
             if (c == chapter) redrawPara(k);
-            toPc(h, n);
+            toPc();
         });
     }
 
@@ -1465,8 +1467,8 @@ public final class Reader extends Activity implements UnderCard.Page {
 
     private void byHeart(int k) { ByHeart.show(this, book, chapter, k, this::sayLine, this::refresh); }
 
-    /** Long press on a paragraph: highlight one of its sentences (or all of it), or take a highlight off. Kept on the phone; a book from the PC
-     *  also gets it in its quotes there (Read → Highlights on the PC). */
+    /** Long press on a paragraph: highlight one of its sentences (or all of it), or take a highlight off. A book the PC
+     *  has too gets it in its quotes there (Read → Highlights on the PC). */
     private void highlightAsk(int k) {
         String text = book.chapters.get(chapter).paras.get(k);
         List<String> have = highlightsIn(chapter, k);
@@ -1491,18 +1493,22 @@ public final class Reader extends Activity implements UnderCard.Page {
                 Ui.toast(this, "Copied");
                 return;
             }
-            org.json.JSONArray a = highlights(), out = new org.json.JSONArray();
             String h = v.substring(1);
+            synchronized (PcNotes.LOCAL) {
+            org.json.JSONArray a = highlights(), out = new org.json.JSONArray();
             for (int i = 0; i < a.length(); i++) {
                 org.json.JSONObject o = a.optJSONObject(i);
-                if (o != null && !(v.startsWith("-") && o.optInt("c") == chapter && o.optInt("p") == k && o.optString("text").equals(h))) out.put(o);
+                if (o == null) continue;
+                if (!(v.startsWith("-") && o.optInt("c") == chapter && o.optInt("p") == k && o.optString("text").equals(h))) out.put(o);
+                else if (!o.optString("q").isEmpty()) PcNotes.drop("hl", book.id, o.optString("q"));
             }
             if (v.startsWith("+")) {
                 try { out.put(new org.json.JSONObject().put("c", chapter).put("p", k).put("text", h).put("t", System.currentTimeMillis()).put("title", book.title)); }
                 catch (org.json.JSONException ignored) { }
-                toPc(h, "");
             }
             sp.edit().putString("hl_" + book.id, out.toString()).apply();
+            }
+            toPc();
             redrawPara(k);
             if (v.startsWith("+")) Snack.show(this, "Highlighted", "Add a note", () -> noteAsk(k, h), null, null);
         });
@@ -1510,29 +1516,10 @@ public final class Reader extends Activity implements UnderCard.Page {
 
     private static String cut(String s) { return s.length() > 90 ? s.substring(0, 88) + "…" : s; }
 
-    /** A highlight of a book from the PC goes into that book's quotes on the PC too, with your note. */
-    private void toPc(String text, String note) {
-        com.batchmine.pocket.core.PcLink pc = app.pc();
-        if (pc == null || !book.id.startsWith("pc")) return;
-        String key = book.id.substring(2);
-        app.bg(() -> {
-            try { synchronized (Reader.class) {                 // one after the other: each reads the list, adds to it and puts it back
-                Map<String, Object> notes = pc.get("/api/reader/notes?key=" + key, 15000);
-                List<Object> qs = new ArrayList<>(com.batchmine.pocket.core.Json.arr(notes.get("quotes")));
-                Map<String, Object> q = null;
-                for (Object o : qs) { Map<String, Object> m = com.batchmine.pocket.core.Json.obj(o); if (text.equals(m.get("text"))) q = m; }
-                if (q == null) {
-                    q = new LinkedHashMap<>();
-                    q.put("id", "ph" + Long.toString(System.currentTimeMillis(), 36)); q.put("text", text); q.put("t", (double) System.currentTimeMillis());
-                    qs.add(q);
-                }
-                q.put("note", note.isEmpty() ? "from the phone" : note);
-                notes.put("quotes", qs);
-                Map<String, Object> b = new LinkedHashMap<>();
-                b.put("key", key); b.put("notes", notes);
-                pc.post("/api/reader/notes", b, 15000);
-            } } catch (java.io.IOException ignored) { }          // the PC is off: the highlight stays on the phone
-        });
+    /** The highlights and their notes go into the book's quotes on the PC, at once or with the next sync. */
+    private void toPc() {
+        PcNotes.wait(book.id);
+        PcNotes.sync(book, () -> { if (!isFinishing()) refresh(); });
     }
 
     /** This book's highlights: tap one to go to it. */

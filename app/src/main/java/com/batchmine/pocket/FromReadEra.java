@@ -390,7 +390,7 @@ final class FromReadEra {
             }
             fresh++;
         }
-        if (fresh > 0) ed.putString("hl_" + id, Json.write(hl));
+        if (fresh > 0) { ed.putString("hl_" + id, Json.write(hl)); PcNotes.wait(id); }
         ed.apply();
         // author, description, stars, your note
         String key = Details.bookKey(id);

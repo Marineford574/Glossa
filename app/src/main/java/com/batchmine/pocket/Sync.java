@@ -41,6 +41,7 @@ final class Sync {
             app.prefs().edit().putLong("synced_at", System.currentTimeMillis()).apply();
             error = "";
             PcDicts.forms(app, pc, lang);
+            PcNotes.flush(pc);
             return msg;
         } catch (IOException e) { error = MainActivity.explain(e); throw e; }
     }
@@ -101,11 +102,11 @@ final class Sync {
                     String k = key(f);
                     if (t > 0 && k != null && synced(f, lang)) vp.put(k, new ArrayList<Object>(Arrays.asList((double) sp.getFloat("vpos_" + f.getName(), 0), (double) t)));
                 }
-                File[] bs = app.dir("books").listFiles((d, n) -> n.startsWith("pc") && n.endsWith(".json"));
-                if (bs != null) for (File f : bs) {
-                    String id = f.getName().replaceAll("\\.json$", "");
+                Map<String, String> bs = OwnBooks.both();                    // the books both have, by what they are called here and there
+                for (Map.Entry<String, String> b : bs.entrySet()) {
+                    String id = b.getKey();
                     long t = sp.getLong("rt_" + id, 0);
-                    if (t > 0) bp.put(id.substring(2), new ArrayList<Object>(Arrays.asList((double) sp.getFloat("rf_" + id, 0), (double) t)));
+                    if (t > 0) bp.put(b.getValue(), new ArrayList<Object>(Arrays.asList((double) sp.getFloat("rf_" + id, 0), (double) t)));
                 }
                 Map<String, Object> ex = new java.util.LinkedHashMap<>(), mk = new java.util.LinkedHashMap<>(), bt = new java.util.LinkedHashMap<>();
                 List<Object> done = new ArrayList<>(), yt = new ArrayList<>();
@@ -120,15 +121,15 @@ final class Sync {
                     for (Marks.Line ln : Marks.list(f.getName())) rows.add(new ArrayList<Object>(Arrays.asList(ln.start, ln.kind, ln.text)));
                     if (!rows.isEmpty()) mk.put(nm, rows);
                 }
-                if (bs != null) for (File f : bs) {
-                    String id = f.getName().replaceAll("\\.json$", ""), own = sp.getString("btitle_" + id, "");
-                    if (!own.isEmpty()) bt.put(id.substring(2), own);
+                for (Map.Entry<String, String> b : bs.entrySet()) {
+                    String own = sp.getString("btitle_" + b.getKey(), "");
+                    if (!own.isEmpty()) bt.put(b.getValue(), own);
                 }
                 Map<String, Object> shv = new java.util.LinkedHashMap<>();
-                if (bs != null) for (File f : bs) {
-                    String id = f.getName().replaceAll("\\.json$", "");
+                for (Map.Entry<String, String> b : bs.entrySet()) {
+                    String id = b.getKey();
                     long st = sp.getLong("bshelft_" + id, 0);
-                    if (st > 0) shv.put(id.substring(2), new ArrayList<Object>(Arrays.asList(MainActivity.shelfName(sp.getInt("bshelf_" + id, 0)), (double) st)));
+                    if (st > 0) shv.put(b.getValue(), new ArrayList<Object>(Arrays.asList(MainActivity.shelfName(sp.getInt("bshelf_" + id, 0)), (double) st)));
                 }
                 ex.put("shelves", shv);
                 ex.put("phone_only", phoneOnly(lang));
@@ -160,10 +161,10 @@ final class Sync {
                 }
                 for (Map.Entry<String, Object> e : Json.obj(pulled.get("book_pos")).entrySet()) {
                     List<Object> v = Json.arr(e.getValue());
-                    String id = "pc" + e.getKey();
-                    File bf = new File(app.dir("books"), id + ".json");
+                    String id = OwnBooks.here(e.getKey());
                     long t = v.size() < 2 ? 0 : (long) Json.num(v.get(1), 0);
-                    if (t <= sp.getLong("rt_" + id, 0) || !bf.isFile()) continue;
+                    if (id == null || t <= sp.getLong("rt_" + id, 0)) continue;
+                    File bf = new File(app.dir("books"), id + ".json");
                     try {
                         Book bk = Book.read(bf);
                         int target = (int) Math.round(Math.max(0, Math.min(1, Json.num(v.get(0), 0))) * bk.paraCount()), c = 0;
@@ -189,9 +190,9 @@ final class Sync {
                 }
                 for (Map.Entry<String, Object> e : Json.obj(ex.get("shelves")).entrySet()) {
                     List<Object> v = Json.arr(e.getValue());
-                    String id = "pc" + e.getKey();
+                    String id = OwnBooks.here(e.getKey());
                     long t = v.size() < 2 ? 0 : (long) Json.num(v.get(1), 0);
-                    if (t > sp.getLong("bshelft_" + id, 0) && new File(app.dir("books"), id + ".json").isFile())
+                    if (id != null && t > sp.getLong("bshelft_" + id, 0))
                         ed.putInt("bshelf_" + id, MainActivity.shelfNo(String.valueOf(v.get(0)))).putLong("bshelft_" + id, t);
                 }
                 takePcPlaylists(lang, Json.arr(ex.get("playlists")));
@@ -215,8 +216,8 @@ final class Sync {
                     }
                 }
                 for (Map.Entry<String, Object> e : Json.obj(ex.get("book_titles")).entrySet()) {
-                    String id = "pc" + e.getKey();
-                    if (sp.getString("btitle_" + id, "").isEmpty() && new File(app.dir("books"), id + ".json").isFile()) ed.putString("btitle_" + id, String.valueOf(e.getValue()));
+                    String id = OwnBooks.here(e.getKey());
+                    if (id != null && sp.getString("btitle_" + id, "").isEmpty()) ed.putString("btitle_" + id, String.valueOf(e.getValue()));
                 }
                 ed.apply();
             }
@@ -230,7 +231,7 @@ final class Sync {
         File[] vs = MainActivity.videosIn(App.get().lang());
         if (vs != null) for (File f : vs) if (synced(f, lang)) { Shows.Ep e = Player.epOf(f); if (!e.show.isEmpty()) series.add(e.show); }
         List<Object> books = new ArrayList<>(), tray = new ArrayList<>();
-        for (MainActivity.BookInfo b : MainActivity.bookList(lang)) if (!b.id.startsWith("pc")) books.add(b.title);
+        for (MainActivity.BookInfo b : MainActivity.bookList(lang)) if (OwnBooks.key(b.id).isEmpty()) books.add(b.title);
         for (Cards.Request r : Tray.all()) if (r.lang.isEmpty() || r.lang.equals(lang)) tray.add(r.word);
         m.put("series", new ArrayList<Object>(series));
         m.put("books", books);
