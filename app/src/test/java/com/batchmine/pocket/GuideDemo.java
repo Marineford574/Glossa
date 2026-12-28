@@ -114,7 +114,19 @@ final class GuideDemo {
     /** More of the PC's videos and series, each with a comma (before the first, behind the last), for a test that needs a fuller Watch page. */
     static String more = "", moreShows = "";
 
+    private final java.net.ProxySelector net = java.net.ProxySelector.getDefault();
+
+    /** Nothing but the PC of this test answers: a real podcast page that came back from the web while the next guide was walked lay on top of it (28 Dec 2026). */
+    private static final class NoWeb extends java.net.ProxySelector {
+        @Override public List<java.net.Proxy> select(java.net.URI u) {
+            boolean here = "127.0.0.1".equals(u.getHost()) || "localhost".equals(u.getHost());
+            return java.util.Collections.singletonList(here ? java.net.Proxy.NO_PROXY : new java.net.Proxy(java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress("127.0.0.1", 9)));
+        }
+        @Override public void connectFailed(java.net.URI u, java.net.SocketAddress a, java.io.IOException e) { }
+    }
+
     GuideDemo() throws Exception {
+        java.net.ProxySelector.setDefault(new NoWeb());
         clear();
         pc = new FakePc((path, body) -> says(path));
         app.prefs().edit().clear().putString("lang", "de").putBoolean("auto_update", false).putBoolean("auto_sync", false).putString("pc_link", pc.link()).putBoolean("guide_auto", false)
@@ -221,6 +233,7 @@ final class GuideDemo {
     }
 
     void close() throws Exception {
+        java.net.ProxySelector.setDefault(net);
         if (main != null) { home(); open.get(0).pause().stop().destroy(); }
         main = null;
         FakeFilm.back();
