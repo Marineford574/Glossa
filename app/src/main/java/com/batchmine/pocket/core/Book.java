@@ -86,15 +86,20 @@ public final class Book {
         Book b = fromJson(Json.obj(Json.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8))));
         if (b.named || b.manga) return b;
         b.names();
+        b.store(f);
+        return b;
+    }
+
+    /** Writes it over F at once or not at all; F keeps its date. */
+    public void store(File f) throws IOException {
         File t = File.createTempFile("toc", ".part", f.getParentFile());
         try {
             long at = f.lastModified(), size = f.length();
-            b.write(t);
+            write(t);
             t.setLastModified(at);                                          // the library sorts by it
             if (f.lastModified() == at && f.length() == size) Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) { /* no room: it is done again next time */ }
         finally { t.delete(); }
-        return b;
     }
 
     /** Gives the chapters their full names, by the text and the language of the book. */

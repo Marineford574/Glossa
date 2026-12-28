@@ -3524,9 +3524,10 @@ public final class MainActivity extends Activity {
         Ui.toast(this, "Reading the book…");
         app.bg(() -> {
             try {
+                long t0 = System.currentTimeMillis();
                 String id = BookAdd.from(this, u, name, lang, b -> BookFolder.of(b, lang));
                 Book got = Book.read(new File(app.dir("books"), id + ".json"));
-                app.post(() -> { Ui.toast(this, "“" + got.title + "” added" + (got.lang.equals(lang) ? "" : " to your " + com.batchmine.pocket.core.Lang.name(got.lang) + " books")); show(); });
+                app.post(() -> { Ui.toast(this, "“" + got.title + (new File(app.dir("books"), id + ".json").lastModified() < t0 - 2000 ? "” was here already. Its contents are up to date now" : "” added") + (got.lang.equals(lang) ? "" : " to your " + com.batchmine.pocket.core.Lang.name(got.lang) + " books")); show(); });
             } catch (BookAdd.Scan e) { app.post(() -> BookAdd.ask(this, e)); }
             catch (com.batchmine.pocket.core.ReadEra.IsOne e) { app.post(() -> FromReadEra.open(this, u)); }
             catch (IOException | RuntimeException e) { app.post(() -> Ui.alert(this, "Could not add the book", explain(e))); }

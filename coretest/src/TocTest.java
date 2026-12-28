@@ -30,6 +30,7 @@ final class TocTest {
         plain.names();
         CoreTest.check("contents: a plain text", names(plain).equals("[Zweiter Teil]Erstes Kapitel: Der lange Weg\n[]Zweites Kapitel: Die Post\n[]3. Kapitel: Heimkehr\n") && plain.chapters.get(0).paras.size() == 3, "\n" + names(plain));
 
+        again();
         String text = "Der alte Müller ging am Abend langsam durch das stille Dorf, und der Wind kam vom großen Fluss herüber. ";
         String ncx = "<ncx><head/><docTitle><text>Das Tal</text></docTitle><navMap>"
                 + p("Umschlag", "cover.html", "") + p("ERSTER TEIL: DAS TAL", "t1.html", p("ERSTES BUCH", "k1.html", p("Erstes Kapitel: Der Abend", "k1.html#a", "") + p("Zweites Kapitel: Der Morgen", "k2.html", "")))
@@ -56,6 +57,28 @@ final class TocTest {
         String first = names(Book.read(s));
         CoreTest.check("a stored book gets the names, and keeps them and its date", first.contains("Zweites Kapitel: Der Rat von Hohenau") && new String(Files.readAllBytes(s.toPath()), StandardCharsets.UTF_8).contains("\"toc\":1") && s.lastModified() == 1_700_000_000_000L
                 && names(Book.read(s)).equals(first) && Book.read(s).chapters.get(3).raw.equals("ZWEITES KAPITEL") && d.list().length == 1, first);
+    }
+
+    /** The file of a book that is here already, opened again: its parts come, its text and places stay. */
+    static void again() {
+        Book old = new Book(), fresh = new Book();
+        old.title = fresh.title = "Das Tal"; old.lang = fresh.lang = "de";
+        String[] n = {"Elftes Kapitel: Der Stein", "Erstes Kapitel: Die Zähmung", "Zweites Kapitel: Die Sümpfe"};
+        for (int i = 0; i < 3; i++) for (Book b : new Book[]{old, fresh}) {
+            Book.Chapter c = new Book.Chapter(b == old ? n[i] : n[i].toUpperCase());
+            c.paras.add("In Kapitel " + i + " ging der alte Müller am Abend langsam durch das stille Dorf, und der Wind kam vom großen Fluss herüber.");
+            if (b == fresh && i == 1) c.over.add("VIERTES BUCH");
+            b.chapters.add(c);
+        }
+        old.chapters.get(0).paras.add("Nur hier.");
+        old.names();
+        boolean gap = old.chapters.get(0).title.equals(n[0]);
+        CoreTest.check("contents: read again from the file", gap && Toc.bring(old, fresh) && names(old).contains("[VIERTES BUCH]Erstes Kapitel: Die Zähmung") && old.chapters.get(0).paras.size() == 2, "\n" + names(old));
+        Book other = new Book();
+        other.title = "Das Tal";
+        other.chapters.add(new Book.Chapter("Erstes Kapitel"));
+        other.chapters.get(0).paras.add("Ein ganz anderes Buch mit demselben Namen, das mit dem ersten nichts zu tun hat als eben diesen Namen.");
+        CoreTest.check("contents: another book of the same name", !Toc.bring(old, other), "");
     }
 
     /** count-cases.json: [1 = counts, text] for each paragraph; the same file as in the PC app. */

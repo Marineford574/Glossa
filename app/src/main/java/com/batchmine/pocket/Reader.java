@@ -378,7 +378,7 @@ public final class Reader extends Activity {
     private void countWords() {
         app.bg(() -> {
             WordCount w = Contents.count(book, lang());
-            app.post(() -> { if (isFinishing()) return; words = w; progress(); });
+            app.post(() -> { if (isFinishing()) return; words = w; progress(); if (counted != null) counted.run(); });
         });
     }
 
@@ -612,17 +612,26 @@ public final class Reader extends Activity {
         tools.addView(Kit.assist(this, "Highlights (" + nh + ")", "Highlights", false, v -> { Ui.dismiss(d[0]); highlightsSheet(); }));
         if (App.get().pc() != null) tools.addView(Kit.assist(this, "Talk about it", "Talk about this chapter with the speaking partner", false, v -> { Ui.dismiss(d[0]); talk(); }));
         Ui.add(l, tools, 8);
-        if (words != null && words.total > 0) {
+        LinearLayout rows = Ui.col(this);
+        l.addView(rows);
+        android.widget.ScrollView sv = Ui.scroll(this, l);
+        View cur = contentRows(rows, d);
+        counted = () -> contentRows(rows, d);                                 // a long book is still being counted: the numbers come into the open list
+        d[0] = Ui.sheet(this, "Contents", sv, true);
+        if (cur != null) sv.post(() -> sv.scrollTo(0, Math.max(0, rows.getTop() + cur.getTop() - sv.getHeight() / 3)));
+    }
+
+    private Runnable counted;
+
+    private View contentRows(LinearLayout l, android.app.Dialog[] d) {
+        l.removeAllViews();
+        if (words == null || words.total > 0) {
             int[] at = here();
-            TextView w = Ui.text(this, WordCount.say(words.read(at[0], at[1])) + " of " + Contents.say(words.total) + " read", 13, Ui.DIM);
+            TextView w = Ui.text(this, words == null ? "Counting the words…" : WordCount.say(words.read(at[0], at[1])) + " of " + Contents.say(words.total) + " read", 13, Ui.DIM);
             w.setPadding(Ui.dp(this, 12), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 6));
             l.addView(w);
         }
-        View cur = Contents.rows(this, l, book, chapter, words, null, k -> { Ui.dismiss(d[0]); go(k, false); });
-        android.widget.ScrollView sv = Ui.scroll(this, l);
-        d[0] = Ui.sheet(this, "Contents", sv, true);
-        View c0 = cur;
-        if (c0 != null) sv.post(() -> sv.scrollTo(0, Math.max(0, c0.getTop() - sv.getHeight() / 3)));
+        return Contents.rows(this, l, book, chapter, words, null, k -> { Ui.dismiss(d[0]); go(k, false); });
     }
 
     /** Text size, font, colours and the page-turn marking: the PC's Reader options, as a sheet. */

@@ -212,6 +212,43 @@ public final class Toc {
         }
     }
 
+    /** The names and parts of FRESH, the same book read again from its file, for OLD, whose text and places stay. False: it is another book. */
+    public static boolean bring(Book old, Book fresh) {
+        if (old.manga || fresh.manga) return false;
+        Map<String, Integer> at = new HashMap<>();                            // the first real paragraph of every chapter
+        int long_ = 0, met = 0;
+        for (int i = 0; i < old.chapters.size(); i++) { String k = first(old.chapters.get(i)); if (!k.isEmpty()) { long_++; at.putIfAbsent(k, i); } }
+        List<String> wait = new ArrayList<>();
+        Map<Integer, Book.Chapter> to = new LinkedHashMap<>();
+        Map<Integer, List<String>> over = new HashMap<>();
+        for (Book.Chapter c : fresh.chapters) {
+            String k = first(c);
+            Integer i = k.isEmpty() ? null : at.remove(k);
+            wait.addAll(c.over);
+            if (i == null) { if (isPart(c.title)) wait.add(c.title); continue; }
+            met++;
+            to.put(i, c);
+            over.put(i, new ArrayList<>(wait));
+            wait.clear();
+        }
+        if (met == 0 || met * 10 < long_ * 7) return false;
+        for (Map.Entry<Integer, Book.Chapter> e : to.entrySet()) {
+            Book.Chapter c = old.chapters.get(e.getKey());
+            Label a = parse(c.title), b = parse(e.getValue().title);
+            if (c.raw == null) c.raw = c.title;
+            if (b.kind == CHAPTER || a.kind != CHAPTER && b.kind == NONE && !e.getValue().title.startsWith(fresh.title + " · ")) c.title = e.getValue().title;
+            if (e.getKey() > 0 && isPart(old.chapters.get(e.getKey() - 1).title)) continue;       // a page of its own says it there already
+            set(c, over.get(e.getKey()));
+        }
+        old.names();
+        return true;
+    }
+
+    private static String first(Book.Chapter c) {
+        for (int i = 0; i < c.paras.size() && i < 12; i++) if (c.paras.get(i).length() >= 80) { String k = key(c.paras.get(i)); return k.substring(0, Math.min(200, k.length())); }
+        return "";
+    }
+
     private static String partWord(String label) { for (String w : label.split("\\s+")) if (PARTS.contains(bareWord(w))) return bareWord(w); return label; }
 
     /** Reads the short lines a chapter starts with, and those the one before it ends with: the parts over it, its number. Returns where its name may stand. */

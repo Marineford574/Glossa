@@ -83,11 +83,20 @@ final class BookAdd {
         } finally { if (b.made) pdf.delete(); }
     }
 
+    private static long chars(Book b) { long n = 0; for (Book.Chapter c : b.chapters) for (String p : c.paras) n += p.length(); return n; }
+
     private static String put(BookFile f, String lang) throws IOException {
         Book b = f.book;
-        b.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
         b.lang = lang;
         b.names();
+        for (MainActivity.BookInfo i : MainActivity.bookList(lang)) {         // here already: it keeps its text and your place, and takes the names of chapters and parts the file has
+            if (Math.abs(i.chars - chars(b)) > chars(b) / 10) continue;
+            Book old = Book.read(i.file);
+            if (!com.batchmine.pocket.core.Toc.bring(old, b)) continue;
+            old.store(i.file);
+            return old.id;
+        }
+        b.id = "ph" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
         b.write(new File(App.get().dir("books"), b.id + ".json"));
         try {
             if (f.cover != null) Files.write(new File(App.get().dir("books"), b.id + ".jpg").toPath(), f.cover);

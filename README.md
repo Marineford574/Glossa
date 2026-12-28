@@ -82,6 +82,7 @@ from their folder on the phone, found by size and name. Each goes to the languag
 ## Book contents and word counts (26 Dec 2026)
 - **Contents**: "Zweites Kapitel: Der Rat von Elrond" instead of only "ZWEITES KAPITEL", with the parts and books as headings over their chapters ("ZWEITER TEIL: DIE ZWEI TÜRME", "DRITTES BUCH"). Where the count starts again without a heading there is a line between them. Books already on the phone get this the first time they are opened; the text and your place in it stay as they were.
 - **Words**: how many words each chapter has (Contents), how many words the book has and how many you have read (the book's page, and the top of the Contents). Only words in the language of the book count: an English introduction, notes or a translation are left out, and the book's page says how many. To see it while reading: Reader options → Page → “At the bottom of the page” → “Words read”.
+- Added before 26 Dec 2026 and no headings for the parts? In many books they are pictures, which older versions left out. Open the book's file again: the book you have gets the names, and your text and place stay (28 Dec 2026).
 - Checked with tests (`coretest/toc-cases.json`, `count-cases.json`) and tried on free EPUBs and old novels in German, Italian and French. Not tried on a real phone. In languages with Latin letters a single foreign sentence can slip through; a whole introduction does not.
 
 ## Thirteen new things (25 Dec 2026)
