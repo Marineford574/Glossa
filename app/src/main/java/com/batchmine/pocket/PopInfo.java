@@ -26,8 +26,8 @@ final class PopInfo {
 
     interface Still { boolean on(); }
 
-    /** Adds the chips to ROW when the PC answers, as long as the popup still shows this word (STILL). */
-    static void chips(Activity a, LinearLayout row, String lang, String lemma, String word, String sentence, Cards.Request base, Still still) {
+    /** Adds the chips to ROW when the PC answers, as long as the popup still shows this word (STILL). HAS is told when there is a card for it, with what opens it. */
+    static void chips(Activity a, LinearLayout row, String lang, String lemma, String word, String sentence, Cards.Request base, Still still, java.util.function.Consumer<Runnable> has) {
         App app = App.get();
         PcLink pc = app.pc();
         if (pc == null) return;
@@ -45,7 +45,7 @@ final class PopInfo {
                 Map<String, Object> better = Json.obj(r.get("better"));
                 int same = (int) Json.num(r.get("same"), 0), lines = (int) Json.num(r.get("lines"), 0);
                 Runnable open = () -> sheet(a, lang, lemma, sentence, base, r);
-                if (!notes.isEmpty()) add(a, row, "✓ Has a card" + due(Json.obj(notes.get(0)), " · "), "Your card for this word", open);
+                if (!notes.isEmpty()) { add(a, row, 0, "✓ Has a card" + due(Json.obj(notes.get(0)), " · "), "Your card for this word", open); has.accept(open); }      // the first of the row: before you make a second one
                 if (same > 0) add(a, row, "Line already on a card", "This line is already on " + same + " of your cards", open);
                 if (!better.isEmpty()) add(a, row, "A clearer line", "A clearer line with this word from your library", open);
                 if (lines > 0) add(a, row, lines + (Json.bool(r.get("more"), false) ? "+" : "") + "× in your library", "Where this word comes up", open);
@@ -54,7 +54,9 @@ final class PopInfo {
         });
     }
 
-    private static void add(Activity a, LinearLayout row, String s, String label, Runnable tap) {
+    private static void add(Activity a, LinearLayout row, String s, String label, Runnable tap) { add(a, row, -1, s, label, tap); }
+
+    private static void add(Activity a, LinearLayout row, int at, String s, String label, Runnable tap) {
         TextView t = Ui.text(a, s, 12, Ui.onTonal());
         t.setBackground(Ui.press(Ui.tonal(), 0, Ui.dp(a, 10)));
         t.setPadding(Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10), Ui.dp(a, 4));
@@ -63,7 +65,7 @@ final class PopInfo {
         Guide.spot(t, "info");
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = Ui.dp(a, 6);
-        row.addView(t, lp);
+        row.addView(t, at, lp);
     }
 
     /** When the first card of a note comes back: BEFORE + "due 3 Jan", or "" when that is not known. */
@@ -168,7 +170,28 @@ final class PopInfo {
         });
     }
 
-    /** The AI on the PC: the sentence translated, or what WORD means in it. */
+    /** What WORD means in SENTENCE, from the AI on the PC: THEN gets the text, or null and why not, and who wrote it. */
+    static void here(Activity a, String lang, String word, String sentence, Here then) {
+        PcLink pc = App.get().pc();
+        if (pc == null) { then.is(null, "Link the PC first (Settings)", ""); return; }
+        App.get().bg(() -> {
+            String out = null, no = "", who = "";
+            try {
+                Map<String, Object> b = new LinkedHashMap<>();
+                b.put("lang", lang); b.put("sentence", sentence); b.put("word", word);
+                Map<String, Object> r = pc.post("/api/ai/define", b, 90000);
+                String t = Json.str(r.get("text"), "").trim();
+                who = Json.str(r.get("who"), "");
+                if (r.get("error") != null) no = Json.str(r.get("error"), "No answer"); else if (t.isEmpty()) no = "No answer"; else out = t;
+            } catch (IOException e) { no = MainActivity.explain(e); }
+            String text = out, why = no, by = who;
+            App.get().post(() -> { if (!Ui.gone(a)) then.is(text, why, by); });
+        });
+    }
+
+    interface Here { void is(String text, String why, String who); }
+
+    /** The AI on the PC: the sentence translated. */
     static void ai(Activity a, String title, String path, String lang, String word, String sentence) {
         App app = App.get();
         PcLink pc = app.pc();

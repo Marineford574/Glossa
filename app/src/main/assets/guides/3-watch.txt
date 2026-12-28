@@ -381,8 +381,8 @@ Each clip is a line of your own videos with one word that is new to you. It play
 # clips = A word in your videos
 group: Watch
 on: clips
-open: Words > #word > ▶ In your videos
-how: any word card → “▶ In your videos”
+open: Words > #word > Drag up for more, down to close > ▶ In your videos
+how: any word card, dragged up → “▶ In your videos”
 
 ## Hear it in real scenes
 Every line of your videos with this word, one after the other. Tap a word in the line for its card.

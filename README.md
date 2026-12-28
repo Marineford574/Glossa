@@ -67,6 +67,8 @@ from their folder on the phone, found by size and name. Each goes to the languag
 - **Your grammar books** (Words → Grammar, and on the page of a point): the page of your PDF on the PC that treats it, with zoom, contents and search. The last 150 pages stay on the phone (`GramBooks`, `Zoom`).
 - **Loop a stretch…** (player menu): several lines round and round, with a pause if you like (`Stretch`).
 - **Calendar** (Home → This week): what each day held, on the phone and the PC (`DayCal`).
+- **The word card opens small** (`WordSheet`, `Rise`): word, main meaning, 🔊 and the buttons; dragged up it is whole. A tap on another word of the
+  page takes its place, ‹ or Back returns (`UnderCard`). ▶ plays the line again, "Meaning here" stands in the card, "Known" can be undone.
 - **Look up over other apps**: the tile and marked text open the word card on top of the app you are in (`Quick`).
 - **Hear them as one audio**: your marked and replayed lines one after the other (`HardAudio`).
 - **Listening queue**: podcasts, episodes and audiobooks in your order (`Later`).

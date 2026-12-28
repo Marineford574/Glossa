@@ -102,12 +102,88 @@ public final class WordSheet {
 
     private static final int BESIDE = 420;
 
+    // ---------------------------------------------------------------- small first (28 Dec 2026)
+    /** Off: the card opens small, with the word, its main meaning and the buttons. */
+    static final String WHOLE = "pop_whole";
+
+    static void wholeRow(LinearLayout g) {
+        Ui.switchRow(g, "Open the whole word card", "Off: a tapped word opens a small card first, with its main meaning. Drag it up for the rest.", App.get().prefs().getBoolean(WHOLE, false),
+                (b, on) -> App.get().prefs().edit().putBoolean(WHOLE, on).apply());
+    }
+
+    /** A word that was looked up before the one on the card. */
+    private static final class Step {
+        final String word; final Cards.Request base; final Changed onChange; final Runnable closed;
+        Step(String w, Cards.Request b, Changed o, Runnable c) { word = w; base = b; onChange = o; closed = c; }
+    }
+
+    /** The open card: a word tapped on the page under it takes its place. */
+    private static final class Live {
+        final Activity a; final Dialog d; final java.util.ArrayDeque<Step> trail;
+        boolean page;                                                    // the page with the words lies right under it
+        boolean given;                                                   // another card has taken its place: the page is not told that it closed
+        java.util.function.Supplier<Step> now;
+        java.util.function.BooleanSupplier small;
+        Live(Activity a, Dialog d, java.util.ArrayDeque<Step> trail) { this.a = a; this.d = d; this.trail = trail; }
+    }
+    private static Live live, from;                                      // FROM: the card that is being replaced now
+
+    /** Lets GO open a card in the place of L (BACK: the way back, which is not remembered as a step). */
+    private static void instead(Live l, boolean back, Runnable go) {
+        if (!back) l.trail.push(l.now.get());
+        from = l;
+        try { go.run(); } finally { from = null; }
+        if (live != l) return;
+        if (!back) l.trail.pop();
+        l.d.dismiss();                                                   // no card came (a name of the series): this one is done
+    }
+
+    /** The first meaning of R in words, or "". */
+    static String gist(Dictionaries.Result r, String lang) {
+        for (int pass = 0; pass < 2; pass++) for (Dictionaries.Hit h : r.hits) {
+            if (pass == 0 && !DefLangs.on(lang, glossLang(h.dict, lang))) continue;
+            java.util.LinkedHashSet<String> gs = new java.util.LinkedHashSet<>();
+            for (String g : h.glosses) if (!g.trim().isEmpty() && gs.size() < 3) gs.add(g.trim().replaceAll("\\s+", " "));
+            if (!gs.isEmpty()) return String.join(" · ", gs);
+        }
+        return "";
+    }
+
+    /** The same from the PC's entry (HTML): its first list item. */
+    static String gist(String html) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?is)<li[^>]*>(.*?)(?=</li>|<ul|<ol|<details)").matcher(html);
+        while (m.find()) {
+            String t = android.text.Html.fromHtml(m.group(1), android.text.Html.FROM_HTML_MODE_COMPACT).toString().replaceAll("\\s+", " ").trim();
+            if (!t.isEmpty()) return t.length() > 200 ? t.substring(0, 200) + "…" : t;
+        }
+        return "";
+    }
+
     /** CLOSED runs when the sheet goes away (the player keeps the video paused until then). */
     public static void show(Activity a, String lang, String word0, Cards.Request base, Changed onChange, Runnable closed) {
         App app = App.get();
-        Dialog d = new Dialog(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+        final Live old = from;
+        final java.util.ArrayDeque<Step> trail = old == null ? new java.util.ArrayDeque<>() : old.trail;
+        final Live[] me = {null};
+        final Runnable[] goBack = {null};
+        Dialog d = new Dialog(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
+            private float x0, y0;
+            @Override public boolean onTouchEvent(android.view.MotionEvent e) {                // a finger beside the card: another word, or away with the card
+                android.view.View v = getWindow().getDecorView();
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); return true; }
+                if (e.getActionMasked() != android.view.MotionEvent.ACTION_UP) return true;
+                if (e.getX() >= 0 && e.getY() >= 0 && e.getX() < v.getWidth() && e.getY() < v.getHeight()) return true;
+                float x = e.getRawX(), y = e.getRawY();
+                Runnable w = me[0] != null && me[0].page && Math.hypot(x - x0, y - y0) < Ui.dp(a, 12) ? UnderCard.word(a, x, y) : null;
+                if (w == null) { cancel(); return true; }
+                ((UnderCard.Page) a).tappedAt(y);
+                instead(me[0], false, w);
+                return true;
+            }
+            @Override public void onBackPressed() { if (!trail.isEmpty()) goBack[0].run(); else super.onBackPressed(); }
+        };
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout box = Ui.col(a);
+        Rise box = new Rise(a);
         float rr = Ui.dp(a, 24);
         android.graphics.drawable.GradientDrawable sheetBg = new android.graphics.drawable.GradientDrawable();
         sheetBg.setColor(Ui.mix(Ui.BG, Ui.TEXT, 0.035f));
@@ -127,6 +203,13 @@ public final class WordSheet {
         final Picks picks = new Picks();
         // ---- the word (can be changed), spoken, and what is known about it
         LinearLayout top = Ui.row(a);
+        TextView back = Kit.textButton(a, "‹", "Back to the word before", false, v -> goBack[0].run());
+        LinearLayout.LayoutParams bkl = new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40));
+        bkl.rightMargin = Ui.dp(a, 6);
+        back.setPadding(0, 0, 0, 0);
+        top.addView(back, bkl);
+        final Runnable drawBack = () -> back.setVisibility(trail.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        drawBack.run();
         android.widget.EditText wIn = Ui.input(a, word0, "word");
         wIn.setSingleLine(true);
         wIn.setTextSize(26);
@@ -155,6 +238,17 @@ public final class WordSheet {
         box.addView(metaScroll);
         final LinearLayout hintBox = Ui.col(a);
         box.addView(hintBox);
+        // ---- small: the main meaning, and the line to be heard again
+        LinearLayout gistRow = box.brief(Ui.row(a));
+        gistRow.setGravity(Gravity.CENTER_VERTICAL);
+        gistRow.setPadding(Ui.dp(a, 4), Ui.dp(a, 10), 0, Ui.dp(a, 4));
+        TextView gist = Ui.text(a, "…", 17, Ui.TEXT);
+        gist.setMaxLines(3);
+        gist.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        gistRow.addView(gist, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(gistRow);
+        final LineSound sound = new LineSound();
+        final Runnable[] hearLine = {null};
         // ---- the sentence (tap to change) with the lines before / after
         final String[] edited = {null};
         final int[] cb = {0}, ca = {0};
@@ -196,7 +290,7 @@ public final class WordSheet {
         senBox.addView(senGram);
         senBox.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 10));
         final boolean hasSentence = base != null && !base.sentence.isEmpty();
-        if (hasSentence) box.addView(senBox);
+        if (hasSentence) box.addView(box.whole(senBox));
         Runnable[] lookup = {null};
         Runnable[] drawSen = {null};
         java.util.function.Supplier<String> sentence = () -> {
@@ -222,7 +316,7 @@ public final class WordSheet {
                 final String one = wm.group();
                 if (one.equalsIgnoreCase(now)) k = wm.start();                       // the whole word, not a part of a longer one
                 sp.setSpan(new android.text.style.ClickableSpan() {
-                    @Override public void onClick(android.view.View v) { wIn.setText(one); lookup[0].run(); }
+                    @Override public void onClick(android.view.View v) { if (one.equalsIgnoreCase(word[0])) return; trail.push(me[0].now.get()); wIn.setText(one); lookup[0].run(); }
                     @Override public void updateDrawState(android.text.TextPaint tp) { }        // no link look
                 }, wm.start(), wm.end(), 0);
             }
@@ -291,10 +385,33 @@ public final class WordSheet {
             @Override public void onTextChanged(CharSequence s, int x, int y, int z) { edited[0] = s.toString(); }
             @Override public void afterTextChanged(android.text.Editable e) { }
         });
+        // the line as it is said in the video or the audiobook; a text without a sound is read by the phone's voice
+        if (hasSentence) {
+            final boolean said = base.kind.equals("video") && !base.video.isEmpty() && base.end > base.start;
+            hearLine[0] = () -> {
+                if (!said) { Speak.say(a, lang, sentence.get()); return; }
+                double s0 = base.start, s1 = base.end;
+                for (int k = 0; k < Math.min(cb[0], base.before.size()); k++) if (base.before.get(k).end > 0) s0 = Math.min(s0, base.before.get(k).start);
+                for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) s1 = Math.max(s1, base.after.get(k).end);
+                if (a instanceof Player && ((Player) a).plays(base)) ((Player) a).hear(s0, s1); else sound.play(a, base.video, s0, s1);
+            };
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 40));
+            hl.leftMargin = Ui.dp(a, 10);
+            gistRow.addView(tool(a, said ? "▶ Line" : "▶ Sentence", said ? "Hear the line again" : "Hear the sentence", v -> hearLine[0].run()), hl);
+            TextView hear2 = tool(a, "▶", said ? "Hear the line again" : "Hear the sentence", v -> hearLine[0].run());
+            hear2.setPadding(0, 0, 0, 0);
+            senRow.addView(hear2, 1, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 36)));
+        }
+        // ---- what the word means in this sentence, asked from the AI on the PC; ticked, it goes on the card
+        final LinearLayout hereBox = Ui.col(a);
+        box.addView(box.whole(hereBox));
+        final String[] hereText = {null};
+        final boolean[] hereOn = {false};
+        final int[] hereAsk = {0};
         // ---- one tab per language the definitions are written in (shown when there are two or more)
         final LinearLayout langTabs = Ui.col(a);
         langTabs.setPadding(0, Ui.dp(a, 8), 0, 0);
-        box.addView(langTabs);
+        box.addView(box.whole(langTabs));
         // ---- the dictionary entries, each with a tick box
         WebView web = null;
         TextView plain = null;
@@ -317,60 +434,108 @@ public final class WordSheet {
             sv.addView(plain);
             defBox.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        box.addView(defBox);
+        box.addView(box.whole(defBox));
         final WebView webF = web;
         final TextView plainF = plain;
-        android.widget.HorizontalScrollView sitesScroll = new android.widget.HorizontalScrollView(a);
-        sitesScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout sites = Ui.row(a);
-        sites.setPadding(0, Ui.dp(a, 8), 0, 0);
-        sitesScroll.addView(sites);
-        final TextView[] whereBtn = {null}, lookBtn = {null};
         final Runnable[] relook = {() -> { }};
         final Runnable[] pcEntry = {() -> { }};
-        final Runnable[] drawSitesAgain = {() -> { }};
-        Runnable drawSites = () -> {
-            sites.removeAllViews();
+        final boolean pcOn = app.pc() != null;
+        final Runnable meaningHere = () -> {
+            String w = wIn.getText().toString().trim();
+            int my = ++hereAsk[0];
+            hereText[0] = null; hereOn[0] = false;
+            hereBox.removeAllViews();
+            LinearLayout in = boxed(a);
+            TextView h0 = Ui.text(a, "“" + w + "” here", 13, Ui.DIM);
+            in.addView(h0);
+            TextView t = Ui.text(a, "Asking the AI on the PC…", 15, Ui.TEXT);
+            t.setPadding(0, Ui.dp(a, 2), 0, 0);
+            t.setMaxLines(7);
+            t.setMovementMethod(new android.text.method.ScrollingMovementMethod());
+            in.addView(t);
+            hereBox.addView(in);
+            PopInfo.here(a, lang, w, sentence.get(), (text, why, who) -> {
+                if (my != hereAsk[0] || !d.isShowing()) return;
+                t.setText(text == null ? why : text);
+                if (text == null) return;
+                if (!who.isEmpty()) h0.setText("“" + w + "” here · " + who);
+                hereText[0] = text;
+                android.widget.CheckBox put = new android.widget.CheckBox(a);
+                put.setText("Put it on the card");
+                put.setTextColor(Ui.TEXT);
+                put.setTextSize(14);
+                put.setMinHeight(Ui.dp(a, 44));
+                put.setButtonTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+                put.setOnCheckedChangeListener((b, on) -> hereOn[0] = on);
+                in.addView(put);
+            });
+        };
+        final Runnable translate = () -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, wIn.getText().toString().trim(), sentence.get());
+        final boolean canTranslate = hasSentence && (pcOn || Rough.can(lang));
+        final boolean fromPc = base != null && base.kind.equals("video") && base.video.startsWith("http");      // a streamed video's card is always the PC's: it has the picture and sound
+        final Runnable more = () -> {
             String w = wIn.getText().toString().trim();
             if (w.isEmpty()) return;
-            for (TextView b : new TextView[]{whereBtn[0], lookBtn[0]}) if (b != null && b.getParent() != null) ((ViewGroup) b.getParent()).removeView(b);
-            java.util.function.Consumer<TextView> put = c -> {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 36));
-                lp.rightMargin = Ui.dp(a, 8);
-                sites.addView(c, lp);
-            };
-            String lem = res[0] != null && res[0].found() ? res[0].lemma() : w;
-            put.accept(tool(a, "▶ In your videos", "Hear the word in your own videos", v -> Clips.open(a, lang, w, res[0] != null && res[0].found() ? java.util.Collections.singletonList(lem) : java.util.Collections.emptyList())));
-            if (app.pc() != null && res[0] != null && res[0].found()) put.accept(tool(a, "PC's dictionaries", "The entry of the PC's dictionaries", v -> pcEntry[0].run()));
-            if (base != null) put.accept(tool(a, frame[0] == base.frameAt && photo[0].isEmpty() ? "Picture" : "Picture ✓", "Choose the picture for the card", v -> {
-                double from = base.start, to = base.end;
-                for (int k = 0; k < Math.min(cb[0], base.before.size()); k++) from = Math.min(from, base.before.get(k).start);
-                for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) to = Math.max(to, base.after.get(k).end);
-                Cards.Request pr = base.copy();
-                pr.photo = photo[0];
-                FramePick.show(a, pr, from, to, frame[0], t -> { frame[0] = t; drawSitesAgain[0].run(); }, pf -> { photo[0] = pf; drawSitesAgain[0].run(); });
-            }));
-            if (hasSentence && (app.pc() != null || Rough.can(lang))) put.accept(tool(a, "Translate", "Translate the sentence", v -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, w, sentence.get())));
-            if (hasSentence && app.pc() != null) {                                                          // the PC popup's AI translation and AI meaning
-                put.accept(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> PopInfo.ai(a, "“" + w + "” here", "/api/ai/define", lang, w, sentence.get())));
+            boolean found = res[0] != null && res[0].found();
+            String lem = found ? res[0].lemma() : w;
+            Menu m = new Menu(a, "More about the word");
+            m.head("The word");
+            m.item(R.drawable.ic_nav_film, "In your videos", "Hear it in your own videos", null, () -> Clips.open(a, lang, w, found ? java.util.Collections.singletonList(lem) : java.util.Collections.emptyList()));
+            if (pcOn || !Hints.of(lang, lem).isEmpty()) m.item(R.drawable.ic_q_bulb, "Memory hint", "Something to remember it by", null, () -> Hints.show(a, lang, lem, hasSentence ? sentence.get() : "", () -> { if (d.isShowing()) relook[0].run(); }));
+            if (Conj.offered(lang, lem)) m.item(R.drawable.ic_q_list, "Conjugation", "All its forms", null, () -> Conj.show(a, lang, lem));       // 5  the PC's conjugation table
+            if (res[0] != null) m.item(R.drawable.ic_mn_edit, "Base form", "Which word this is a form of", null, () -> PcDicts.choose(a, lang, w, hasSentence ? sentence.get() : "", res[0], () -> { if (d.isShowing()) relook[0].run(); }));
+            if (pcOn && found) m.item(R.drawable.ic_nav_book, "PC's dictionaries", "Their entry above the phone's own", null, () -> { if (box.small()) box.open(box.sizedBig); pcEntry[0].run(); });
+            if (hasSentence && (canTranslate || pcOn)) {
+                m.head("The sentence");
+                if (canTranslate) m.item(R.drawable.ic_mn_globe, "Translate", "The whole sentence", null, translate);
+                if (pcOn) {                                                                                  // the AI helpers (they run on the PC)
+                    m.item(R.drawable.ic_nav_letters, "Grammar", "The AI explains the sentence", null, () -> Ai.study(a, "Grammar", "grammar", lang, w, sentence.get(), ""));
+                    m.item(R.drawable.ic_q_quote, "Examples", "Other sentences with the word, from the AI", null, () -> Ai.study(a, "Examples", "examples", lang, w, sentence.get(), ""));
+                    m.item(R.drawable.ic_q_text, "Simpler", "The AI says the sentence in easier words", null, () -> Ai.study(a, "Simpler", "simplify", lang, w, sentence.get(), ""));
+                }
             }
-            if (hasSentence && app.pc() != null) for (String[] hp : new String[][]{{"Grammar", "grammar"}, {"Examples", "examples"}, {"Simpler", "simplify"}})     // the AI helpers (they run on the PC)
-                put.accept(tool(a, "✨ " + hp[0], hp[0], v -> Ai.study(a, hp[0], hp[1], lang, wIn.getText().toString().trim(), sentence.get(), "")));
-            if (app.pc() != null || !Hints.of(lang, lem).isEmpty()) put.accept(tool(a, "Memory hint", "A hint to remember the word by", v -> Hints.show(a, lang, lem, hasSentence ? sentence.get() : "", () -> { if (d.isShowing()) relook[0].run(); })));
-            if (Conj.offered(lang, lem)) put.accept(tool(a, "Conjugation", "Conjugation", v -> Conj.show(a, lang, lem)));       // 5  the PC's conjugation table
-            if (res[0] != null) put.accept(tool(a, "Base form", "Which word this is a form of", v -> PcDicts.choose(a, lang, w, hasSentence ? sentence.get() : "", res[0], () -> { if (d.isShowing()) relook[0].run(); })));
-            if (whereBtn[0] != null) { put.accept(whereBtn[0]); if (!Tray.on()) put.accept(lookBtn[0]); }
-            for (String[] site : com.batchmine.pocket.core.Sites.urls(lang, w))
-                put.accept(tool(a, site[0] + " ↗", "Look it up on " + site[0], v -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site[1]))); } catch (RuntimeException e) { Ui.toast(a, "No browser to open it"); } }));
+            if (base != null) {
+                m.head("The card");
+                m.item(R.drawable.ic_mn_picture, "Picture", "The picture on the card", frame[0] == base.frameAt && photo[0].isEmpty() ? null : "chosen", () -> {
+                    double p0 = base.start, p1 = base.end;
+                    for (int k = 0; k < Math.min(cb[0], base.before.size()); k++) p0 = Math.min(p0, base.before.get(k).start);
+                    for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) p1 = Math.max(p1, base.after.get(k).end);
+                    Cards.Request pr = base.copy();
+                    pr.photo = photo[0];
+                    FramePick.show(a, pr, p0, p1, frame[0], t -> frame[0] = t, pf -> photo[0] = pf);
+                });
+                if (!fromPc && AnkiDroid.installed(a) && !Tray.on())
+                    Menu.segRow(m.group(), "Where the card goes", new String[]{"To the PC", "To AnkiDroid"}, Cards.useAnki() ? 1 : 0, k -> app.prefs().edit().putString("card_mode", k == 1 ? "anki" : "pc").apply());
+                else Ui.srow(m.group(), "Where the card goes", Tray.on() ? "To the tray" : !pcOn ? "Kept for the PC" : "To the PC", null, null);
+                if (!Tray.on()) m.toggle(0, "See it before it is made", "You can correct it first", app.prefs().getBoolean(CardSheet.LOOK, false), on -> app.prefs().edit().putBoolean(CardSheet.LOOK, on).apply());
+            }
+            String[][] webs = com.batchmine.pocket.core.Sites.urls(lang, w).toArray(new String[0][]);
+            if (webs.length > 0) {
+                m.head("On the web");
+                Flow f = new Flow(a, 8);
+                for (String[] site : webs)
+                    f.addView(tool(a, site[0] + " ↗", "Look it up on " + site[0], v -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site[1]))); } catch (RuntimeException e) { Ui.toast(a, "No browser to open it"); } }));
+                m.view(f);
+            }
+            m.show();
         };
-        drawSitesAgain[0] = drawSites;
-        drawSites.run();
-        wIn.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence x, int y, int z, int q) { }
-            @Override public void onTextChanged(CharSequence x, int y, int z, int q) { }
-            @Override public void afterTextChanged(android.text.Editable e) { drawSites.run(); }
-        });
-        box.addView(sitesScroll);
+        // the two you reach for most; the others are behind "More"
+        LinearLayout toolRow = Ui.row(a);
+        toolRow.setPadding(0, Ui.dp(a, 8), 0, 0);
+        android.widget.HorizontalScrollView toolScroll = new android.widget.HorizontalScrollView(a);
+        toolScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tools1 = Ui.row(a);
+        toolScroll.addView(tools1);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 40));
+        tl.rightMargin = Ui.dp(a, 8);
+        if (hasSentence && pcOn) tools1.addView(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> meaningHere.run()), tl);
+        else if (canTranslate) tools1.addView(tool(a, "Translate", "Translate the sentence", v -> translate.run()), tl);
+        tools1.addView(tool(a, "▶ In your videos", "Hear the word in your own videos", v -> Clips.open(a, lang, wIn.getText().toString().trim(), res[0] != null && res[0].found() ? java.util.Collections.singletonList(res[0].lemma()) : java.util.Collections.emptyList())), tl);
+        toolRow.addView(toolScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 40));
+        ml.leftMargin = Ui.dp(a, 8);
+        toolRow.addView(tool(a, "More ▾", "More about the word", v -> more.run()), ml);
+        box.addView(box.whole(toolRow));
         LinearLayout btns = Ui.row(a);
         btns.setPadding(0, Ui.dp(a, 8), 0, 0);
         WordStore ws = app.store(lang);
@@ -383,24 +548,20 @@ public final class WordSheet {
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         kl.leftMargin = Ui.dp(a, 8);
         btns.addView(known, kl);
-        // where the card goes, said before it is made; a tap changes it (a streamed video's card is always the PC's: it has the picture and sound)
-        TextView where = tool(a, "", "Where the card goes", null);
-        boolean fromPc = base != null && base.kind.equals("video") && base.video.startsWith("http");
-        Runnable drawWhere = () -> {
-            boolean anki = !fromPc && Cards.useAnki();
-            boolean may = !fromPc && AnkiDroid.installed(a) && !Tray.on();
-            where.setText((Tray.on() ? "Card: to the tray" : anki ? "Card: to AnkiDroid" : app.pc() == null ? "Card: kept for the PC" : "Card: to the PC") + (may ? " ▾" : ""));
+        // there is a card for the word already: it is offered in the place of Save (which would only keep the word for making one)
+        Button own = Ui.button(a, "Your card", null);
+        own.setMinHeight(Ui.dp(a, 48)); own.setMinimumHeight(Ui.dp(a, 48)); own.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0); Ui.oneLine(own);
+        own.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f);
+        ol.leftMargin = Ui.dp(a, 8);
+        btns.addView(own, 1, ol);
+        final java.util.function.Consumer<Runnable> hasCard = open -> {
+            own.setVisibility(open == null ? android.view.View.GONE : android.view.View.VISIBLE);
+            save.setVisibility(open == null ? android.view.View.VISIBLE : android.view.View.GONE);
+            card.setText(open == null ? "Make card" : Kit.bigText(a) ? "Another" : "Make another");
+            ((LinearLayout.LayoutParams) card.getLayoutParams()).weight = open == null ? 1.7f : 1.4f;
+            own.setOnClickListener(open == null ? null : v -> open.run());
         };
-        where.setOnClickListener(v -> {
-            if (fromPc || Tray.on() || !AnkiDroid.installed(a)) return;
-            app.prefs().edit().putString("card_mode", Cards.useAnki() ? "pc" : "anki").apply();
-            drawWhere.run();
-        });
-        drawWhere.run();
-        TextView look = tool(a, "", "See the card before it is made", null);                 // the same switch as in the card's own sheet
-        Runnable drawLook = () -> look.setText(app.prefs().getBoolean(CardSheet.LOOK, false) ? "See it first: on" : "See it first: off");
-        look.setOnClickListener(v -> { app.prefs().edit().putBoolean(CardSheet.LOOK, !app.prefs().getBoolean(CardSheet.LOOK, false)).apply(); drawLook.run(); });
-        drawLook.run();
         // the word states of the PC's My colours (keys 1-4 / x there), behind the first chip under the word; synced both ways (8 Dec 2026)
         TextView stateChip = chip(a, "New ▾");
         Runnable drawLv = () -> {
@@ -429,47 +590,46 @@ public final class WordSheet {
         });
         drawLv.run();
         meta.addView(stateChip);
-        if (base != null) { whereBtn[0] = where; lookBtn[0] = look; drawSites.run(); }
         box.addView(btns);
         d.setContentView(box);
         Ui.edges(box);
         final boolean wide = a.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         final int tall = (int) (a.getResources().getDisplayMetrics().heightPixels * (wide ? 0.95 : 0.92)), half = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72);
         final String keep = base != null && base.kind.equals("video") ? "pop_tall_video" : "pop_tall";      // the size you left it at; at first the whole height, over a video less
-        final boolean first = wide || app.prefs().getBoolean(keep, !keep.endsWith("video"));
+        box.sizedBig = wide || app.prefs().getBoolean(keep, !keep.endsWith("video"));
+        box.sized = big -> { box.sizedBig = big; app.prefs().edit().putBoolean(keep, big).apply(); };
+        box.close = d::dismiss;
         Window w = d.getWindow();
+        Live l0 = me[0] = new Live(a, d, trail);
+        l0.now = () -> new Step(word[0], base, onChange, closed);
+        l0.small = box::small;
+        l0.page = a instanceof UnderCard.Page && (old != null ? old.page : a.hasWindowFocus());        // not when it opens over another panel
+        final boolean startSmall = old != null ? old.small.getAsBoolean() : !app.prefs().getBoolean(WHOLE, false);
+        goBack[0] = () -> {
+            Step s = trail.poll();
+            if (s == null) return;
+            if (s.base == base) { wIn.setText(s.word); lookup[0].run(); }
+            else instead(l0, true, () -> show(a, lang, s.word, s.base, s.onChange, s.closed));
+        };
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));      // the dialog theme's own frame left a strip free on each side
             w.getDecorView().setPadding(0, 0, 0, 0);
             int sw = a.getResources().getDisplayMetrics().widthPixels, cap = Ui.dp(a, 640);    // the whole width, unless that is very wide (a tablet, landscape)
             boolean beside = sw >= Ui.dp(a, 840) && !(base != null && base.kind.equals("video"));      // on a wide screen beside the text, not over it
-            w.setLayout(beside ? Ui.dp(a, BESIDE) : sw > cap * 1.15 ? cap : ViewGroup.LayoutParams.MATCH_PARENT, first || beside ? tall : half);
+            w.setLayout(beside ? Ui.dp(a, BESIDE) : sw > cap * 1.15 ? cap : ViewGroup.LayoutParams.MATCH_PARENT, tall);
             w.setGravity(beside ? Gravity.BOTTOM | Gravity.END : Gravity.BOTTOM);
             if (beside && a instanceof Reader) ((Reader) a).beside(Ui.dp(a, BESIDE));
-            handle.setOnTouchListener(new android.view.View.OnTouchListener() {
-                float y0; int h0;
-                @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
-                    WindowManager.LayoutParams at = w.getAttributes();
-                    if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); h0 = at.height; return true; }
-                    int h = Math.max(1, Math.min(tall, h0 + Math.round(y0 - e.getRawY())));
-                    if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) { w.setLayout(at.width, h); return true; }
-                    if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
-                        boolean tap = Math.abs(y0 - e.getRawY()) < Ui.dp(a, 6);
-                        if (tap) v.performClick();
-                        else if (h < Math.min(h0, half) - Ui.dp(a, 90)) d.dismiss();                 // pulled down: away
-                        else {
-                            boolean big = h > (half + tall) / 2 || wide;
-                            w.setLayout(at.width, big ? tall : half);
-                            app.prefs().edit().putBoolean(keep, big).apply();
-                        }
-                    }
-                    return true;
-                }
-            });
-            handle.setOnClickListener(v -> {
-                boolean big = w.getAttributes().height < tall;
-                w.setLayout(w.getAttributes().width, big ? tall : half);
-                app.prefs().edit().putBoolean(keep, big).apply();
+            box.start(w, startSmall, beside, half, tall, box.sizedBig || beside ? tall : half);
+            if (old != null) w.setWindowAnimations(0);
+            handle.setOnTouchListener((v, e) -> box.drag(v, e));
+            handle.setOnClickListener(v -> { if (box.small()) box.open(box.sizedBig); else box.shrink(); });
+            gist.setOnClickListener(v -> box.open(box.sizedBig));
+            if (l0.page) box.addOnLayoutChangeListener((v, x1, y1, x2, y2, o1, p1, o2, p2) -> {                       // the tapped line stays in view above the small card
+                if (!box.small() || y2 - y1 == p2 - p1 && x2 - x1 == o2 - o1) return;
+                int[] at = new int[2];
+                box.getLocationOnScreen(at);
+                int free = a.getWindow().getDecorView().getHeight() - (y2 - y1);
+                ((UnderCard.Page) a).covered(at[1] > 0 ? Math.min(at[1], free) : free);
             });
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -484,10 +644,17 @@ public final class WordSheet {
             Buzz.tick(v);
             String lemma = res[0] == null ? word[0] : res[0].lemma();
             java.util.Set<String> both = new java.util.LinkedHashSet<>(java.util.Arrays.asList(word[0].toLowerCase(), lemma.toLowerCase()));
-            if (ws.isKnown(lemma.toLowerCase()) || ws.isKnown(word[0].toLowerCase())) ws.markUnknown(both); else ws.markKnown(both);
+            boolean knew = ws.isKnown(lemma.toLowerCase()) || ws.isKnown(word[0].toLowerCase());
+            Map<String, String> was = new LinkedHashMap<>();                                 // the state each form had, for Undo
+            for (String x : both) was.put(x, !ws.level(x).isEmpty() ? ws.level(x) : ws.isKnown(x) ? "4" : "0");
+            if (knew) ws.markUnknown(both); else ws.markKnown(both);
             refreshKnown.run();
             if (onChange != null) onChange.changed();
             d.dismiss();
+            Snack.show(a, "“" + lemma + "” marked as " + (knew ? "not known" : "known"), "Undo", () -> {
+                for (Map.Entry<String, String> x : was.entrySet()) ws.setLevel(Collections.singleton(x.getKey()), x.getValue());
+                if (onChange != null) onChange.changed();
+            }, null, null);
         });
         save.setOnClickListener(v -> {
             Buzz.tick(v);
@@ -528,6 +695,11 @@ public final class WordSheet {
                     if (!lst.contains(t) && lst.size() < 12) lst.add(t);
                 }
             }
+            if (hereOn[0] && hereText[0] != null) {                         // the AI's meaning, first in the short definition of the language it is written in
+                java.util.List<String> two = new java.util.ArrayList<>(java.util.Arrays.asList("en", lang));
+                String hl = com.batchmine.pocket.core.WhichLang.of(hereText[0], two, "en");
+                r.picked.computeIfAbsent(hl.isEmpty() ? "en" : hl, k -> new java.util.ArrayList<>()).add(0, hereText[0]);
+            }
             d.dismiss();
             Cards.ask(a, r, () -> { if (onChange != null) onChange.changed(); });
         });
@@ -535,12 +707,12 @@ public final class WordSheet {
         // game controller: D-pad up / down frame a definition, A ticks it (no definition framed: A makes the card), Menu makes the card, X known, Y save, B close
         final Pad.Target padAct = act -> {
             switch (act) {
-                case "defUp": case "defDown": if (webF != null) webF.evaluateJavascript("padDef(" + (act.equals("defDown") ? 1 : -1) + ")", null); return true;
+                case "defUp": case "defDown": if (box.small()) { box.open(box.sizedBig); return true; } if (webF != null) webF.evaluateJavascript("padDef(" + (act.equals("defDown") ? 1 : -1) + ")", null); return true;
                 case "select":
-                    if (webF == null) { card.performClick(); return true; }
+                    if (webF == null || box.small()) { card.performClick(); return true; }
                     webF.evaluateJavascript("padSel()", val -> { if (val != null && val.contains("none")) card.performClick(); });
                     return true;
-                case "scrollUp": case "scrollDown": if (webF != null) { if (act.equals("scrollUp")) webF.pageUp(false); else webF.pageDown(false); } return true;
+                case "scrollUp": case "scrollDown": if (box.small()) { box.open(box.sizedBig); return true; } if (webF != null) { if (act.equals("scrollUp")) webF.pageUp(false); else webF.pageDown(false); } return true;
                 case "card": card.performClick(); return true;
                 case "known": known.performClick(); return true;
                 case "save": save.performClick(); return true;
@@ -558,12 +730,25 @@ public final class WordSheet {
         });
         if (d.getWindow() != null) d.getWindow().getDecorView().setOnGenericMotionListener((v, e) -> Pad.motion(a, e, "word", padAct));
         d.show();
-        Guide.on(d, "wordcard");
-        d.setOnDismissListener(x -> { if (webF != null) try { webF.destroy(); } catch (RuntimeException ignored) { } if (closed != null) closed.run(); });
+        live = l0;
+        if (old != null) { old.given = true; if (old.d.getWindow() != null) old.d.getWindow().setWindowAnimations(0); old.d.dismiss(); }        // only now: the page never sees a moment without a card
+        Guide.on(d, "wordcard", open -> { if (open && box.small()) box.open(true); if (a instanceof Guide.Host) ((Guide.Host) a).guide(open); });       // it explains the whole card
+        d.setOnDismissListener(x -> {
+            if (webF != null) try { webF.destroy(); } catch (RuntimeException ignored) { }
+            sound.stop();
+            if (live == l0) live = null;
+            if (l0.given) return;
+            if (l0.page) ((UnderCard.Page) a).covered(-1);
+            if (closed != null) closed.run();
+        });
         lookup[0] = () -> {
             final String wd = wIn.getText().toString().trim();
             if (wd.isEmpty()) return;
             word[0] = wd;
+            drawBack.run();
+            hereAsk[0]++; hereText[0] = null; hereOn[0] = false; hereBox.removeAllViews();
+            hasCard.accept(null);
+            gist.setText("…");
             drawSen[0].run();
             final String line = hasSentence ? sentence.get() : "";
             app.bg(() -> {
@@ -584,6 +769,8 @@ public final class WordSheet {
                 app.post(() -> {
                     if (!wd.equals(word[0])) return;                 // another word was typed meanwhile
                     res[0] = r;
+                    String g0 = gist(r, lang);
+                    gist.setText(r.found() ? g0.isEmpty() ? r.hits.get(0).dict : g0 : !app.dicts.hasTerms(lang) ? "No dictionary yet: drag up to see where to get one" : pcOn ? "Not on the phone. Asking the PC…" : "Not in your dictionaries");
                     picks.set = firstDictionary(r);
                     picks.defs = new java.util.ArrayList<>();
                     meta.removeAllViews();
@@ -619,7 +806,7 @@ public final class WordSheet {
                         meta.addView(fc, flp);
                     }
                     Related.chips(a, meta, lang, r.found() ? r.lemma() : wd, r, () -> wd.equals(word[0]) && d.isShowing());
-                    PopInfo.chips(a, meta, lang, r.found() ? r.lemma() : wd, wd, hasSentence ? sentence.get() : "", base, () -> wd.equals(word[0]) && d.isShowing());
+                    PopInfo.chips(a, meta, lang, r.found() ? r.lemma() : wd, wd, hasSentence ? sentence.get() : "", base, () -> wd.equals(word[0]) && d.isShowing(), hasCard);
                     pcEntry[0] = () -> {
                         Ui.toast(a, "Asking the PC…");
                         app.bg(() -> {
@@ -634,10 +821,9 @@ public final class WordSheet {
                         });
                     };
                     drawLangTabs(a, langTabs, r, lang, webF);
-                    drawSites.run();
                     if ((!r.found() || r.parts) && app.pc() != null) app.bg(() -> {              // nothing here: the PC's dictionaries are asked
-                        String pcHtml = PcDict.page(html, PcDict.ask(app.pc(), lang, wd), lang);
-                        app.post(() -> { if (wd.equals(word[0]) && webF != null && d.isShowing() && !pcHtml.isEmpty()) webF.loadDataWithBaseURL(null, pcHtml, "text/html", "utf-8", null); });
+                        String entry = PcDict.ask(app.pc(), lang, wd), pcHtml = PcDict.page(html, entry, lang), g1 = gist(entry);
+                        app.post(() -> { if (wd.equals(word[0]) && d.isShowing() && !r.found()) gist.setText(g1.isEmpty() ? pcHtml.isEmpty() ? "Not in your dictionaries" : "Drag up for the PC's entry" : g1); if (wd.equals(word[0]) && webF != null && d.isShowing() && !pcHtml.isEmpty()) webF.loadDataWithBaseURL(null, pcHtml, "text/html", "utf-8", null); });
                     });
                     if (webF != null) webF.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
                     else if (plainF != null) plainF.setText(android.text.Html.fromHtml(html.replaceAll("(?s)<style>.*?</style>", ""), android.text.Html.FROM_HTML_MODE_COMPACT));
