@@ -94,7 +94,7 @@ final class GuideDemo {
                 {"/api/refbooks", "{\"books\":[{\"key\":\"hb\",\"title\":\"Deutsche Grammatik\",\"short\":\"Helbig/Buscha\",\"pages\":656}]}"},
                 {"/api/leech/mnemonic", "{\"text\":\"A bridge is a Rücken over water.\",\"who\":\"Claude\"}"},
                 {"/api/lemma", "{\"base\":\"Brücke\"}"},
-                {"/api/scenes/of", "{}"},
+                {"/api/scenes/of", "{}"}, {"/api/pocket/latinpack", LatinDemo.pack()}, {"/api/pocket/latin", "{\"ok\":true,\"done\":[],\"bad\":{}}"},
         };
         for (String[] a : all) if (path.startsWith(a[0])) return FakePc.text(a[1]);
         return null;
