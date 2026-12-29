@@ -1548,7 +1548,9 @@ public final class MainActivity extends Activity {
         File[] fs = app.dir("books").listFiles((d, n) -> n.endsWith(".json"));
         if (fs == null) return out;
         Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        java.util.Set<String> aside = PcBooks.asideOf(lang);                     // copies of web pages nobody chose
         for (File f : fs) {
+            if (!aside.isEmpty() && PcBooks.left(aside, f.getName().substring(0, f.getName().length() - 5))) continue;
             BookInfo bi = bookCache.get(f.getPath());
             if (bi == null || bi.stamp != f.lastModified() + f.length()) {
                 try {
