@@ -130,6 +130,18 @@ at: In the car (Android Auto)
 when: In the car (Android Auto)
 - In the car (Android Auto) :: How to let Android Auto show Glossa.
 
+# setclaude = Claude
+group: Settings
+on: page:settings/CLAUDE
+open: Settings/Claude
+
+## The AI while the PC is off
+With a key the phone asks Claude by itself when the PC does not answer: meanings, translations, grammar, quizzes, corrected writing.
+- Claude key :: Type or paste one, or remove it. It stays on this phone.
+- ?Take the Claude key from the PC :: The one of its Settings → AI, with its model and monthly limit.
+- ?Asked Claude for :: What it cost this month, phone and PC together.
+Speaking with the AI still needs the PC.
+
 # settrans = Transcription
 group: Settings
 on: page:settings/TRANSCRIPTION

@@ -73,7 +73,7 @@ public final class Highlights {
                     else note(m, theirs);
                 }
                 String now = Json.str(x.get("text"), "");
-                if (!first && !flat(now).equals(flat(text))) {                       // a misread word was corrected on the PC
+                if (!first && (!flat(now).equals(flat(text)) || !stands(b, m, text))) {   // a misread word was corrected on the PC, or the paragraphs moved
                     int[] at = place(b, x);
                     if (at != null) { m.put("text", cut(b, at, now)); m.put("c", at[0]); m.put("p", at[1]); }
                 }
@@ -96,6 +96,11 @@ public final class Highlights {
             r.here.add(m);
         }
         return r;
+    }
+
+    private static boolean stands(Book b, Map<String, Object> m, String text) {
+        int c = (int) Json.num(m.get("c"), 0), p = (int) Json.num(m.get("p"), 0);
+        return c < b.chapters.size() && p < b.chapters.get(c).paras.size() && flat(b.chapters.get(c).paras.get(p)).contains(flat(text));
     }
 
     /** {chapter, paragraph} with the words of the PC's quote X, the one nearest to where the PC has it; null: none. */

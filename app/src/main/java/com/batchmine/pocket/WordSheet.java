@@ -498,7 +498,7 @@ public final class WordSheet {
         final TextView plainF = plain;
         final Runnable[] relook = {() -> { }};
         final Runnable[] pcEntry = {() -> { }};
-        final boolean pcOn = app.pc() != null;
+        final boolean pcOn = app.pc() != null, aiOn = AiLink.can();
         final Runnable meaningHere = () -> {
             String w = wIn.getText().toString().trim();
             int my = ++hereAsk[0];
@@ -507,7 +507,7 @@ public final class WordSheet {
             LinearLayout in = boxed(a);
             TextView h0 = Ui.text(a, "“" + w + "” here", 13, Ui.DIM);
             in.addView(h0);
-            TextView t = Ui.text(a, "Asking the AI on the PC…", 15, Ui.TEXT);
+            TextView t = Ui.text(a, "Asking the AI…", 15, Ui.TEXT);
             t.setPadding(0, Ui.dp(a, 2), 0, 0);
             t.setMaxLines(7);
             t.setMovementMethod(new android.text.method.ScrollingMovementMethod());
@@ -552,7 +552,7 @@ public final class WordSheet {
         box.opened = tickNow;
         box.turned = small -> meta.rows(small ? 1 : 9);
         final Runnable translate = () -> PopInfo.ai(a, "Translation", "/api/ai/translate", lang, wIn.getText().toString().trim(), sentence.get());
-        final boolean canTranslate = hasSentence && (pcOn || Rough.can(lang));
+        final boolean canTranslate = hasSentence && (aiOn || Rough.can(lang));
         final boolean fromPc = base != null && base.kind.equals("video") && base.video.startsWith("http");      // a streamed video's card is always the PC's: it has the picture and sound
         final Runnable more = () -> {
             String w = wIn.getText().toString().trim();
@@ -562,18 +562,22 @@ public final class WordSheet {
             Menu m = new Menu(a, "More about the word");
             m.head("The word");
             m.item(R.drawable.ic_nav_film, "In your videos", "Hear it in your own videos", null, () -> Clips.open(a, lang, w, found ? java.util.Collections.singletonList(lem) : java.util.Collections.emptyList()));
-            if (pcOn || !Hints.of(lang, lem).isEmpty()) m.item(R.drawable.ic_q_bulb, "Memory hint", "Something to remember it by", null, () -> Hints.show(a, lang, lem, hasSentence ? sentence.get() : "", () -> { if (d.isShowing()) relook[0].run(); }));
+            if (aiOn || !Hints.of(lang, lem).isEmpty()) m.item(R.drawable.ic_q_bulb, "Memory hint", "Something to remember it by", null, () -> Hints.show(a, lang, lem, hasSentence ? sentence.get() : "", () -> { if (d.isShowing()) relook[0].run(); }));
             if (Conj.offered(lang, lem)) m.item(R.drawable.ic_q_list, "Conjugation", "All its forms", null, () -> Conj.show(a, lang, lem));       // 5  the PC's conjugation table
             if (res[0] != null) m.item(R.drawable.ic_mn_edit, "Base form", "Which word this is a form of", null, () -> PcDicts.choose(a, lang, w, hasSentence ? sentence.get() : "", res[0], () -> { if (d.isShowing()) relook[0].run(); }));
             if (pcOn && found) m.item(R.drawable.ic_nav_book, "PC's dictionaries", "Their entry above the phone's own", null, () -> { if (box.small()) box.open(box.sizedBig); pcEntry[0].run(); });
-            if (hasSentence && (canTranslate || pcOn)) {
+            if (hasSentence && (canTranslate || aiOn)) {
                 m.head("The sentence");
                 if (canTranslate) m.item(R.drawable.ic_mn_globe, "Translate", "The whole sentence", null, translate);
-                if (pcOn) {                                                                                  // the AI helpers (they run on the PC)
+                if (aiOn) {                                                                                  // the AI helpers
                     m.item(R.drawable.ic_nav_letters, "Grammar", "The AI explains the sentence", null, () -> Ai.study(a, "Grammar", "grammar", lang, w, sentence.get(), ""));
                     m.item(R.drawable.ic_q_quote, "Examples", "Other sentences with the word, from the AI", null, () -> Ai.study(a, "Examples", "examples", lang, w, sentence.get(), ""));
                     m.item(R.drawable.ic_q_text, "Simpler", "The AI says the sentence in easier words", null, () -> Ai.study(a, "Simpler", "simplify", lang, w, sentence.get(), ""));
                 }
+            }
+            if (base != null && base.fix != null) {
+                if (!hasSentence || !canTranslate && !aiOn) m.head("The sentence");
+                m.item(R.drawable.ic_mn_edit, "Correct the text", "The word was read wrongly", null, () -> { d.dismiss(); base.fix.run(); });
             }
             if (base != null) {
                 m.head("The card");
@@ -611,7 +615,7 @@ public final class WordSheet {
         toolScroll.addView(tools1);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 40));
         tl.rightMargin = Ui.dp(a, 8);
-        if (hasSentence && pcOn) tools1.addView(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> meaningHere.run()), tl);
+        if (hasSentence && aiOn) tools1.addView(tool(a, "✨ Meaning here", "What the word means in this sentence", v -> meaningHere.run()), tl);
         else if (canTranslate) tools1.addView(tool(a, "Translate", "Translate the sentence", v -> translate.run()), tl);
         tools1.addView(tool(a, "▶ In your videos", "Hear the word in your own videos", v -> Clips.open(a, lang, wIn.getText().toString().trim(), res[0] != null && res[0].found() ? java.util.Collections.singletonList(res[0].lemma()) : java.util.Collections.emptyList())), tl);
         toolRow.addView(toolScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -832,7 +836,7 @@ public final class WordSheet {
             drawBack.run();
             hereAsk[0]++; hereText[0] = null; hereOn[0] = false; hereBox.removeAllViews();
             offered[0] = asked[0] = fitSense[0] = null;
-            final boolean askHere = hasSentence && pcOn && on(HERE) && PopInfo.answers();
+            final boolean askHere = hasSentence && aiOn && on(HERE) && PopInfo.answers();
             fit.setText("✨ …");
             fit.setVisibility(askHere ? android.view.View.VISIBLE : android.view.View.GONE);
             hasCard.accept(null);

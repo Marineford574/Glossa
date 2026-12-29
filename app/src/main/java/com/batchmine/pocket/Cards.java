@@ -44,6 +44,9 @@ public final class Cards {
         /** Lines around the sentence that the popup can add to it (nearest first); for a video each has its time. */
         public List<Ctx> before = new ArrayList<>(), after = new ArrayList<>();
 
+        /** Opens the word's place to correct a misread word (the Reader); null: there is none. */
+        Runnable fix;
+
         public Request copy() {
             Request r = new Request();
             r.lang = lang; r.kind = kind; r.word = word; r.surface = surface; r.sentence = sentence; r.translation = translation;

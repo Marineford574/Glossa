@@ -1031,7 +1031,7 @@ public final class MainActivity extends Activity {
         List<View> quick = new ArrayList<>();                                         // the tools, all in view
         quick.add(Kit.tool(this, R.drawable.ic_q_text, "Look up a sentence", "type or paste a sentence and tap a word", null, v -> Lookup.open(this, null)));
         if (app.pc() != null || Ocr.can(app.lang())) quick.add(Kit.tool(this, R.drawable.ic_mn_camera, "Read a picture", "a sign, menu, page or screenshot: the text is read, you tap the words", null, v -> scanPicture()));
-        if (app.pc() != null) quick.add(Kit.tool(this, R.drawable.ic_q_ask, "Quiz me", "a short quiz on words you mined lately, written by the AI on the PC", null, v -> Ai.quiz(this, app.lang(), null)));
+        if (AiLink.can()) quick.add(Kit.tool(this, R.drawable.ic_q_ask, "Quiz me", "a short quiz on words you mined lately, written by the AI", null, v -> Ai.quiz(this, app.lang(), null)));
         if (app.pc() != null) quick.add(Kit.tool(this, R.drawable.ic_mn_clock, "History", "what you watched, heard and read, here and on the PC", null, v -> { openMore = "history"; show(); }));
         Kit.add(l, Kit.tools(this, Math.max(2, quick.size()), quick));
     }
@@ -3068,6 +3068,14 @@ public final class MainActivity extends Activity {
                         rm / 60, rm % 60, true).show());
         Ui.add(l, g, 0);
 
+        l.addView(Ui.section(this, "Claude"));
+        g = Ui.group(this);
+        Ui.pickRow(g, "Claude key", AiLink.state(), v -> AiLink.ask(this, this::show));
+        if (app.pc() != null) Ui.pickRow(g, "Take the Claude key from the PC", "the one of its Settings → AI, with its model and monthly limit", v -> AiLink.fromPc(this, this::show));
+        if (AiLink.own()) Ui.pickRow(g, "Asked Claude for", AiLink.spent(), v -> Ui.alert(this, "What Claude costs", "Questions of the phone and, as of the last sync, of the PC. The monthly limit is set on the PC: Settings → AI."));
+        Ui.add(l, g, 0);
+        l.addView(Ui.hint(this, "With a key the phone asks Claude by itself while the PC is off: meanings, translations, grammar, quizzes, corrected writing. What it costs is told to the PC at the next sync, so the monthly limit counts both. The key stays on this phone and is left out of backups."));
+
         l.addView(Ui.section(this, "Transcription"));
         g = Ui.group(this);
         for (String k : new String[]{"groq", "azure"}) Ui.pickRow(g, Transcribe.name(k), Transcribe.state(k), v -> Transcribe.ask(this, k, this::show));
@@ -3139,7 +3147,7 @@ public final class MainActivity extends Activity {
 
     /** The groups of the settings: an icon and what is in them. */
     private static final Object[][] SEC = {{"LOOK", R.drawable.ic_mn_picture, "Theme, colours, app icon"}, {"THE PC", R.drawable.ic_q_screen, "The link, syncing, going away"}, {"REMINDER", R.drawable.ic_mn_clock, "Once a day, at your time"},
-            {"WATCHING AND READING", R.drawable.ic_nav_film, "Player, podcasts, stopwatch"}, {"TRANSCRIPTION", R.drawable.ic_pl_cc, "Subtitles by Groq or Azure"}, {"DICTIONARIES", R.drawable.ic_nav_book, "Which ones, and their order"},
+            {"WATCHING AND READING", R.drawable.ic_nav_film, "Player, podcasts, stopwatch"}, {"CLAUDE", R.drawable.ic_q_bulb, "The AI while the PC is off"}, {"TRANSCRIPTION", R.drawable.ic_pl_cc, "Subtitles by Groq or Azure"}, {"DICTIONARIES", R.drawable.ic_nav_book, "Which ones, and their order"},
             {"CARDS", R.drawable.ic_mn_cards, "AnkiDroid, the tray, the sound"}, {"SENTENCE AUDIO", R.drawable.ic_pl_audio, "Kept for when the PC is off"}, {"BACKUP", R.drawable.ic_mn_copy, "Weekly, or now"},
             {"STORAGE", R.drawable.ic_q_folder, "What takes space"}, {"GAME CONTROLLER", R.drawable.ic_pl_tune, "What its buttons do"}, {"THIS APP", R.drawable.ic_mn_lyrics, "Version, updates, problem report"},
             {"GUIDES", R.drawable.ic_mn_help, "Every page, step by step"}};
@@ -3196,10 +3204,11 @@ public final class MainActivity extends Activity {
                 pc == null ? "Link" : "Sync", v -> { if (pc == null) { settingsSec = "THE PC"; show(); } else sync(); }));
 
         // groups named and ordered as on the PC; a section nobody placed still shows, in the last one
-        String[][] order = {{"Look and phone", "LOOK", "THE PC", "REMINDER"}, {"Reading, watching and words", "WATCHING AND READING", "TRANSCRIPTION", "DICTIONARIES"},
+        String[][] order = {{"Look and phone", "LOOK", "THE PC", "REMINDER"}, {"Reading, watching and words", "WATCHING AND READING", "CLAUDE", "TRANSCRIPTION", "DICTIONARIES"},
                 {"Cards and sound", "CARDS", "SENTENCE AUDIO"}, {"App and files", "GUIDES", "BACKUP", "STORAGE", "GAME CONTROLLER", "THIS APP"}};
         Map<String, String> hints = new java.util.HashMap<>();
         hints.put("LOOK", Ui.themeName(app.prefs().getString("theme", "pc")));
+        hints.put("CLAUDE", AiLink.own() ? "On" : "Off");
         hints.put("DICTIONARIES", String.valueOf(app.dicts.list().size()));
         List<String> left = new ArrayList<>(secs.keySet());
         for (String[] o : order) left.removeAll(Arrays.asList(o));

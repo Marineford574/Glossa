@@ -181,24 +181,23 @@ final class Writing {
             String text = in.getText().toString().trim();
             if (busy) return;
             if (text.isEmpty()) { Ui.toast(a, "Write something first"); return; }
-            PcLink pc = App.get().pc();
             sp().edit().putString(draft, text).apply();
-            if (pc == null) { tell("The AI that corrects runs on the PC: link it in Settings. What you wrote stays here."); return; }
+            if (!AiLink.can()) { tell(AiLink.NOBODY + " What you wrote stays here."); return; }
             busy = true;
             go.setAlpha(0.4f);
             in.setEnabled(false);
             result.removeAllViews();
             List<String> ps = taskId.isEmpty() ? pieces(text, lang) : java.util.Collections.singletonList(text);
             String about = taskText, id = taskId;
-            tell("The PC reads it" + (ps.size() > 1 ? ", part 1 of " + ps.size() : "") + "…");
+            tell("The AI reads it" + (ps.size() > 1 ? ", part 1 of " + ps.size() : "") + "…");
             App.get().bg(() -> {
                 List<Object> done = new ArrayList<>();
                 String err = "";
                 for (int k = 0; k < ps.size() && err.isEmpty(); k++) {
                     int at = k;
-                    if (k > 0) App.get().post(() -> tell("The PC reads it, part " + (at + 1) + " of " + ps.size() + "…"));
+                    if (k > 0) App.get().post(() -> tell("The AI reads it, part " + (at + 1) + " of " + ps.size() + "…"));
                     try {
-                        Map<String, Object> r = one(pc, lang, about, id, ps.get(k), k == ps.size() - 1);
+                        Map<String, Object> r = one(lang, about, id, ps.get(k), k == ps.size() - 1);
                         done.add(r);
                         App.get().post(() -> { if (d.isShowing()) piece(result, r); });
                     } catch (PcLink.Missing e) { err = "The PC needs a newer Glossa for this."; }
@@ -296,14 +295,14 @@ final class Writing {
         return s;
     }
 
-    /** One piece through the PC: {yours, better ("" = right), notes, reply}. A task for a grammar point is judged on that point too. */
-    static Map<String, Object> one(PcLink pc, String lang, String task, String id, String text, boolean last) throws IOException {
+    /** One piece through the AI: {yours, better ("" = right), notes, reply}. A task for a grammar point is judged on that point too. */
+    static Map<String, Object> one(String lang, String task, String id, String text, boolean last) throws IOException {
         Map<String, Object> b = new LinkedHashMap<>(), out = new LinkedHashMap<>(), r;
         b.put("lang", lang);
         out.put("yours", text);
         if (!id.isEmpty()) {
             b.put("id", id); b.put("task", task); b.put("answer", text);
-            r = pc.post("/api/grammar/write/check", b, 120000);
+            r = AiLink.post("/api/grammar/write/check", b, 120000);
             List<Object> notes = new ArrayList<>(Json.arr(r.get("notes")));
             if (!Json.bool(r.get("used"), true)) notes.add(0, "The grammar this task is for is not in it.");
             String c = Json.str(r.get("corrected"), "").trim();
@@ -314,7 +313,7 @@ final class Writing {
         for (String[] x : new String[][]{{"ai", task}, {"me", text}}) { Map<String, Object> m = new LinkedHashMap<>(); m.put("role", x[0]); m.put("text", x[1]); talk.add(m); }
         b.put("kind", "chapter"); b.put("history", talk);
         b.put("text", "(The learner did not read a text this time. They write freely, in their own words, about this: " + task + " Correct every mistake in what they wrote, also small ones, and keep their meaning.)");
-        r = pc.post("/api/speak/turn", b, 180000);
+        r = AiLink.post("/api/speak/turn", b, 180000);
         out.put("better", Json.str(r.get("corrected"), "").trim()); out.put("notes", Json.arr(r.get("notes")));
         if (last) out.put("reply", Json.str(r.get("reply"), ""));
         return out;

@@ -601,7 +601,7 @@ final class Drill {
         foot.addView(Ui.primary(a, "Next", v -> next(it, grade[0], second, mine)));
     }
 
-    /** One short reason about YOUR answer: the pack knows it for the forms, for the rest the PC is asked. */
+    /** One short reason about YOUR answer: the pack knows it for the forms, for the rest the AI is asked. */
     private void why(Map<String, Object> it, String mine, LinearLayout box) {
         TextView t = Ui.text(a, "", 15, Ui.TEXT);
         t.setPadding(0, Ui.dp(a, 8), 0, 0);
@@ -610,12 +610,11 @@ final class Drill {
         String known = Json.str(Json.obj(it.get("whys")).get(mine), "");
         if (!known.isEmpty()) { because(t, known, false); return; }
         if (it.containsKey("whys") && it.get("point") == null) return;                        // a table of the phone: the PC knows no point for it
-        PcLink pc = App.get().pc();
         String kind = Json.str(it.get("kind"), "");
-        if (pc == null || off || kind.equals("check") && !Json.str(it.get("why"), "").isEmpty()) return;
+        if (!AiLink.can() || off || kind.equals("check") && !Json.str(it.get("why"), "").isEmpty()) return;
         Map<String, Object> b = new LinkedHashMap<>();
         String text = Json.str(it.get("text"), Json.str(it.get("q"), ""));
-        b.put("lang", lang); b.put("id", Json.str(Json.obj(it.get("point")).get("id"), Json.str(it.get("id"), ""))); b.put("kind", kind); b.put("hint", Json.str(it.get("hint"), ""));
+        b.put("lang", lang); b.put("id", Json.str(Json.obj(it.get("point")).get("id"), Json.str(it.get("id"), ""))); b.put("kind", kind); b.put("hint", Json.str(it.get("hint"), "")); b.put("point", Json.str(Json.obj(it.get("point")).get("name"), ""));
         List<Object> want = new ArrayList<>(), got = new ArrayList<>();
         if (kind.equals("pair") || kind.equals("which")) {
             for (Object o : Json.arr(it.get("options"))) if (Json.arr(it.get("want")).contains(Json.obj(o).get("id"))) want.add(Json.obj(o).get("name"));
@@ -629,7 +628,7 @@ final class Drill {
         int my = turn;
         App.get().bg(() -> {
             try {
-                Map<String, Object> r = pc.post("/api/grammar/why", b, 60000);
+                Map<String, Object> r = AiLink.post("/api/grammar/why", b, 60000);
                 String s = Json.str(r.get("why"), "");
                 if (!s.isEmpty()) App.get().post(() -> { if (my == turn) { because(t, s, Json.bool(r.get("also_right"), false)); down(); } });
             } catch (IOException e) { App.get().post(() -> { if (!(e instanceof PcLink.Missing)) off = true; }); }          // no reason then: the rule stands there anyway

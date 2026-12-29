@@ -172,14 +172,13 @@ final class PopInfo {
 
     /** What WORD means in SENTENCE, from the AI on the PC: THEN gets the text, or null and why not, and who wrote it. */
     static void here(Activity a, String lang, String word, String sentence, Here then) {
-        PcLink pc = App.get().pc();
-        if (pc == null) { then.is(null, "Link the PC first (Settings)", ""); return; }
+        if (!AiLink.can()) { then.is(null, AiLink.NOBODY, ""); return; }
         App.get().bg(() -> {
             String out = null, no = "", who = "";
             try {
                 Map<String, Object> b = new LinkedHashMap<>();
                 b.put("lang", lang); b.put("sentence", sentence); b.put("word", word);
-                Map<String, Object> r = pc.post("/api/ai/define", b, 90000);
+                Map<String, Object> r = AiLink.post("/api/ai/define", b, 90000);
                 String t = Json.str(r.get("text"), "").trim();
                 who = Json.str(r.get("who"), "");
                 if (r.get("error") != null) no = Json.str(r.get("error"), "No answer"); else if (t.isEmpty()) no = "No answer"; else out = t;
@@ -196,14 +195,13 @@ final class PopInfo {
 
     /** What WORD (SURFACE as it stands there) means in SENTENCE, in a few words, of the meanings SENSES: THEN gets it, empty when the PC or its AI does not answer. */
     static void few(Activity a, String lang, String word, String surface, String sentence, List<Object> senses, java.util.function.Consumer<Few> then) {
-        PcLink pc = App.get().pc();
         Few f = new Few();
-        if (pc == null) { then.accept(f); return; }
+        if (!AiLink.can()) { then.accept(f); return; }
         App.get().bg(() -> {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("lang", lang); b.put("word", word); b.put("surface", surface); b.put("sentence", sentence); b.put("senses", senses);
             try {
-                Map<String, Object> r = pc.post("/api/aimean/word", b, 60000);
+                Map<String, Object> r = AiLink.post("/api/aimean/word", b, 60000);
                 if (r.get("error") != null) rest = System.currentTimeMillis() + 120000;
                 else {
                     String note = Json.str(r.get("note"), "").trim();
@@ -253,10 +251,9 @@ final class PopInfo {
     /** The AI on the PC: the sentence translated. */
     static void ai(Activity a, String title, String path, String lang, String word, String sentence) {
         App app = App.get();
-        PcLink pc = app.pc();
-        boolean mine = path.equals("/api/ai/translate") && Rough.can(lang);              // the phone can do this one by itself, roughly
-        if (pc == null && !mine) { Ui.toast(a, "Link the PC first (Settings)"); return; }
-        if (pc == null && !Rough.here(lang)) { Rough.ask(a, lang, () -> ai(a, title, path, lang, word, sentence)); return; }
+        boolean ask = AiLink.can(), mine = path.equals("/api/ai/translate") && Rough.can(lang);              // the phone can do this one by itself, roughly
+        if (!ask && !mine) { Ui.toast(a, AiLink.NOBODY); return; }
+        if (!ask && !Rough.here(lang)) { Rough.ask(a, lang, () -> ai(a, title, path, lang, word, sentence)); return; }
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 20));
         l.addView(Ui.text(a, sentence, 15, Ui.DIM));
@@ -268,10 +265,10 @@ final class PopInfo {
         app.bg(() -> {
             String out;
             try {
-                if (pc == null || mine && Rough.here(lang) && PcBar.reach == PcBar.GONE) throw new IOException(com.batchmine.pocket.core.Why.PC_GONE);
+                if (!ask || mine && Rough.here(lang) && PcBar.reach == PcBar.GONE && !AiLink.own()) throw new IOException(com.batchmine.pocket.core.Why.PC_GONE);
                 Map<String, Object> b = new LinkedHashMap<>();
                 b.put("lang", lang); b.put("text", sentence); b.put("sentence", sentence); b.put("word", word);
-                Map<String, Object> r = pc.post(path, b, 90000);
+                Map<String, Object> r = AiLink.post(path, b, 90000);
                 out = Json.str(r.get("error") != null ? r.get("error") : r.get("text"), "No answer");
                 String who = Json.str(r.get("who"), "");
                 if (r.get("error") == null && !who.isEmpty()) out += "\n\n" + who;

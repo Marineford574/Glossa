@@ -62,17 +62,16 @@ final class Hints {
         Runnable[] draw = {null};
         int[] asked = {0};
         Runnable ask = () -> {
-            PcLink pc = App.get().pc();
-            if (pc == null) { t.setText("The PC's AI writes it, and no PC is linked. You can write one yourself."); draw[0].run(); return; }
+            if (!AiLink.can()) { t.setText("The AI writes it: " + AiLink.NOBODY.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + AiLink.NOBODY.substring(1) + " You can also write one yourself."); draw[0].run(); return; }
             int my = ++asked[0];
-            t.setText("Asking the AI on the PC…");
+            t.setText("Asking the AI…");
             who.setText("");
             App.get().bg(() -> {
                 String out = "", by = "", no = "";
                 try {
                     Map<String, Object> b = new LinkedHashMap<>();
                     b.put("lang", lang); b.put("word", word); b.put("sentence", sentence);
-                    Map<String, Object> r = pc.post("/api/leech/mnemonic", b, 90000);
+                    Map<String, Object> r = AiLink.post("/api/leech/mnemonic", b, 90000);
                     if (r.get("error") != null) no = Json.str(r.get("error"), "The AI did not answer");
                     out = Json.str(r.get("text"), "").replace("**", "").trim();
                     by = Json.str(r.get("who"), "");
@@ -94,7 +93,7 @@ final class Hints {
             String now = of(lang, word);
             if (!now.isEmpty()) t.setText(now);
             bs.removeAllViews();
-            if (App.get().pc() != null) bs.addView(Kit.textButton(a, now.isEmpty() ? "Ask again" : "Another one", "Ask the AI on the PC for another one", false, v -> ask.run()));
+            if (AiLink.can()) bs.addView(Kit.textButton(a, now.isEmpty() ? "Ask again" : "Another one", "Ask the AI for another one", false, v -> ask.run()));
             bs.addView(Kit.textButton(a, now.isEmpty() ? "Write my own" : "Change it", "Write it yourself", false, v -> Note.ask(a, lang, word, of(lang, word), s -> {
                 asked[0]++;
                 keep(lang, word, s);

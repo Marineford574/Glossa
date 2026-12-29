@@ -11,6 +11,8 @@ import android.widget.TextView;
 
 import com.batchmine.pocket.core.GuideText;
 
+import java.util.List;
+
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;

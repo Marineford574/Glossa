@@ -41,6 +41,8 @@ final class Sync {
             app.prefs().edit().putLong("synced_at", System.currentTimeMillis()).apply();
             error = "";
             PcDicts.forms(app, pc, lang);
+            TextFix.sync(pc);
+            AiLink.sync(pc);
             PcNotes.flush(pc);
             return msg;
         } catch (IOException e) { error = MainActivity.explain(e); throw e; }
