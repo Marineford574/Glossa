@@ -36,6 +36,7 @@ final class Today {
     private static volatile int[] queue, anki;
 
     static void askAgain() { askedAt = 0; }
+    static void forgetForTest() { askedLang = ""; }                      // the next Home asks anew, and an answer on its way is dropped
 
     static void add(MainActivity a, LinearLayout page) { add(a, page, HomePage.LAYERS); }
 

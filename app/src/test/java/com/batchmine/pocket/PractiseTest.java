@@ -73,6 +73,7 @@ public class PractiseTest {
         ((Map<?, ?>) f.get(null)).clear();
         Review.forget();
         PcBooks.forgetForTest();                                              // (the book another test was reading would be a second step of the session)
+        Today.forgetForTest();                                                // (and so would the cards AnkiDroid had there)
         for (int i = 0; i < 30; i++) {
             Map<String, Object> w = new LinkedHashMap<>();
             w.put("word", "wort" + i); w.put("sentence", "Das ist wort" + i + " hier.");
