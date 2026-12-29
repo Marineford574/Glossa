@@ -63,6 +63,7 @@ public class ListenTest {
     @Test public void theTimeAndThePlaceAreKept() {
         ShadowLooper.idleMainLooper(65, java.util.concurrent.TimeUnit.SECONDS);
         assertEquals(60, Stopwatch.seconds(Stopwatch.day(System.currentTimeMillis()), "watch"));
+        assertEquals("the same per language, for the PC", 60, App.get().prefs().getInt("swl_" + Stopwatch.day(System.currentTimeMillis()) + "_it_watch", 0));
         assertEquals(120f, App.get().prefs().getFloat("vpos_ep.mp3", 0), 11f);
     }
 

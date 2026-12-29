@@ -43,6 +43,8 @@ public final class Listen extends Service {
     private float speed = 1f;
     private boolean prepared;
     static int until;                                        // the next one started plays only up to here (ms; 0: to its end): a part of an audiobook
+    static String of = "";                                   // the next one started is in this language ("": the one the app is set to), for the time per language
+    private String lang = "";
     static double[] linesEnd = new double[0];                // (see Later.lines)
     private int stopAt;
 
@@ -53,7 +55,9 @@ public final class Listen extends Service {
     static void start(Context c, String path, String uri, int posMs, float speed, String title, double[] starts, double[] ends, String[] queue, String book) {
         Intent i = new Intent(c, Listen.class);
         i.putExtra("path", path).putExtra("uri", uri).putExtra("pos", posMs).putExtra("speed", speed).putExtra("title", title)
-                .putExtra("starts", starts).putExtra("ends", ends).putExtra("queue", queue == null ? new String[0] : queue).putExtra("book", book);
+                .putExtra("starts", starts).putExtra("ends", ends).putExtra("queue", queue == null ? new String[0] : queue).putExtra("book", book)
+                .putExtra("lang", of == null || of.isEmpty() ? App.get().lang() : of);
+        of = "";
         try { c.startForegroundService(i); } catch (RuntimeException e) { App.get().report("Headphone mode could not start", e); }
     }
 
@@ -127,6 +131,7 @@ public final class Listen extends Service {
         path = str(i.getStringExtra("path"));
         title = str(i.getStringExtra("title"));
         book = str(i.getStringExtra("book"));
+        lang = str(i.getStringExtra("lang"));
         speed = i.getFloatExtra("speed", 1f);
         queue = i.getStringArrayExtra("queue") == null ? new String[0] : i.getStringArrayExtra("queue");
         passed.clear();
@@ -231,7 +236,7 @@ public final class Listen extends Service {
     private final Runnable count = new Runnable() {
         @Override public void run() {
             if (!plays()) return;
-            Stopwatch.listened(book.isEmpty() ? "watch" : "read", book.isEmpty() ? "v:" + new java.io.File(path).getName() : "b:" + book, STEP);
+            Stopwatch.listened(book.isEmpty() ? "watch" : "read", book.isEmpty() ? "v:" + new java.io.File(path).getName() : "b:" + book, lang, STEP);
             savePos();
             if (stopAt > 0 && position() >= stopAt) {                                       // as much of the audiobook as you wanted
                 stopAt = 0;

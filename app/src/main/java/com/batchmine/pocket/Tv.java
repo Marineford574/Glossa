@@ -251,7 +251,7 @@ public final class Tv extends Service {
         @Override public void run() {
             if (plays()) {
                 savePlace();
-                if (onChange == null) Stopwatch.listened("watch", "v:" + new File(item.path).getName(), STEP);
+                if (onChange == null) Stopwatch.listened("watch", "v:" + new File(item.path).getName(), "", STEP);
             }
             h.postDelayed(this, STEP * 1000L);
         }

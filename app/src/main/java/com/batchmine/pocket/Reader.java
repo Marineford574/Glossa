@@ -1012,7 +1012,7 @@ public final class Reader extends Activity implements UnderCard.Page {
         return true;
     }
 
-    @Override protected void onResume() { super.onResume(); Stopwatch.start("read", book == null ? "" : "b:" + book.id, null); if (pcSign != null) pcSign.start(); if (audio != null) audio.onResume(); }
+    @Override protected void onResume() { super.onResume(); Stopwatch.start("read", book == null ? "" : "b:" + book.id, book == null ? "" : lang(), null); if (pcSign != null) pcSign.start(); if (audio != null) audio.onResume(); }
 
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);

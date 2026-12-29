@@ -25,6 +25,7 @@ final class Stopwatch {
     private static final Handler H = new Handler(Looper.getMainLooper());
     private static String kind;                        // "watch" / "read" while one runs
     private static String item = "";                   // the video ("v:<file name>") or book ("b:<id>") open now: its own time is kept too
+    private static String lang = "";                   // the open book's language ("" = the one the app is set to)
     private static boolean paused;                     // paused by a tap on the clock in the bar (until the screen is left)
     private static Busy busy;
     private static long lastActive;
@@ -34,7 +35,7 @@ final class Stopwatch {
             long now = System.currentTimeMillis();
             int idle = App.get().prefs().getInt("watch".equals(kind) ? "sw_idle_watch" : "sw_idle_read", "watch".equals(kind) ? 20 : 90);
             boolean on = (busy != null && busy.now()) || idle <= 0 || now - lastActive <= idle * 1000L;
-            if (on && !paused) { add(kind, 1); if (!item.isEmpty()) addItem(item, 1); }
+            if (on && !paused) { add(kind, lang, 1); if (!item.isEmpty()) addItem(item, 1); }
             H.postDelayed(this, 1000);
         }
     };
@@ -43,16 +44,18 @@ final class Stopwatch {
 
     static int seconds(String day, String k) { return App.get().prefs().getInt("sw_" + day + "_" + k, 0); }
 
-    private static void add(String k, int s) {
+    /** S more seconds today, in all and for the language IN ("" = the app's): the PC's file for the Refold app needs the time per language. */
+    private static void add(String k, String in, int s) {
         SharedPreferences sp = App.get().prefs();
-        String key = "sw_" + day(System.currentTimeMillis()) + "_" + k;
-        sp.edit().putInt(key, sp.getInt(key, 0) + s).apply();
+        String day = day(System.currentTimeMillis()), key = "sw_" + day + "_" + k;
+        String own = "swl_" + day + "_" + (in == null || in.isEmpty() ? App.get().lang() : in) + "_" + k;
+        sp.edit().putInt(key, sp.getInt(key, 0) + s).putInt(own, sp.getInt(own, 0) + s).apply();
     }
 
     /** S seconds heard with the screen off or another app in front (Listen). Not while a screen of the app counts: a minute is counted once. */
-    static void listened(String k, String itemKey, int s) {
+    static void listened(String k, String itemKey, String in, int s) {
         if (kind != null) return;
-        add(k, s);
+        add(k, in, s);
         addItem(itemKey, s);
     }
 
@@ -64,8 +67,8 @@ final class Stopwatch {
         sp.edit().putInt("swi_" + key, sp.getInt("swi_" + key, 0) + s).putInt(day, sp.getInt(day, 0) + s).apply();
     }
 
-    /** The same, for the video or book ITEM ("v:<file>" / "b:<id>"). */
-    static void start(String k, String itemKey, Busy b) { start(k, b); item = itemKey == null ? "" : itemKey; }
+    /** The same, for the video or book ITEM ("v:<file>" / "b:<id>") in the language IN ("" = the one the app is set to). */
+    static void start(String k, String itemKey, String in, Busy b) { start(k, b); item = itemKey == null ? "" : itemKey; lang = in == null ? "" : in; }
 
     /** A screen where the time counts (Player: "watch", Reader: "read") came to the front. BUSY says "counts without a touch" (a video playing). */
     static void start(String k, Busy b) {
@@ -76,7 +79,7 @@ final class Stopwatch {
 
     static void stop() {
         H.removeCallbacks(TICK);
-        kind = null; busy = null; item = "";
+        kind = null; busy = null; item = ""; lang = "";
     }
 
     /** 12:34, or 1:02:03 from an hour on. */
@@ -159,9 +162,16 @@ final class Stopwatch {
     /** Something happened on screen (a touch). */
     static void active() { lastActive = System.currentTimeMillis(); }
 
-    /** The last DAYS days with time on them, for the sync: {day: {watch, read}} (older days are forgotten there anyway). */
+    /** The last DAYS days with time on them, for the sync: {day: {watch, read, langs: {de: {watch, read}}}} (older days are forgotten there anyway). */
     static Map<String, Object> forSync(int days) {
         Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> langs = new LinkedHashMap<>();                     // day -> language -> {watch, read}
+        for (Map.Entry<String, ?> e : App.get().prefs().getAll().entrySet()) {
+            String[] p = e.getKey().startsWith("swl_") ? e.getKey().split("_") : new String[0];
+            if (p.length != 4 || !(e.getValue() instanceof Integer) || (Integer) e.getValue() <= 0) continue;
+            com.batchmine.pocket.core.Json.obj(langs.computeIfAbsent(p[1], x -> new LinkedHashMap<>()).computeIfAbsent(p[2], x -> new LinkedHashMap<String, Object>()))
+                    .put(p[3], (double) (Integer) e.getValue());
+        }
         Calendar c = Calendar.getInstance();
         for (int i = 0; i < days; i++) {
             String d = day(c.getTimeInMillis());
@@ -169,6 +179,7 @@ final class Stopwatch {
             if (w > 0 || r > 0) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("watch", (double) w); m.put("read", (double) r);
+                if (langs.containsKey(d)) m.put("langs", langs.get(d));
                 out.put(d, m);
             }
             c.add(Calendar.DAY_OF_MONTH, -1);
@@ -181,6 +192,9 @@ final class Stopwatch {
         SharedPreferences sp = App.get().prefs();
         String cut = day(System.currentTimeMillis() - 40L * 86400000L);
         Map<String, Integer> old = new LinkedHashMap<>();
+        SharedPreferences.Editor gone = sp.edit();
+        for (String k : sp.getAll().keySet()) if (k.startsWith("swl_") && k.length() > 14 && k.substring(4, 14).compareTo(cut) < 0) gone.remove(k);      // (only for the sync)
+        gone.apply();
         for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
             String k = e.getKey();
             int at = k.startsWith("sw_20") ? 3 : k.startsWith("swd_20") ? 4 : 0;

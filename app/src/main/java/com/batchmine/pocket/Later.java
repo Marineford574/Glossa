@@ -137,9 +137,11 @@ final class Later {
         Listen.until = i.isBook() && i.minutes > 0 ? from + i.minutes * 60000 : 0;
         if (i.isBook()) {
             File f = new File(PcPods.audioDir(), n);
+            Listen.of = i.lang;
             Listen.start(c, f.getPath(), Uri.fromFile(f).toString(), from, Speeds.book("pc" + i.book), i.title, new double[0], new double[0], null, "pc" + i.book);
         } else {
             File f = new File(i.path);
+            Listen.of = i.lang;
             Listen.start(c, i.path, Convert.playUri(f, i.lang).toString(), from, Speeds.get(f, i.lang), i.sub.isEmpty() ? i.title : i.sub + " · " + i.title, lines(f, i.lang), Listen.linesEnd, null, "");
         }
         return true;
