@@ -323,7 +323,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         topBar.addView(tcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         statusText = Ui.pill(this, "", 0xFFFFFFFF, 0x66000000);
         statusText.setVisibility(View.GONE);
-        statusText.setOnClickListener(v -> { if (stretchA >= 0) { loopUntil = -1; endStretch(); } });
+        statusText.setOnClickListener(v -> { if (stretchA >= 0) { loopUntil = -1; endStretch(); } else if (picks != null && !picks.chip().isEmpty()) openPicks(); });
         topBar.addView(statusText);
         LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         swl.rightMargin = Ui.dp(this, 4);
@@ -390,7 +390,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
             if ("back".equals(act)) skipB = bb; else if ("on".equals(act)) skipF = bb;
         }
         tl = new Timeline(this).slim(ms -> { if (tl != null && tl.dragging()) timesText(ms); }).over();
-        tl.onSeek(ms -> { dragging = false; video.seekTo(ms); shown = -2; primeLine = -1; primePhase = ""; loopUntil = -1; }, () -> dragging = true);
+        tl.onSeek(ms -> { dragging = false; unhear(); video.seekTo(ms); shown = -2; primeLine = -1; primePhase = ""; loopUntil = -1; }, () -> dragging = true);
         tl.onScrub(this::scrub);
         LinearLayout tr0 = Ui.row(this);                         // the time, the bar, the time left; the buttons under it
         tr0.setGravity(Gravity.CENTER_VERTICAL);
@@ -449,6 +449,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         speedLbl.setText(speedLabel(speed)); if (speedChip2 != null) speedChip2.setText(speedLabel(speed));
         loadSubs();
         nameOf("");
+        picks = new Picks(this, root, col, lang, file.getName(), Vids.forPc(file), forPicks());
         if ("cinema".equals(layout())) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);                                                    // the series' character names, asked of the PC once
         double go = getIntent().getDoubleExtra("at", -1);                    // from Home → Review: this line
         int at = (int) (app.prefs().getFloat("vpos_" + file.getName(), 0) * 1000);
@@ -645,7 +646,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         pck.setBackgroundColor(Ui.BG);
         pck.setPadding(0, Ui.dp(this, 6), 0, 0);   // no side padding: the lines header runs edge to edge, the rows above get side margins below
         tl2 = new Timeline(this).slim(ms -> { if (tl2 != null && tl2.dragging()) timesText(ms); });
-        tl2.onSeek(ms -> { dragging = false; video.seekTo(ms); shown = -2; primeLine = -1; primePhase = ""; loopUntil = -1; }, () -> dragging = true);
+        tl2.onSeek(ms -> { dragging = false; unhear(); video.seekTo(ms); shown = -2; primeLine = -1; primePhase = ""; loopUntil = -1; }, () -> dragging = true);
         tl2.onScrub(this::scrub);
         pck.addView(tl2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 28)));
         LinearLayout times = Ui.row(this);
@@ -846,6 +847,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         videoBox.setLayoutParams(vb);
         ctl.setLayoutParams(cl);
         listLook();
+        if (picks != null) picks.turned();
         shown = -2;                                          // draw the line where it belongs now
         spanCache.clear();
         if (adapter != null) adapter.notifyDataSetChanged();
@@ -885,9 +887,10 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
             row.setPadding(ph, pv, ph, pv);
             Subs.Cue c = main.get(pos);
             boolean cur = pos == curLine;
+            boolean picked = picks != null && picks.has(pos);
             boolean masked = pos >= lastLine && !modeShows(pos);
             boolean primed = cur && prime && pos == primeLine && ("read".equals(primePhase) || "listen".equals(primePhase));
-            row.setBackground(cur && !lyr ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : pos >= stretchA && pos <= stretchB ? Ui.round(Ui.mix(Ui.BG, 0xFFF5C211, 0.13f), 0) : null);
+            row.setBackground(cur && !lyr ? Ui.round(Ui.mix(Ui.CARD, Ui.ACCENT, 0.16f), Ui.dp(Player.this, Ui.RS)) : picked ? Ui.round(Ui.mix(Ui.BG, Picks.AMBER, 0.13f), Ui.dp(Player.this, Ui.RS)) : pos >= stretchA && pos <= stretchB ? Ui.round(Ui.mix(Ui.BG, 0xFFF5C211, 0.13f), 0) : null);
             float al = !lyr || cur || curLine < 0 ? 1f : pos < curLine ? 0.38f : 0.55f;            // the PC's lyrics: what was said fades most, what comes a little less
             float sc = !lyr || cur ? 1f : LYR_SMALL;                                               // (scaled, not a smaller text: the line does not wrap anew when its turn comes)
             String goal = pos + "|" + al + "|" + sc;
@@ -902,10 +905,10 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
                 } else { body.setAlpha(al); body.setScaleX(sc); body.setScaleY(sc); }
             }
             boolean marked = Marks.isMarked(file.getName(), c.start);
-            time.setVisibility(!lst && (marked || cur && !lyr) ? View.VISIBLE : View.GONE);
+            time.setVisibility(!lst && (marked || picked || cur && !lyr) ? View.VISIBLE : View.GONE);
             side0.setText((marked ? "★ " : "") + Ui.time(c.start));
             side0.setTextColor(cur ? Ui.ACCENT : Ui.DIM);
-            time.setText((marked ? "★ " : "") + Ui.time(c.start));
+            time.setText((marked ? "★ " : "") + Ui.time(c.start) + (picked ? " · picked" : ""));
             time.setTextColor(cur ? Ui.ACCENT : Ui.DIM);
             tx.setTypeface(lyr ? Ui.bold() : android.graphics.Typeface.DEFAULT);
             tx.setTextSize(lyr ? listSp * 1.5f : cur && "line".equals(layout()) ? listSp + 7 : listSp);
@@ -958,7 +961,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         if (p < 0 || p >= main.size() || spanCache.containsKey(p) || !spanAsked.add(p)) return;
         Subs.Cue c = main.get(p);
         app.bg(() -> {
-            try { spanCache.put(p, col.spans(c.text, (word, start, end, text) -> tapped(word, start, text, c))); }
+            try { spanCache.put(p, picks == null ? col.spans(c.text, (word, start, end, text) -> tapped(word, start, text, c)) : picks.mark(col.spans(c.text, (word, start, end, text) -> tapped(word, start, text, c)), p)); }
             finally { spanAsked.remove(p); }
             app.post(() -> { if (lines() && !isFinishing()) redraw(p, p); });
         });
@@ -1411,6 +1414,8 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
     /** What is switched on, shown at the top like the PC's pill: "🎧 primed · stops at lines · repeat 3". */
     private void statusUpdate() {
         String m = "normal".equals(pmode) ? "" : modeName().toLowerCase(Locale.ROOT).replace("subtitles only on i+1 lines", "i+1 subtitles").replace("subtitles only while paused", "subs when paused");
+        String pk = picks == null ? "" : picks.chip();
+        if (!pk.isEmpty()) m = m.isEmpty() ? pk : pk + " · " + m;
         String t = m + (loopUntil > 0 && stretchA >= 0 ? (m.isEmpty() ? "" : " · ") + "looping " + (stretchA == stretchB ? "a line" : stretchB - stretchA + 1 + " lines") + "  ✕"
                 : loopUntil > 0 ? (m.isEmpty() ? "" : " · ") + "repeating" + (loopLeft > 0 ? " " + loopLeft : "") : "");
         if (!t.contentEquals(statusText.getText())) { statusText.setText(t); statusText.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE); }
@@ -1526,6 +1531,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
             m.item(R.drawable.ic_mn_edit, "Dictation", "A line plays, you type it or say it", null, this::dictation);
             m.head("Lines and cards");
             m.item(R.drawable.ic_pl_items, "All lines", null, main.size() + "", this::linesDialog);
+            m.item(R.drawable.ic_mn_check, "Picked words…", "So many cards per video: the best words are chosen, you keep or skip each", !Picks.on() ? "off" : picks.chip().replace("picks ", ""), this::openPicks);
             m.item(R.drawable.ic_mn_cards, "Make cards from many lines…", "The marked ones, the new words, or lines with one new word", null, this::cardsMenu);
             if (app.pc() != null) m.item(R.drawable.ic_q_ask, "Talk about this episode", "Out loud, with the AI on the PC: it asks, you answer, it corrects you", null, this::talk);
             m.item(R.drawable.ic_mn_study, "Warm-up, wrap-up and grammar…", null, null, this::studyMenu);
@@ -1684,6 +1690,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
                 new String[]{"Off", "After lines with one unknown word", "After lines with unknown words", "After every line"}, () -> { pausedAt = -2; });
         pickIntPref(gps, "Then", "pause_resume", new int[]{0, 1, 2, 3, 5}, new String[]{"Stay paused", "Play on after 1 s", "After 2 s", "After 3 s", "After 5 s"}, 0);
         pickIntPref(gps, "Skip the gaps between lines", "gap_speed", new int[]{0, 2, 3, 4}, new String[]{"Off", "2× speed in the gaps", "3× in the gaps", "4× in the gaps"}, 0);
+        Ui.pickRow(gps, "Picked words: so many cards per video", Picks.on() ? "On" : "Off", v -> { Ui.dismiss(d[0]); openPicks(); });
         Ui.switchRow(gps, "Auto-mine: a card for each line with one new word", "They wait in the Card tray.", automine, (b, on) -> { automine = on; app.prefs().edit().putBoolean(lk("automine"), on).apply(); });
         Ui.switchRow(gps, "Gestures on the picture", "Swipe sideways: the line before / after. Double tap at a side: some seconds back / on; in the middle: the line again. Hold: 2× speed. Up and down: brightness at the left, sound at the right.",
                 app.prefs().getBoolean("player_gestures", true), (b, on) -> app.prefs().edit().putBoolean("player_gestures", on).apply());
@@ -1895,6 +1902,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         if (i < 0 || i >= main.size()) return;
         if (stretchA < 0 || i < stretchA || i > stretchB) loopUntil = -1;                  // (a stretch goes on while you stay in it)
         primeLine = -1; primePhase = "";
+        unhear();
         video.seekTo((int) (Math.max(0, main.get(i).start + delay - 0.05) * 1000));
         shown = -2;
         video.start();
@@ -1989,6 +1997,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
     String showKey() { String sh = epOf(file).show; return sh.isEmpty() ? "" : com.batchmine.pocket.core.Shows.key(sh); }
 
     private void finishVideo() {
+        if (picks != null && !Listen.sleepEnd && !inPip && lockBox == null && picks.atEnd()) return;       // the picked words from earlier in the video first
         app.prefs().edit().putBoolean("vdone_" + file.getName(), true).putFloat("vpos_" + file.getName(), 0).putLong("vpost_" + file.getName(), System.currentTimeMillis()).apply();
         Grammar.seen(lang, Vids.forPc(file), niceTitle(), main);              // the grammar points met: to the PC's Grammar page at the next sync
         if (!main.isEmpty() && !Study.mode("wrapup").equals("off")) {      // the wrap-up: words to mine, grammar, a quiz (8 Dec 2026)
@@ -2240,6 +2249,8 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
             int i = Subs.at(main, t - delay);
             manyLines(i, t, pos);
             if (prime && loopUntil < 0) primeStep(i, t);
+            int pick = picks == null ? -1 : picks.tick(t - delay, video.isPlaying(), !dragging && !sheetUp && loopUntil < 0 && lockBox == null && !inPip && (!prime || primePhase.isEmpty()));
+            if (pick >= 0) { i = pick; pausedAt = pick; }         // it stops there to ask: no second stop by Auto-pause
             if (i != shown) { boolean afresh = shown == -2; autoMine(shown); shown = i; showLine(i, afresh); }
             if (karaoke && i >= 0) karaokeStep(i, t - delay);
             if (needsCounts()) qualify(Math.max(0, i));
@@ -2274,6 +2285,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         int i = Subs.at(main, t);
         if (i >= 0) next = Math.min(next, main.get(i).end);
         for (Subs.Cue c : main) if (c.start > t) { next = Math.min(next, c.start); break; }
+        if (picks != null) next = Math.min(next, picks.nextStop(t));
         float sp = gapRate > 0 ? gapRate : effSpeed > 0 ? effSpeed : speed;
         return Math.max(16, Math.min(120, (long) Math.ceil((next - t) * 1000 / Math.max(0.1f, sp)) + 5));
     }
@@ -2301,7 +2313,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         CharSequence ready = afresh ? null : spanCache.get(i);
         if (ready != null) { if (!modeHides) { subText.setText(ready); subText.setVisibility(View.VISIBLE); } }      // made ahead: text and translation change together
         else app.bg(() -> {
-            CharSequence s = col.spans(c.text, (word, start, end, tx) -> tapped(word, start, tx, c));
+            CharSequence s = picks.mark(col.spans(c.text, (word, start, end, tx) -> tapped(word, start, tx, c)), i);
             spanCache.put(i, s);
             app.post(() -> { if (shown == i && !hs && modeShows(i)) { subText.setText(s); subText.setVisibility(View.VISIBLE); } });
         });
@@ -2431,6 +2443,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         int by = SKIPS[skipIndex()], dur = video.getDuration(), to = Math.max(0, video.getCurrentPosition() + dir * by * 1000);
         if (dur > 0) to = Math.min(to, Math.max(0, dur - 1000));
         loopUntil = -1; primeLine = -1; primePhase = ""; shown = -2; pausedAt = -2;
+        unhear();
         video.seekTo(to);
         hint(dir < 0 ? "‹‹ " + by + " s" : by + " s ››");
     }
@@ -2525,7 +2538,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         if (nm != null) { Ui.dialog(this).setTitle(word).setMessage(nm).setPositiveButton("OK", null).setOnDismissListener(d -> sheetUp = false).show(); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
         Cards.Request r = requestFor(c, text);
-        WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; }, () -> { heard(); sheetUp = false; immersive(); });
+        WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; if (picks != null) picks.check(); }, () -> { heard(); sheetUp = false; immersive(); });
     }
 
     // ---------------------------------------------------------------- under the word card: the line stays in view, and can be heard again (28 Dec 2026)
@@ -2568,6 +2581,53 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         hearTo = -1;
         video.pause();
         video.seekTo(hearBack);
+        Runnable then = hearThen;
+        hearThen = null;
+        if (then != null) then.run();
+    }
+
+    private Runnable hearThen;                               // what comes after the line has been played
+
+    /** You move in the video while a line is played for a question: it does not jump back. */
+    private void unhear() { if (hearThen == null) return; hearTo = -1; hearThen = null; picks.moved(); }
+
+    // ---------------------------------------------------------------- picked words: so many cards per video (29 Dec 2026)
+    private Picks picks;
+
+    private void openPicks() { if (main.isEmpty()) Ui.toast(this, "No subtitles to pick words from"); else picks.show(false); }
+
+    private Picks.Host forPicks() {
+        return new Picks.Host() {
+            private boolean played;
+            @Override public List<Subs.Cue> lines() { return main; }
+            @Override public double now() { return video.getCurrentPosition() / 1000.0 - delay; }
+            @Override public double length() { double d = video.getDuration() / 1000.0; return d > 0 ? d : main.isEmpty() ? 0 : main.get(main.size() - 1).end; }
+            @Override public void go(double t) { unhear(); video.seekTo((int) (Math.max(0, t + delay - 0.05) * 1000)); shown = -2; video.start(); }
+            @Override public void pause() { video.pause(); }
+            @Override public void play() { video.start(); }
+            @Override public void hear(double from, double to, Runnable then) {
+                int d = video.getDuration();
+                Player.this.hear(from + delay, d > 1000 ? Math.min(to + delay, d / 1000.0 - 0.2) : to + delay);
+                hearThen = then;
+                if (d > 1000) hearBack = Math.min(hearBack, d - 600);              // not onto the very end: that would end the video once more
+            }
+            @Override public void request(String said, int i, java.util.function.Consumer<Cards.Request> then) { requestOf(said, i, then); }
+            @Override public String translation(int i) { return i < main.size() ? trFor(main.get(i)) : ""; }
+            @Override public boolean isName(String w) { return nameOf(w) != null; }
+            @Override public void look(String said, int i) { if (i < main.size()) tapped(said, main.get(i).text.indexOf(said), main.get(i).text, main.get(i)); }
+            @Override public void changed(java.util.Set<Integer> lines) {
+                for (int i : lines) spanCache.remove(i);
+                for (Timeline x : new Timeline[]{tl, tl2}) picks.marks(x, delay);
+                shown = -2;
+            }
+            @Override public void recolour() { col.forget(); spanCache.clear(); unkN.clear(); shown = -2; }
+            @Override public void over() { finishVideo(); }
+            @Override public void listOpen(boolean open) {
+                if (open) { played = video.isPlaying(); video.pause(); return; }
+                if (played && !sheetUp) video.start();
+                played = false;
+            }
+        };
     }
 
 
@@ -2807,15 +2867,20 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         if (k >= list.size()) { Ui.toast(this, list.size() + " card" + (list.size() == 1 ? "" : "s") + " done"); return; }
         Cand c = list.get(k);
         if (k == 0) Ui.toast(this, "Making " + list.size() + " card" + (list.size() == 1 ? "" : "s") + "…");
+        requestOf(c.word, c.line, r -> Cards.make(this, r, () -> makeCards(list, k + 1)));
+    }
+
+    /** What a card of the word SAID in line I needs, with the dictionaries' meanings. */
+    private void requestOf(String said, int i, java.util.function.Consumer<Cards.Request> then) {
+        Subs.Cue cue = main.get(i);
         app.bg(() -> {
             com.batchmine.pocket.core.Dictionaries.Result res = null;
-            try { res = app.dicts.lookup(c.word, lang, main.get(c.line).text.replace('\n', ' ')); } catch (RuntimeException ignored) { }
+            try { res = app.dicts.lookup(said, lang, cue.text.replace('\n', ' ')); } catch (RuntimeException ignored) { }
             final com.batchmine.pocket.core.Dictionaries.Result rr = res;
             app.post(() -> {
-                Subs.Cue cue = main.get(c.line);
                 Cards.Request r = requestFor(cue, cue.text);
-                r.surface = c.word;
-                r.word = rr == null ? c.word : rr.lemma();
+                r.surface = said;
+                r.word = rr == null ? said : rr.lemma();
                 if (rr != null && rr.found()) {
                     r.glosses = rr.hits.get(0).glosses;
                     r.defHtml = com.batchmine.pocket.core.Dictionaries.allMeanings(rr, null);
@@ -2823,7 +2888,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
                     if (rr.freq > 0) r.freq = String.valueOf(rr.freq);
                     r.ipa = rr.ipa.isEmpty() ? "" : rr.ipa.values().iterator().next();
                 }
-                Cards.make(this, r, () -> makeCards(list, k + 1));
+                then.accept(r);
             });
         });
     }
