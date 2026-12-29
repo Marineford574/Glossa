@@ -4,7 +4,7 @@
 Java on a computer accepts patterns that Android refuses (a closing } without a backslash), so the other tests
 pass and the phone closes the app (28 Dec 2026, Anki reviews). Needs only Python and the system's ICU library.
 """
-import ctypes, glob, pathlib, re, sys
+import ctypes, ctypes.util, pathlib, re, sys
 
 SRC = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/java"
 CALL = re.compile(r"(?:\bPattern\.(?:compile|matches)|\.(?:replaceAll|replaceFirst|matches|split|useDelimiter))\s*\(")
@@ -14,12 +14,11 @@ TABLE = re.compile(r"\brules\s*\(\s*(?=\")")             # OldSpell: language, p
 
 
 def icu():
-    for p in sorted(glob.glob("/usr/lib*/**/libicui18n.so.*", recursive=True), key=len):
-        n = p.split(".so.")[1].split(".")[0]
-        lib = ctypes.CDLL(p)
-        f = getattr(lib, "uregex_open_" + n, None)
-        if f is None:
-            continue
+    # asked of the system: a search through /usr/lib follows links in circles on GitHub's computers and never ends
+    name = ctypes.util.find_library("icui18n")
+    if name:
+        lib, n = ctypes.CDLL(name), name.split(".so.")[1].split(".")[0]
+        f = getattr(lib, "uregex_open_" + n)
         f.restype = ctypes.c_void_p
         f.argtypes = [ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
         close = getattr(lib, "uregex_close_" + n)
