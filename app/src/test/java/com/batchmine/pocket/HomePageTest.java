@@ -70,7 +70,8 @@ public class HomePageTest {
 
     @Test public void theLineOpensItsWord() throws Exception {
         see("A line from your shows");
-        see("Er wartet auf den Schlüssel.");
+        // Another word each day: the demo has two, Brücke first, so the line depends on the date the test runs.
+        see(System.currentTimeMillis() / 86400000L % 2 == 0 ? "Ich sehe den Mann auf der Brücke." : "Er wartet auf den Schlüssel.");
         View c = see("Hear the line");
         ((View) c.getParent()).performClick();
         demo.settle(500);
