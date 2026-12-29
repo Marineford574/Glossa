@@ -38,6 +38,28 @@ final class PcBooks {
 
     static List<Object> docs(String lang) { return Json.arr(raw(lang).get("docs")); }
 
+    // ---------------------------------------------------------------- web pages nobody chose (29 Dec 2026)
+    private static String asidePref(String lang) { return "aside_" + lang; }
+
+    /** Keeps which pages the PC leaves out of Read (YouTube, X and others where only a word was looked up), from an ANSWER that says so. */
+    static void aside(String lang, Map<String, Object> answer) {
+        if (!answer.containsKey("aside")) return;                              // an older PC
+        java.util.Set<String> now = new java.util.HashSet<>();
+        for (Object o : Json.arr(answer.get("aside"))) {
+            Map<String, Object> x = Json.obj(o);
+            now.add((Json.bool(x.get("social"), false) ? "s" : "") + "pc" + Json.str(x.get("key"), ""));
+        }
+        android.content.SharedPreferences sp = App.get().prefs();
+        if (!now.equals(sp.getStringSet(asidePref(lang), null))) sp.edit().putStringSet(asidePref(lang), now).apply();
+    }
+
+    static java.util.Set<String> asideOf(String lang) { return App.get().prefs().getStringSet(asidePref(lang), java.util.Collections.emptySet()); }
+
+    /** The copy ID of such a page is left out here too; one that is no video or social page stays when you have read in it here. The file is kept. */
+    static boolean left(java.util.Set<String> aside, String id) {
+        return aside.contains("s" + id) || (aside.contains(id) && App.get().prefs().getFloat("rf_" + id, 0) <= 0);
+    }
+
     /** The PC's shelves after a change. */
     static void shelves(String lang, Map<String, Object> now) {
         Map<String, Object> m = new LinkedHashMap<>(raw(lang));
@@ -59,6 +81,7 @@ final class PcBooks {
             try { got = pc.get("/api/reader/list?lang=" + PcLink.enc(lang), 60000); } catch (IOException | RuntimeException ignored) { /* offline */ }
             Map<String, Object> m = got;
             String js = m == null ? "" : Json.write(m);
+            if (m != null) aside(lang, m);
             app.post(() -> {
                 busy = false;
                 offline = m == null;
