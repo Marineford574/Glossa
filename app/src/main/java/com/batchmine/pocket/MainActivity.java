@@ -642,8 +642,8 @@ public final class MainActivity extends Activity {
             LinearLayout c = (LinearLayout) t;
             android.widget.ImageView ic = (android.widget.ImageView) c.getChildAt(0);
             TextView lb = (TextView) c.getChildAt(1);
-            ic.setColorFilter(on ? Ui.onTonal() : Ui.DIM);
-            ic.setBackground(on ? Ui.round(Ui.tonal(), Ui.dp(this, 16)) : null);
+            ic.setColorFilter(on ? Ui.onMark() : Ui.DIM);
+            ic.setBackground(on ? Ui.round(Ui.mark(), Ui.dp(this, 16)) : null);
             lb.setTextColor(on ? Ui.TEXT : Ui.DIM);
             lb.setTypeface(on ? Ui.bold() : Ui.medium());
         }
@@ -651,7 +651,7 @@ public final class MainActivity extends Activity {
         if (backdrop != null) { whole.removeView(backdrop); backdrop = null; }
         paintTop(false);
         boolean set = "settings".equals(tab);
-        gear.setBackground(set ? Ui.round(Ui.tonal(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
+        gear.setBackground(set ? Ui.round(Ui.mark(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
         langBtn.paint();
         String[] pt = {"home", "Home", "videos", "Watch", "pods", "Listen", "books", "Read", "words", "Words", "settings", "Settings"};
         paintSync();
@@ -702,7 +702,7 @@ public final class MainActivity extends Activity {
         status.setTextColor(dim);
         find.setColorFilter(dim);
         guideBtn.setColorFilter(dim);
-        gear.setColorFilter(set ? Ui.onTonal() : dim);
+        gear.setColorFilter(set ? Ui.onMark() : dim);
         paintSync();
         if (!picture) Ui.statusBar(this, Ui.pageTop(), Ui.LIGHT);
     }
@@ -1124,7 +1124,7 @@ public final class MainActivity extends Activity {
             o.more = "About it"; o.open = () -> toBook(bk.id);
             o.small = () -> bookCover(bk.id, bk.title, 40, 56);
             o.cover = () -> Covers.of(this, bk.id, bk.title, "", 96, 144);
-            o.hue = Covers.hue(bk.title);
+            o.hue = Covers.book(bk.id, bk.title);
         }
         return o;
     }

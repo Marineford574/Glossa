@@ -285,11 +285,11 @@ final class SeriesPage {
     }
 
     private View chip(String label, int seen, int of, boolean here, View.OnClickListener l) {
-        TextView t = Ui.oneLine(Ui.text(a, label + "  " + (seen >= of ? "✓" : seen + "/" + of), 14, here ? Ui.onTonal() : Ui.DIM));
+        TextView t = Ui.oneLine(Ui.text(a, label + "  " + (seen >= of ? "✓" : seen + "/" + of), 14, here ? Ui.onMark() : Ui.DIM));
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
         t.setPadding(Ui.dp(a, 15), 0, Ui.dp(a, 15), 0);
-        t.setBackground(Ui.press(here ? Ui.tonal() : Kit.soft(), 0, Ui.dp(a, 99)));
+        t.setBackground(Ui.press(here ? Ui.mark() : Kit.soft(), 0, Ui.dp(a, 99)));
         t.setSelected(here);
         t.setContentDescription((label.equals("Others") ? "Other episodes" : label) + ", " + seen + " of " + of + " watched");
         t.setOnClickListener(l);

@@ -22,7 +22,7 @@ final class Kit {
 
     static int dp(Context c, float v) { return Ui.dp(c, v); }
 
-    static int soft() { return Ui.mix(Ui.pageTop(), Ui.TEXT, 0.08f); }            // the fill of quiet buttons and unselected chips
+    static int soft() { return Ui.mix(Ui.pageTop(), Ui.TEXT, Ui.LIGHT ? 0.09f : 0.12f); }            // the fill of quiet buttons and unselected chips
 
     /** A small action: softly filled, the page's main one (PRIMARY) in the theme's colour. The rows of actions of a page are made of these
      *  (27 Dec 2026: filled and 40 dp high; the thin outlines looked like the choices beside them). */
@@ -126,13 +126,13 @@ final class Kit {
     /** One choice of a row of chips: the chosen one is filled with the text colour (as on the canvas), the others soft. */
     static TextView chip(Context c, CharSequence s, boolean on, View.OnClickListener l) {
         // Material 3 filter chip: 32 dp, 8 dp corners; selected = tonal fill with a tick, otherwise a thin outline
-        TextView t = Ui.text(c, on ? IconSpan.of(c, "✓  " + s) : s, 14, on ? Ui.onTonal() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
+        TextView t = Ui.text(c, on ? IconSpan.of(c, "✓  " + s) : s, 14, on ? Ui.onMark() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
         Ui.oneLine(t);
         t.setMinHeight(dp(c, 36)); t.setMinimumHeight(dp(c, 36));
         t.setPadding(dp(c, on ? 11 : 15), 0, dp(c, 15), 0);
-        t.setBackground(Ui.press(on ? Ui.tonal() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 10)));
+        t.setBackground(Ui.press(on ? Ui.mark() : 0x00000000, on ? 0 : Ui.outlineVar(), dp(c, 10)));
         t.setSelected(on);
         t.setOnClickListener(l);
         return t;
@@ -526,11 +526,11 @@ final class Kit {
         for (int i = 0; i < names.length; i++) {
             final int at = i;
             if (n[i] == 0 && i > 0 && on != i) continue;
-            TextView t = Ui.text(c, names[i] + "  " + n[i], 14, i == on ? Ui.onTonal() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
+            TextView t = Ui.text(c, names[i] + "  " + n[i], 14, i == on ? Ui.onMark() : Ui.mix(Ui.TEXT, Ui.DIM, 0.25f));
             t.setTypeface(Ui.medium());
             t.setGravity(Gravity.CENTER);
             t.setPadding(dp(c, 14), 0, dp(c, 14), 0);
-            t.setBackground(Ui.press(i == on ? Ui.tonal() : Ui.mix(Ui.BG, Ui.TEXT, 0.08f), 0, dp(c, 99)));
+            t.setBackground(Ui.press(i == on ? Ui.mark() : soft(), 0, dp(c, 99)));
             t.setSelected(i == on);
             t.setOnClickListener(v -> then.at(at));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 34));
@@ -549,9 +549,9 @@ final class Kit {
         r.setBackground(Ui.round(soft(), dp(c, Ui.RB)));
         for (int i = 0; i < icons.length; i++) {
             final int k = i;
-            android.widget.ImageView v = Ui.icon(c, icons[i], 20, i == on ? Ui.onTonal() : Ui.DIM);
+            android.widget.ImageView v = Ui.icon(c, icons[i], 20, i == on ? Ui.onMark() : Ui.DIM);
             v.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
-            v.setBackground(Ui.press(i == on ? Ui.tonal() : 0x00000000, 0, dp(c, Ui.RB)));
+            v.setBackground(Ui.press(i == on ? Ui.mark() : 0x00000000, 0, dp(c, Ui.RB)));
             v.setSelected(i == on);
             v.setContentDescription(names[i]);
             v.setOnClickListener(x -> then.at(k));
@@ -564,7 +564,9 @@ final class Kit {
     static View search(Context c, String now, String hint, java.util.function.Consumer<String> then) {
         LinearLayout r = Ui.row(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setBackground(Ui.round(Ui.CARD, dp(c, 99)));
+        android.graphics.drawable.GradientDrawable well = Ui.round(Ui.LIGHT ? Ui.CARD : Ui.mix(Ui.BG, 0xFF000000, 0.35f), dp(c, 99));       // sunk into a dark page, so it is seen on any
+        well.setStroke(Math.max(1, dp(c, 1)), Ui.outlineVar());
+        r.setBackground(well);
         r.setPadding(dp(c, 14), 0, dp(c, 6), 0);
         r.addView(Ui.icon(c, R.drawable.ic_mn_search, 20, Ui.DIM), new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
         android.widget.EditText e = Ui.input(c, now, hint);
