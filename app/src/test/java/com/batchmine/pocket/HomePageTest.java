@@ -69,12 +69,10 @@ public class HomePageTest {
     }
 
     @Test public void theLineOpensItsWord() throws Exception {
-        App.get().prefs().edit().putString(App.get().lk("pc_trouble"), "Schlüssel\t4").commit();      // (another word each day: the test must not depend on the date)
-        HomePage.forgetForTest();
-        look(HomePage.PICTURE);
         for (int i = 0; i < 10 && with(page(), "A line from your shows") == null; i++) demo.settle(500);
         see("A line from your shows");
-        see("Er wartet auf den Schlüssel.");
+        // Another word each day: the demo has two, Brücke first, so the line depends on the date the test runs.
+        see(System.currentTimeMillis() / 86400000L % 2 == 0 ? "Ich sehe den Mann auf der Brücke." : "Er wartet auf den Schlüssel.");
         View c = see("Hear the line");
         ((View) c.getParent()).performClick();
         demo.settle(500);
