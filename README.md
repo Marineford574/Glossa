@@ -56,6 +56,12 @@ button that gets another name needs it there too**: `GuideTest` fails otherwise,
   that lead up to it; the **key words** of a title, to save for cards or mark as known; and **Meet them again**, what brings back words you are about to forget. Home shows the best three
   under *Next for your words*. The PC counts; the phone keeps the last list and the key words you opened, so they are there with the PC off.
 
+## Corrected words, other versions of a passage (28 Dec 2026)
+- **Correct the text** (`TextFix`, `core/Fix`): hold a paragraph, or the word card → More. One place or the whole book; highlights keep up. The PC's copy is corrected with the next
+  sync, and what is corrected on the PC changes the copy here.
+- **⇆ Other versions** (`Versions`): the passage you are on in the Vulgate, Erasmus, Castellio, the Greek …, a chapter at a time, kept for when the PC is off. *Read here* opens the
+  version at the same place. Both need a Glossa on the PC with `/api/pocket/versions` and `/api/pocket/fix`.
+
 ## Books from ReadEra (26 Dec 2026)
 
 Read → Add a book → From ReadEra takes a backup of the reading app ReadEra (.bak). The backup has no books in it, only what ReadEra knows of them, so the books are taken

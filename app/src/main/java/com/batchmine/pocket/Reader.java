@@ -70,6 +70,7 @@ public final class Reader extends Activity implements UnderCard.Page {
     private PageLook look;                          // the page's colours, line spacing and margins (24 Dec 2026)
     private Turner turner;                          // a tap at the edge and the volume keys turn the page
     private FindBar finder;
+    private Versions versions;                                     // the same passage elsewhere (⇆)
     private PageMarks marks;
     private android.widget.ImageView markBtn;
     private FrameLayout frame;
@@ -131,7 +132,7 @@ public final class Reader extends Activity implements UnderCard.Page {
         chapter = Math.max(0, Math.min(sp.getInt("rc_" + id, 0), book.chapters.size() - 1));
         firstPara = Math.max(0, sp.getInt("rp_" + id, 0));
         int to = getIntent().getIntExtra("chapter", -1);                        // opened at a chapter (Latin by chapter)
-        if (b == null && to >= 0 && to < book.chapters.size() && to != chapter) { chapter = to; firstPara = 0; }
+        if (b == null && to >= 0 && to < book.chapters.size() && (to != chapter || getIntent().hasExtra("para"))) { chapter = to; firstPara = Math.max(0, getIntent().getIntExtra("para", 0)); }
         if (sp.getBoolean("rd_awake", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         Ui.bars(this);
@@ -197,6 +198,15 @@ public final class Reader extends Activity implements UnderCard.Page {
         under.addView(smallBtn(R.drawable.ic_mn_search, "Find in the book", v -> finder.open()));
         markBtn = smallBtn(R.drawable.ic_rd_mark_o, "Bookmark this page", v -> bookmark());
         under.addView(markBtn);
+        versions = new Versions(this, book);
+        TextView vers = Ui.text(this, "⇆", 18, Ui.DIM);
+        vers.setGravity(Gravity.CENTER);
+        vers.setBackground(Ui.press(0x00000000, 0, Ui.dp(this, 99)));
+        vers.setContentDescription("Other versions of this passage");
+        vers.setOnClickListener(v -> versions.open(chapter, base + list.getFirstVisiblePosition()));
+        vers.setVisibility(View.GONE);
+        under.addView(vers, new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 36)));
+        versions.look(() -> vers.setVisibility(View.VISIBLE));
         under.addView(pcSign.view);
         top.addView(under);
         View line = new View(this);
@@ -1480,12 +1490,16 @@ public final class Reader extends Activity implements UnderCard.Page {
         if (!have.contains(text.trim())) { items.add("Highlight the whole paragraph"); vals.add("+" + text.trim()); }
         if (!"en".equals(lang())) { items.add(0, enOpen.contains(k) ? "Hide the English" : "Show the English"); vals.add(0, "english"); }
         items.add("Learn it by heart"); vals.add("heart");
+        if (versions.has()) { items.add("Other versions of this passage"); vals.add("versions"); }
+        if (!book.manga) { items.add("Correct the text"); vals.add("fix"); }
         if (audio.knows()) { items.add(0, "Listen from here"); vals.add(0, "voice"); }
         items.add("Copy the paragraph"); vals.add("copy");
         Ui.choose(this, "This paragraph", items.toArray(new String[0]), -1, w -> {
             String v = vals.get(w);
             if (v.equals("english")) { englishTap(k); return; }
             if (v.equals("heart")) { byHeart(k); return; }
+            if (v.equals("versions")) { versions.open(chapter, k); return; }
+            if (v.equals("fix")) { correct(k, ""); return; }
             if (v.equals("voice")) { audio.from(k, chapter, 0); return; }
             if (v.startsWith("n")) { noteAsk(k, v.substring(1)); return; }
             if (v.equals("copy")) {
@@ -1512,6 +1526,11 @@ public final class Reader extends Activity implements UnderCard.Page {
             redrawPara(k);
             if (v.startsWith("+")) Snack.show(this, "Highlighted", "Add a note", () -> noteAsk(k, h), null, null);
         });
+    }
+
+    /** A misread word put right: the page is drawn again where it is. */
+    private void correct(int k, String word) {
+        TextFix.ask(this, book, chapter, k, word, () -> { if (isFinishing()) return; firstPara = base + (list == null ? 0 : list.getFirstVisiblePosition()); draw(true); });
     }
 
     private static String cut(String s) { return s.length() > 90 ? s.substring(0, 88) + "…" : s; }
@@ -1558,6 +1577,8 @@ public final class Reader extends Activity implements UnderCard.Page {
             if (si + k < sents.length) r.after.add(line(sents[si + k], from[si + k], en));
         }
         r.title = book.title;
+        int inPara = book.chapters.get(chapter).paras.indexOf(text);
+        if (inPara >= 0 && !book.manga) r.fix = () -> correct(inPara, word);
         if (audio.playing()) { audio.pause(); wordOpen = true; }                      // the audiobook waits while you look at the word
         WordSheet.show(this, lang(), word, r, this::soft);
     }

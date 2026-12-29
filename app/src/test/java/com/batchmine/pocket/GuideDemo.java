@@ -19,6 +19,7 @@ import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -45,7 +46,7 @@ final class GuideDemo {
 
     private static String ex(String t, int a, int b) { return "{\"text\":\"" + t + "\",\"m\":[[" + a + "," + b + "]],\"en\":\"In English\"}"; }
 
-    private static byte[] says(String path) {
+    private static byte[] says(String path) throws IOException {
         long now = System.currentTimeMillis() / 1000;
         String[][] all = {
                 {"/api/pocket/now", "{\"connected\":false,\"v\":1}"}, {"/api/remote/state", "{\"connected\":false,\"v\":1}"},
@@ -96,6 +97,14 @@ final class GuideDemo {
                 {"/api/lemma", "{\"base\":\"Brücke\"}"},
                 {"/api/scenes/of", "{}"},
         };
+        if (path.startsWith("/api/pocket/versions/chapter?"))
+            return FakePc.text("{\"paras\":{\"0\":0,\"1\":0,\"2\":1},\"passages\":[{\"a\":0,\"label\":\"Mark 1:1\",\"v\":{\"x\":[[\"1:1\",\"Der Mann steht dort.\"]]}},{\"a\":1,\"label\":\"Mark 1:2\",\"v\":{\"x\":[[\"1:2\",\"Er schläft.\"]]}}],\"errors\":{}}");
+        if (path.startsWith("/api/pocket/versions?")) {
+            Book b = Book.read(new File(App.get().dir("books"), "pc" + path.replaceAll("^.*key=", "") + ".json"));
+            List<Object> n = new ArrayList<>();
+            for (Book.Chapter ch : b.chapters) n.add(ch.paras.size());
+            return FakePc.text("{\"work\":\"The Bible\",\"cur\":\"y\",\"versions\":[{\"id\":\"x\",\"name\":\"Luther\",\"who\":\"Martin Luther\",\"lang\":\"de\",\"note\":\"older\",\"have\":true,\"can\":true},{\"id\":\"e\",\"name\":\"Douay-Rheims\",\"lang\":\"en\",\"can\":true}],\"paras\":" + Json.write(n) + "}");
+        }
         for (String[] a : all) if (path.startsWith(a[0])) return FakePc.text(a[1]);
         return null;
     }

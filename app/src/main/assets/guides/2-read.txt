@@ -251,7 +251,7 @@ Scroll, or go on with the buttons. The bars slide away while you scroll down and
 In Reader options you can also turn pages by tapping at the side.
 
 ## Hold a paragraph
-Hold your finger on a paragraph for its own menu: highlight a sentence, add a note, show the English, learn it by heart, listen from there, or copy it.
+Hold your finger on a paragraph for its own menu: highlight a sentence, add a note, show the English, learn it by heart, listen from there, correct a misread word, or copy it.
 
 ## Where you are
 at: * / *
@@ -273,12 +273,41 @@ at: Find in the book ; Bookmark this page | Take the bookmark off ; Contents. Ch
 - Find in the book :: Every place a word is in.
 - Bookmark this page :: Marks the page. You find it again under the contents. :: Bookmark this page | Take the bookmark off
 
+## Other versions
+at: Other versions of this passage
+when: Other versions of this passage
+⇆ shows the passage you are on in the other versions of the same work, such as the Vulgate, Erasmus, Castellio and the Greek.
+
 ## English under a paragraph
 The small EN after a paragraph shows its English. Tap one of the English sentences to light the sentence it belongs to.
 Slanted English means that the match is only likely.
 
 ## Poems
 After a stanza stands “by heart ›”. It hides more and more words while you learn it.
+
+# versions = Other versions
+group: Read
+on: sheet:Other versions
+open: Reader > Other versions of this passage
+
+## The same passage, in other words
+at: The passage before ; The next passage
+The passage you are on, as other versions of the work have it. Tap a word to look it up.
+- The passage before :: One passage back.
+- The next passage :: One passage on.
+- ?Read here :: Opens that version at the same place. The PC gets it first when you do not have it.
+
+# correct = Correct the text
+group: Read
+on: sheet:Correct the text
+open: Reader > hold #paragraph > Correct the text
+how: in a book, hold a paragraph → Correct the text, or a word card, dragged up → More ▾ → Correct the text
+
+## Put a misread word right
+at: The text of the paragraph
+Change the words that are wrong. Highlights keep their place, and the PC's copy of the book is corrected too.
+- Everywhere in the book :: Puts right every place where the word is written the same way.
+- Correct :: Keeps it. Undo stands at the bottom for a moment.
 
 # readeroptions = Reader options
 group: Read

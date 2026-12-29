@@ -575,6 +575,10 @@ public final class WordSheet {
                     m.item(R.drawable.ic_q_text, "Simpler", "The AI says the sentence in easier words", null, () -> Ai.study(a, "Simpler", "simplify", lang, w, sentence.get(), ""));
                 }
             }
+            if (base != null && base.fix != null) {
+                if (!hasSentence || !canTranslate && !pcOn) m.head("The sentence");
+                m.item(R.drawable.ic_mn_edit, "Correct the text", "The word was read wrongly", null, () -> { d.dismiss(); base.fix.run(); });
+            }
             if (base != null) {
                 m.head("The card");
                 m.item(R.drawable.ic_mn_picture, "Picture", "The picture on the card", frame[0] == base.frameAt && photo[0].isEmpty() ? null : "chosen", () -> {
