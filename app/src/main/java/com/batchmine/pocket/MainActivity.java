@@ -1571,6 +1571,10 @@ public final class MainActivity extends Activity {
 
     private static final Map<String, BookInfo> bookCache = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** What is known of the book file F without reading it (null: nothing), and forgetting it after F was changed. */
+    static BookInfo known(File f) { BookInfo b = bookCache.get(f.getPath()); return b != null && b.stamp == f.lastModified() + f.length() ? b : null; }
+    static void forget(File f) { bookCache.remove(f.getPath()); }
+
     static List<BookInfo> bookList(String lang) {
         App app = App.get();
         List<BookInfo> out = new ArrayList<>();

@@ -58,6 +58,7 @@ final class NewBooks {
                 Map<String, Object> r = pc.get("/api/pocket/books?lang=" + PcLink.enc(lang), 30000);
                 PcBooks.aside(lang, r);
                 books = Json.arr(r.get("books"));
+                PcBooks.names(books);
             }
             catch (IOException e) { return n; }                                // off, or an older one: the next time
             Set<String> had = had(lang);
