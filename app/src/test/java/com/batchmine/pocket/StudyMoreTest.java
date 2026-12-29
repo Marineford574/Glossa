@@ -150,7 +150,7 @@ public class StudyMoreTest {
         Writing.open(a);
         for (TextView t : texts(page())) if (t instanceof EditText) t.setText("Hallo");
         tap("Correct it");
-        assertNotNull(text("The AI that corrects runs on the PC"));
+        assertNotNull(text(AiLink.NOBODY));                       // (29 Dec 2026: a Claude key on the phone does it too)
         ShadowDialog.getLatestDialog().dismiss();
         assertEquals("Hallo", app.prefs().getString("write_draft_de", ""));
     }

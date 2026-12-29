@@ -366,7 +366,7 @@ how: Player → Menu → Warm-up, wrap-up and grammar… → Wrap-up now
 ## What stays from this episode
 - ?Words to mine :: The new words that came up most, each with its clearest line. Tap one for its card.
 - ?Grammar in this episode :: Points you are learning or have not seen yet.
-- ?Quiz me ✨ :: A short quiz by the AI on the PC.
+- ?Quiz me ✨ :: A short quiz by the AI.
 - ?Talk about it :: A talk about the episode with the AI on the PC.
 
 # timing = Timing of the subtitles

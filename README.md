@@ -57,6 +57,7 @@ button that gets another name needs it there too**: `GuideTest` fails otherwise,
   under *Next for your words*. The PC counts; the phone keeps the last list and the key words you opened, so they are there with the PC off.
 
 ## Corrected words, other versions of a passage (28 Dec 2026)
+- **Claude without the PC** (`AiLink`, `core/ClaudeApi`): with a key in Settings → Claude the phone asks Claude directly while the PC is off. The PC is asked first; what the phone spent goes there with the next sync, so one monthly limit counts both. The key is never in a backup.
 - **Correct the text** (`TextFix`, `core/Fix`): hold a paragraph, or the word card → More. One place or the whole book; highlights keep up. The PC's copy is corrected with the next
   sync, and what is corrected on the PC changes the copy here.
 - **⇆ Other versions** (`Versions`): the passage you are on in the Vulgate, Erasmus, Castellio, the Greek …, a chapter at a time, kept for when the PC is off. *Read here* opens the

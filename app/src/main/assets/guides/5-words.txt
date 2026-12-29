@@ -27,7 +27,7 @@ Above them are the languages of your dictionaries, when there is more than one.
 
 ## More about the word
 at: ▶ In your videos .. More ▾ | More ▾
-- ?✨ Meaning here :: What the word means in this sentence, from the AI on the PC. It stands above the dictionaries, and you can put it on the card.
+- ?✨ Meaning here :: What the word means in this sentence, from the AI. It stands above the dictionaries, and you can put it on the card.
 - ?Translate :: The whole sentence in English.
 - ▶ In your videos :: Hear it in scenes of your own videos.
 - More ▾ :: Everything else: memory hint, forms, grammar, the picture, where the card goes, web sites.
@@ -58,7 +58,7 @@ at: Translate+ | Grammar+
 when: Translate | Grammar
 - ?Correct the text :: In a book: puts a word right that was read wrongly.
 - ?Translate :: The whole sentence in English.
-- ?Grammar :: The AI on the PC explains the sentence.
+- ?Grammar :: The AI explains the sentence.
 - ?Examples :: Other sentences with the word.
 - ?Simpler :: The same sentence in easier words.
 
@@ -72,7 +72,7 @@ when: Picture
 ## The popup
 at: A tapped word opens+
 - A tapped word opens :: A small card that you drag up, or the whole card at once.
-- Say what the word means here :: The AI on the PC does it for each word you tap.
+- Say what the word means here :: The AI does it for each word you tap.
 - Tick the meanings that fit :: The AI ticks them for the card. You can change them, or press “Clear” above them.
 - Show the examples :: Open under their meanings, instead of behind ❝.
 Under it are web sites with the word, if there are any for this language.
@@ -139,8 +139,8 @@ open: Words > #word > Drag up for more, down to close > More ▾ > Memory hint
 how: a word card, dragged up → More ▾ → Memory hint
 
 ## Something to remember it by
-The AI on the PC writes it: a picture, a sound, or a word you already know. It then stands in the word card and in your reviews.
-- ?Another one :: Asks again. :: Ask the AI on the PC for another one
+The AI writes it: a picture, a sound, or a word you already know. It then stands in the word card and in your reviews.
+- ?Another one :: Asks again. :: Ask the AI for another one
 - Write my own :: Your own hint is often the best. :: Write it yourself
 
 # tray = Card tray
@@ -360,7 +360,7 @@ A question at the top gives you something to write about.
 
 ## Have it corrected
 at: Correct it
-The AI on the PC marks what is wrong, writes it better and says why.
+The AI marks what is wrong, writes it better and says why.
 - ?What you wrote before :: Your earlier texts. Tap one to read it again.
 
 # quiz = Quiz: your words

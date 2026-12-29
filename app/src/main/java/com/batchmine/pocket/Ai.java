@@ -17,16 +17,15 @@ import java.util.Map;
 
 /**
  * The AI helpers of the PC (grammar, a simpler sentence, examples, "does this meaning fit?", a summary of a chapter, a quiz of
- * your words). The AI runs on the PC (its Claude key or Ollama, Settings → AI there); the phone asks through the link, so it
- * needs the PC to be reachable.
+ * your words). The AI of the PC answers (its Claude key or Ollama, Settings → AI there), or Claude directly while the
+ * PC is off (AiLink).
  */
 final class Ai {
     private Ai() { }
 
-    /** Asks the PC; KIND is grammar / simplify / examples / check / summary / quiz. */
+    /** Asks the PC, or Claude when it is off; KIND is grammar / simplify / examples / check / summary / quiz. */
     private static Map<String, Object> ask(Map<String, Object> body) throws IOException {
-        if (App.get().pc() == null) throw new IOException("Link the PC first (Settings): the AI runs there.");
-        Map<String, Object> r = App.get().pc().post("/api/pocket/ai", body, 150000);
+        Map<String, Object> r = AiLink.post("/api/pocket/ai", body, 150000);
         if (r.get("error") != null) throw new IOException(Json.str(r.get("error"), "The AI did not answer"));
         return r;
     }
@@ -94,6 +93,18 @@ final class Ai {
                 App.get().post(() -> first.setText(MainActivity.explain(e)));
             }
         });
+    }
+
+    /** The words saved last, with their sentences. */
+    static List<Object> saved(String lang) {
+        List<Map<String, Object>> l = App.get().store(lang).saved();
+        List<Object> out = new ArrayList<>();
+        for (int k = l.size() - 1; k >= 0 && out.size() < 8; k--) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("word", Json.str(l.get(k).get("word"), "")); m.put("sentence", Json.str(l.get(k).get("sentence"), ""));
+            out.add(m);
+        }
+        return out;
     }
 
     @SuppressWarnings("unchecked")
