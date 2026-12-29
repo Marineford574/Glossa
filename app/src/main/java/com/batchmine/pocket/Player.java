@@ -3190,7 +3190,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
 
     @Override protected void onResume() {
         super.onResume();
-        Stopwatch.start("watch", file == null ? "" : "v:" + file.getName(), () -> video != null && video.isPlaying());     // counts while the video plays, and for a while after a touch
+        Stopwatch.start("watch", file == null ? "" : "v:" + file.getName(), "", () -> video != null && video.isPlaying());     // counts while the video plays, and for a while after a touch
         if (file != null && video != null) { tvHears(true); tvChanged(); }
         if (file != null && video != null && !video.onTv()) {          // headphone mode played on while the screen was off: go on from there
             int[] got = Listen.takeOver(file.getPath());

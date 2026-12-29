@@ -45,6 +45,21 @@ public class DayCalTest {
         return null;
     }
 
+    /** The PC gets the time of a day per language too: a book counts for its own, the rest for the one the app is set to. */
+    @Test public void timePerLanguage() {
+        app.prefs().edit().putString("lang", "de").putInt("swl_2026-01-05_de_watch", 9).commit();
+        Stopwatch.start("read", "b:x", "la", () -> true);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS);
+        Stopwatch.start("watch", "v:a.mkv", "", () -> true);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS);
+        Stopwatch.stop();
+        Stopwatch.tidy();
+        assertFalse("old days go", app.prefs().contains("swl_2026-01-05_de_watch"));
+        java.util.Map<String, Object> d = com.batchmine.pocket.core.Json.obj(Stopwatch.forSync(3).get(today));
+        assertEquals(5.0, (Double) com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.obj(d.get("langs")).get("la")).get("read"), 0);
+        assertEquals(3.0, (Double) com.batchmine.pocket.core.Json.obj(com.batchmine.pocket.core.Json.obj(d.get("langs")).get("de")).get("watch"), 0);
+    }
+
     @Test public void oldDaysAreKept() {
         app.prefs().edit().putInt("sw_2026-01-05_watch", 1200).putInt("swd_2026-01-05_v:Dark.S01E01.mkv", 1100).putInt("sw_" + today + "_read", 600).commit();
         Stopwatch.tidy();

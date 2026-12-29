@@ -585,6 +585,7 @@ final class Audiobook {
         double[] st = new double[n], en = new double[n];
         for (int k = 0; k < n; k++) { st[k] = s[k] / 100.0; en[k] = k + 1 < n ? s[k + 1] / 100.0 : st[k] + 5; }
         startAt = position();
+        Listen.of = book.lang;
         Listen.start(a, sound(key).getPath(), playing, startAt, speed(), book.title, st, en, null, book.id);
         save();
         release();
