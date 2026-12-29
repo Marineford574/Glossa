@@ -60,7 +60,7 @@ final class GuideDemo {
                 {"/api/pocket/coming", "{\"items\":[{\"sid\":\"90b26468df1ea972\",\"name\":\"Dark\",\"sub\":{\"t\":" + (now + 90000) + ",\"ep\":4}}]}"},
                 {"/api/pocket/history", "{\"items\":[{\"type\":\"video\",\"title\":\"Dark S01E02\",\"sub\":\"Dark\",\"id\":\"v2\",\"t\":" + (now - 4000) + ",\"frac\":0.4,\"min\":20,\"cards\":2},{\"type\":\"text\",\"title\":\"Momo\",\"key\":\"00000000000b\",\"t\":" + (now - 90000) + ",\"min\":12}]}"},
                 {"/api/pocket/readers", "{\"level\":\"B1\",\"levels\":[{\"n\":1,\"name\":\"A1\"},{\"n\":3,\"name\":\"B1\"}],\"periods\":[],\"themes\":[],\"routes\":[],\"picks\":[{\"id\":\"r1\",\"reason\":\"you know 93% of it\"}],\"readers\":[{\"id\":\"r1\",\"title\":\"Der Bau\",\"author\":\"Franz Kafka\",\"level\":3,\"words\":12000,\"pct\":93,\"canon\":true,\"desc\":\"An animal and its burrow.\",\"matters\":\"His last story.\"}]}"},
-                {"/api/reader/list", "{\"docs\":[" + doc("00000000000b", "Momo", "Michael Ende", 88, 40) + "," + doc("00000000000c", "Die Verwandlung", "Franz Kafka", 93, 0) + "],\"shelves\":[],\"of\":{},\"series\":{}}"},
+                {"/api/reader/list", "{\"docs\":[" + doc("00000000000b", "Momo", "Michael Ende", 88, 40) + "," + doc("00000000000c", "Die Verwandlung", "Franz Kafka", 93, 0) + moreDocs + "],\"shelves\":[],\"of\":{},\"series\":{}}"},
                 {"/api/pocket/ytsuggest", "{\"items\":[{\"id\":\"dQw4w9WgXcQ\",\"url\":\"https://youtu.be/dQw4w9WgXcQ\",\"title\":\"Ein Tag in Wien\",\"ch\":\"Easy\",\"dur\":500,\"known\":91}],\"topics\":[\"Kochen\"]}"},
                 {"/api/automine", "{\"todo\":2,\"keep\":1,\"items\":[{\"id\":\"i1\",\"title\":\"Dark 1x01\",\"kind\":\"video\",\"lines\":[{\"lid\":\"1\",\"text\":\"Wo ist die Brücke?\",\"tr\":\"Where is the bridge?\",\"word\":\"Brücke\"},{\"lid\":\"2\",\"text\":\"Der Schlüssel ist weg.\",\"tr\":\"The key is gone.\",\"word\":\"Schlüssel\"}]}]}"},
                 {"/api/pocket/towatch", "{\"items\":[{\"id\":\"t1\",\"title\":\"Das Boot\",\"link\":\"\"}],\"next\":[]}"},
@@ -119,13 +119,13 @@ final class GuideDemo {
         return "{\"sid\":\"" + sid + "\",\"key\":\"series:/v/Dark/" + label + "\",\"label\":\"" + label + "\",\"meta\":{\"desc\":\"" + desc + "\",\"level\":\"B2\",\"tags\":[\"mystery\"],\"aired\":\"2017\"},\"pics\":[],\"v\":\"\",\"eps\":[" + e + "]}";
     }
 
-    private static String doc(String key, String title, String author, int pct, int screen) {
+    static String doc(String key, String title, String author, int pct, int screen) {
         return "{\"key\":\"" + key + "\",\"title\":\"" + title + "\",\"lang\":\"de\",\"kind\":\"book\",\"built\":1760000000,\"screen\":" + screen + ",\"total\":100,\"last\":" + (screen > 0 ? 1766000000000L : 0)
                 + ",\"rate\":{\"pct\":" + pct + ",\"words\":30000},\"meta\":{\"creator\":\"" + author + "\",\"level\":\"B1\",\"tags\":[\"sea\"]}}";
     }
 
     /** More of the PC's videos and series, each with a comma (before the first, behind the last), for a test that needs a fuller Watch page. */
-    static String more = "", moreShows = "";
+    static String more = "", moreShows = "", moreDocs = "";
 
     private final java.net.ProxySelector net = java.net.ProxySelector.getDefault();
 

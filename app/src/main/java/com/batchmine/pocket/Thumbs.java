@@ -102,7 +102,7 @@ final class Thumbs {
         fl.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(android.view.View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Ui.dp(c, Ui.RS)); }
         });
-        ImageView iv = new ImageView(c);
+        ImageView iv = new Picture(c);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         fl.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
         java.util.regex.Matcher ep = java.util.regex.Pattern.compile("Ep \\d+").matcher(fallback);          // no picture: "Ep 3", or the first letters of the name
@@ -128,7 +128,7 @@ final class Thumbs {
 
     /** A picture that fits itself to its place. A poster in a wide place is not cut to its middle: all of it stands on a soft, dark copy of itself. */
     static final class Pic extends android.graphics.drawable.Drawable {
-        private final Bitmap b;
+        final Bitmap b;
         private Bitmap soft;
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
 

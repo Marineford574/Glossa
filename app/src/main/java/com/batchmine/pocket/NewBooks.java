@@ -54,7 +54,11 @@ final class NewBooks {
         int n = 0;
         for (String lang : langs) {
             List<Object> books;
-            try { books = Json.arr(pc.get("/api/pocket/books?lang=" + PcLink.enc(lang), 30000).get("books")); }
+            try {
+                Map<String, Object> r = pc.get("/api/pocket/books?lang=" + PcLink.enc(lang), 30000);
+                PcBooks.aside(lang, r);
+                books = Json.arr(r.get("books"));
+            }
             catch (IOException e) { return n; }                                // off, or an older one: the next time
             Set<String> had = had(lang);
             if (had == null) {                                                // the first look: nothing of what is there is new

@@ -25,13 +25,14 @@ public class NewBooksTest {
     private App app;
     private FakePc pc;
     private volatile String books = "{\"key\":\"" + OLD + "\",\"title\":\"Old\"}";
+    private volatile String aside = "";
     private volatile boolean broken;
 
     @Before public void setUp() throws Exception {
         app = App.get();
         Jobs.forgetForTest();
         pc = new FakePc((path, body) -> {
-            if (path.startsWith("/api/pocket/books")) return FakePc.text("{\"books\":[" + books + "]}");
+            if (path.startsWith("/api/pocket/books")) return FakePc.text("{\"books\":[" + books + "]" + aside + "}");
             if (path.startsWith("/api/pocket/book?") && !broken)
                 return FakePc.text("{\"title\":\"A book\",\"lang\":\"de\",\"chapters\":[{\"title\":\"1\",\"paras\":[\"Es war einmal.\"]}]}");
             return null;
@@ -107,5 +108,32 @@ public class NewBooksTest {
         NewBooks.choose(NewBooks.MINE);
         assertEquals("switched on again: new from now on", 0, look());
         assertFalse(here(NEW));
+    }
+
+    private static java.util.Set<String> shown() {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (MainActivity.BookInfo b : MainActivity.bookList("de")) ids.add(b.id);
+        return ids;
+    }
+
+    /** Copies of web pages where only a word was looked up go out of Read when the PC says so; the files stay. */
+    @Test public void pagesNobodyChoseAreLeftOut() throws Exception {
+        String video = "aaaaaaaaaaa5", page = "aaaaaaaaaaa6", read = "aaaaaaaaaaa7";
+        look();
+        for (String k : new String[]{video, page, read}) books += ",{\"key\":\"" + k + "\",\"title\":\"" + k + "\"}";
+        assertEquals(3, look());
+        assertEquals(new java.util.HashSet<>(Arrays.asList("pc" + video, "pc" + page, "pc" + read)), shown());
+        app.prefs().edit().putFloat("rf_pc" + read, 0.3f).putFloat("rf_pc" + video, 0.3f).commit();
+        books = "{\"key\":\"" + OLD + "\",\"title\":\"Old\"}";
+        aside = ",\"aside\":[{\"key\":\"" + video + "\",\"social\":true},{\"key\":\"" + page + "\",\"social\":false},{\"key\":\"" + read + "\",\"social\":false}]";
+        assertEquals(0, look());
+        assertEquals(java.util.Collections.singleton("pc" + read), shown());
+        assertTrue(here(video) && here(page));
+        aside = "";                                                           // an older PC says nothing: as it was
+        look();
+        assertEquals(1, shown().size());
+        aside = ",\"aside\":[]";                                              // brought back on the PC
+        look();
+        assertEquals(3, shown().size());
     }
 }

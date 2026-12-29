@@ -96,6 +96,7 @@ at: Lines and cards+
 when: Lines and cards
 auto: yes
 - ?All lines :: The whole text. Tap a line to go there, hold it to edit.
+- ?Picked words… :: +
 - ?Make cards from many lines… :: +
 - ?Talk about this episode :: +
 - ?Warm-up, wrap-up and grammar… :: The new words before an episode, a summary and a quiz after it.
@@ -142,6 +143,28 @@ at: Timing… ; More: glosses, karaoke, blur, when they show…
 auto: yes
 - More: glosses, karaoke, blur, when they show… :: Opens the settings of the player.
 
+# picks = Picked words
+group: Player
+on: sheet:Picked words
+open: Player > Menu > Picked words…
+
+## A second way to learn
+at: Pick words for cards
+Switch this on, and the best new words of each video are chosen for you: common in the language, said more than once, in a clear line, and spread over the video. Their lines are marked “picked”, and yellow marks stand on the time line.
+The video stops after each of these lines and asks: Keep makes the card, Skip brings the next best word instead, “I know it” does the same and marks the word as known.
+Off, the player is as it always was.
+
+## How many, and what happens
+at: Cards from this video .. After a picked line
+when: Cards from this video
+- Cards from this video :: Only for this one.
+- Usual number :: One every so many minutes, or the same number for every video.
+- At most :: So that a long film does not give a hundred.
+- After a picked line :: Stop and ask, play the line once more and then ask, or play on and choose in this list.
+
+## The words
+Tap a word's line to go there. Words from earlier in the video are asked at its end. What you choose is kept for each video.
+
 # playersettings = Player settings
 group: Player
 on: sheet:Player settings
@@ -174,6 +197,7 @@ auto: yes
 - Auto-pause :: Stops by itself after certain lines, for example those with one unknown word.
 - Then :: Stays paused, or goes on after some seconds.
 - Skip the gaps between lines :: Plays faster while nobody speaks.
+- Picked words: so many cards per video :: Opens their list, where you switch them on.
 
 ## Controls and look
 at: Controls and look+

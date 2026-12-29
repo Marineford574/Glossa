@@ -47,6 +47,8 @@ public final class MainActivity extends Activity {
     private TextView status, pageTitle;
     private Langs.Button langBtn;
     private FrameLayout whole;                                // everything, with the picture of Home behind it
+    private boolean washed;                                   // the backdrop is only a colour: the bar on it keeps the theme's letters
+    private Runnable follows;                                 // paints the top again for where the page is
     private View backdrop;                                    // the picture that fills the top of Home ("Picture"), else null
     private boolean onPicture;                                // the bar at the top stands on it now
     private android.widget.ImageView find, guideBtn;
@@ -649,6 +651,7 @@ public final class MainActivity extends Activity {
         }
         boolean moved = !shownPage.isEmpty() && !pageNow().equals(shownPage);
         if (backdrop != null) { whole.removeView(backdrop); backdrop = null; }
+        follows = null; washed = false;
         paintTop(false);
         boolean set = "settings".equals(tab);
         gear.setBackground(set ? Ui.round(Ui.mark(), Ui.dp(this, 20)) : Ui.press(0x00000000, 0, Ui.dp(this, 20)));
@@ -676,8 +679,8 @@ public final class MainActivity extends Activity {
             default: v = home();
         }
         body.addView(v);
-        if ("home".equals(tab) && openMore == null && HomePage.trying()) HomePage.bar(this, body, this::show);
         if (moved) Motion.enter(whole, v);
+        if (backdrop == null) washTop();
         if (backdrop != null) follow(firstScroll(body));
         if (keepY > 0) {
             android.widget.ScrollView now = firstScroll(body);
@@ -711,16 +714,18 @@ public final class MainActivity extends Activity {
     private void follow(android.widget.ScrollView s) {
         if (s == null) return;
         View b = backdrop;
-        int top = (Integer) b.getTag();
+        boolean wash = washed;
         float far = Ui.dp(this, 230);
         View.OnScrollChangeListener go = (v, x, y, ox, oy) -> {
             if (b != backdrop) return;
             float f = Math.min(1f, Math.max(0, y) / far);
             b.setTranslationY(-y * 0.6f);
             b.setAlpha(1 - f);
-            if (onPicture != f < 0.5f) paintTop(f < 0.5f);
-            Ui.statusBar(this, Ui.mix(top, Ui.pageTop(), f), Ui.LIGHT && f >= 0.5f);
+            int top = (Integer) b.getTag();
+            if (!wash && onPicture != f < 0.5f) paintTop(f < 0.5f);
+            Ui.statusBar(this, Ui.mix(top, Ui.pageTop(), f), Ui.LIGHT && (wash || f >= 0.5f));
         };
+        follows = () -> go.onScrollChange(s, 0, s.getScrollY(), 0, 0);
         s.setOnScrollChangeListener(go);
         go.onScrollChange(s, 0, 0, 0, 0);
     }
@@ -915,6 +920,33 @@ public final class MainActivity extends Activity {
     static String explain(Throwable e) { return com.batchmine.pocket.core.Why.of(e); }
 
     // ================================================================ home
+    /** What you are in the middle of, the last touched first: {time, kind, what}. KINDS: v a video here, p a series of the PC, a a podcast episode, b a book. */
+    private List<Object[]> recent(String kinds) {
+        android.content.SharedPreferences sp = app.prefs();
+        List<Object[]> recent = new ArrayList<>();
+        File[] vfs = myVideos();
+        if (kinds.contains("v") && vfs != null) for (File f : vfs) {
+            long t = sp.getLong("vpost_" + f.getName(), 0);
+            float at = sp.getFloat("vpos_" + f.getName(), 0);
+            if (t <= 0 || at < 5 || watched(f)) continue;
+            recent.add(new Object[]{t, "v", f});
+        }
+        if (kinds.contains("b")) for (BookInfo bk : bookList(app.lang())) {
+            long t = sp.getLong("rt_" + bk.id, 0);
+            if (t <= 0 || shelfOf(bk.id) != 0) continue;
+            recent.add(new Object[]{t * (t < 100000000000L ? 1000 : 1), "b", bk});      // (rt_ may be seconds or milliseconds)
+        }
+        if (kinds.contains("p")) for (PcVideos.Series s : pcSeries()) {                                       // the PC's series you are in: one entry each, unless it is here already
+            PcVideos.Item i = s.next();
+            if (i.done || i.pos <= 5 || i.touched == 0) continue;
+            if (i.here != null) recent.removeIf(x -> "v".equals(x[1]) && ((File) x[2]).getName().equals(i.here.getName()));
+            recent.add(new Object[]{i.touched, "p", s});
+        }
+        if (kinds.contains("a")) for (PcPods.Show s : pods()) for (PcPods.Ep e : s.eps) if (e.started() && e.touched > 0) recent.add(new Object[]{e.touched, "a", e});
+        recent.sort((x, y) -> Long.compare((Long) y[0], (Long) x[0]));
+        return recent;
+    }
+
     /** Like Home on the PC: what you were in the middle of, a few numbers, and the shelves of books and videos. */
     private View home() {
         LinearLayout l = new Columns(this);
@@ -929,27 +961,7 @@ public final class MainActivity extends Activity {
         updateCard(l);
 
         // 1. Continue: the video or book touched last as a big card, the next one as a row
-        List<Object[]> recent = new ArrayList<>();          // {time, kind ("v" / "b"), File or BookInfo}
-        File[] vfs = myVideos();
-        if (vfs != null) for (File f : vfs) {
-            long t = sp.getLong("vpost_" + f.getName(), 0);
-            float at = sp.getFloat("vpos_" + f.getName(), 0);
-            if (t <= 0 || at < 5 || watched(f)) continue;
-            recent.add(new Object[]{t, "v", f});
-        }
-        for (BookInfo bk : bookList(app.lang())) {
-            long t = sp.getLong("rt_" + bk.id, 0);
-            if (t <= 0 || shelfOf(bk.id) != 0) continue;
-            recent.add(new Object[]{t * (t < 100000000000L ? 1000 : 1), "b", bk});      // (rt_ may be seconds or milliseconds)
-        }
-        for (PcVideos.Series s : pcSeries()) {                                       // the PC's series you are in: one entry each, unless it is here already
-            PcVideos.Item i = s.next();
-            if (i.done || i.pos <= 5 || i.touched == 0) continue;
-            if (i.here != null) recent.removeIf(x -> "v".equals(x[1]) && ((File) x[2]).getName().equals(i.here.getName()));
-            recent.add(new Object[]{i.touched, "p", s});
-        }
-        for (PcPods.Show s : pods()) for (PcPods.Ep e : s.eps) if (e.started() && e.touched > 0) recent.add(new Object[]{e.touched, "a", e});
-        recent.sort((x, y) -> Long.compare((Long) y[0], (Long) x[0]));
+        List<Object[]> recent = recent("vbpa");
         if (recent.isEmpty()) {
             Kit.add(l, Kit.actionCard(this, "Nothing open yet", "Open a video or a book: it waits here, at the place you stopped.", null, null));
         }
@@ -1001,7 +1013,6 @@ public final class MainActivity extends Activity {
         Extras.addHomeCards(this, l, 0, 300);                                           // 2. the rings and the week, "Continue from the PC"
         homeTools(l);                                                                    // 3.
         Extras.addHomeCards(this, l, 300, 1000);                                         // 4. lines to review, words that keep coming up (the shelves are on Read and Watch, the numbers on Words)
-        l.addView(new View(this), new LinearLayout.LayoutParams(1, HomePage.trying() ? Ui.dp(this, 56) : 0));
         return Ui.scroll(this, l);
     }
 
@@ -1032,12 +1043,7 @@ public final class MainActivity extends Activity {
         HomePage.On first = on.isEmpty() ? null : on.get(0);
         boolean tiles = look == HomePage.TILES;
         if (first != null && !tiles) {
-            backdrop = HomePage.backdrop(this, first);
-            backdrop.setTag(HomePage.topOf(first));
-            whole.addView(backdrop, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 400)));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.bottomMargin = Ui.dp(this, 20);
-            l.addView(Columns.across(HomePage.onPicture(this, first)), 0, p);            // over everything, on a tablet over both columns
+            onTop(l, first, 400, 20);
         } else if (first != null) {
             Kit.add(l, first.cover != null ? bookHero(recent.get(0)) : Kit.heroWide(this, first.wide.get(), first.kicker, first.title, first.sub, first.part, v -> first.play.run()), 12);
         }
@@ -1063,8 +1069,31 @@ public final class MainActivity extends Activity {
         Extras.addHomeCards(this, l, 101, 300);
         homeTools(l);
         Extras.addHomeCards(this, l, 300, 1000);
-        l.addView(new View(this), new LinearLayout.LayoutParams(1, HomePage.trying() ? Ui.dp(this, 56) : 0));
     }
+
+    /** O fills the top of the page L: its picture behind the bar, its name and buttons on it. */
+    void onTop(LinearLayout l, HomePage.On o, int highDp, int gapDp) {
+        backdrop = HomePage.backdrop(this, o);
+        whole.addView(backdrop, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, highDp)));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.bottomMargin = Ui.dp(this, gapDp);
+        l.addView(Columns.across(HomePage.onPicture(this, o)), 0, p);            // over everything, on a tablet over both columns
+    }
+
+    /** Watch and Listen: a breath of the colour of what was played last (not in the black theme, which stays black). */
+    private void washTop() {
+        boolean watch = "videos".equals(tab) && openList == null && openPc == null && openShow == null, listen = "pods".equals(tab) && openPod == null;
+        if (!watch && !listen || (Ui.BG & 0xFFFFFF) == 0) return;
+        List<Object[]> last = recent(watch ? "vp" : "a");
+        HomePage.On o = last.isEmpty() ? null : goOn(last.get(0));
+        if (o == null) return;
+        backdrop = HomePage.wash(this, o);
+        washed = true;
+        whole.addView(backdrop, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 320)));
+    }
+
+    /** The colour of the picture behind the top is known now. */
+    void topAgain(View b) { if (b == backdrop && follows != null) follows.run(); }
 
     private FrameLayout large(File f, String name) {
         FrameLayout t = Thumbs.frame(this, name, 0f);
@@ -1548,7 +1577,9 @@ public final class MainActivity extends Activity {
         File[] fs = app.dir("books").listFiles((d, n) -> n.endsWith(".json"));
         if (fs == null) return out;
         Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        java.util.Set<String> aside = PcBooks.asideOf(lang);                     // copies of web pages nobody chose
         for (File f : fs) {
+            if (!aside.isEmpty() && PcBooks.left(aside, f.getName().substring(0, f.getName().length() - 5))) continue;
             BookInfo bi = bookCache.get(f.getPath());
             if (bi == null || bi.stamp != f.lastModified() + f.length()) {
                 try {
@@ -2883,7 +2914,7 @@ public final class MainActivity extends Activity {
         g = Ui.group(this);
         String cur = app.prefs().getString("theme", "pc");
         Ui.pickRow(g, "Theme", Ui.themeName(cur) + ("dark".equals(Ui.mode(this)) ? " · always dark" : "system".equals(Ui.mode(this)) ? " · follows the phone" : ""), v -> Pickers.theme(this, this::recreate));
-        Ui.pickRow(g, "Home page", HomePage.NAMES[HomePage.look()], v -> Ui.choose(this, "Home page", HomePage.NAMES, HomePage.look(), i -> { HomePage.look(i); HomePage.keep(); show(); }));
+        Ui.pickRow(g, "Home page", HomePage.NAMES[HomePage.look()], v -> Ui.choose(this, "Home page", HomePage.NAMES, HomePage.look(), i -> { HomePage.look(i); show(); }));
         String[] bsK = {"round", "glow", "glass", "pill", "plain"}, bsN = {"Round ▶", "Glow", "Glass", "Pill", "Plain ▶"};
         int bsI = Math.max(0, java.util.Arrays.asList(bsK).indexOf(app.prefs().getString("banner_btn", "round")));
         Ui.pickRow(g, "Banner buttons", bsN[bsI], v -> Ui.choose(this, "Banner buttons (as the PC's)", bsN, bsI, i -> { app.prefs().edit().putString("banner_btn", bsK[i]).apply(); show(); }));

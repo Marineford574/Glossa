@@ -43,7 +43,7 @@ public class HomePageTest {
 
     private View see(String says) { View v = with(page(), says); assertNotNull(HomePage.NAMES[HomePage.look()] + ": " + says, v); return v; }
 
-    private void look(int i) throws Exception { see("Home page: " + HomePage.NAMES[i]).performClick(); demo.settle(1500); }
+    private void look(int i) throws Exception { HomePage.look(i); demo.main.changed(); demo.settle(1500); }
 
     @Test public void everyLookHasEverything() throws Exception {
         assertEquals("the page as it was, until another is tried", HomePage.LAYERS, HomePage.look());
@@ -58,12 +58,12 @@ public class HomePageTest {
         }
     }
 
-    @Test public void oneIsKept() throws Exception {
+    /** 29 Dec 2026: the user kept Layers; the others are chosen in Settings, and only Home changes with them. */
+    @Test public void layersUnlessAnotherIsChosen() throws Exception {
+        App.get().prefs().edit().putString("home_look", "tiles").commit();                 // (tried before one was kept)
+        assertEquals(HomePage.LAYERS, HomePage.look());
+        assertNull(with(page(), "Home page: Tiles"));
         look(HomePage.TILES);
-        see("Keep this one").performClick();
-        demo.settle(300);
-        assertNull(with(page(), "Keep this one"));
-        assertEquals(HomePage.TILES, HomePage.look());
         see("Words").performClick();
         demo.settle(500);
         see("Today");
