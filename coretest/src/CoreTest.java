@@ -2,6 +2,25 @@ import com.batchmine.pocket.core.*;
 import java.io.*; import java.nio.file.*; import java.util.*;
 public class CoreTest {
   static int fails = 0;
+  /** 28 Dec 2026, the Latin plan: answers are marked as glossa_latinbooks.py does on the PC (the same cases as test_latinbooks.py and a few more). */
+  static void latin() {
+    String[][] c = {   // kind, question, answers (JSON), given (| between several), right?
+        {"exact", "", "[\"magna oppida\"]", "oppida magna", "yes"}, {"exact", "", "[\"magna oppida\"]", "oppidum magnum", "no"},
+        {"exact", "", "[\"Fēlēs ā cane vidētur.\"]", "A cane feles videtur", "yes"}, {"exact", "", "[\"Fēlēs ā cane vidētur.\"]", "Fēlēs cane vidētur", "no"},
+        {"exact", "", "[\"canis magnus fēlēsque\"]", "magnus fēlēsque canis", "no"}, {"exact", "", "[\"iuvat\"]", "JUVAT!", "yes"},
+        {"label", "", "[\"nom.\",\"acc.\"]", "acc.|nom.", "yes"}, {"label", "", "[\"nom.\",\"acc.\"]", "acc.", "no"}, {"match", "", "[\"Canis lātrat.\"]", "Canis lātrat.", "yes"},
+        {"ask", "Ubi est canis?", "[\"Canis {in viā} est\"]", "in via", "yes"}, {"ask", "Ubi est canis?", "[\"Canis {in viā} est\"]", "canis est", "no"}, {"ask", "Ubi est canis?", "[\"Canis {in viā} est\"]", "canis in via non est", "no"},
+        {"ask", "Quī currunt?", "[\"{Canis fēlēsque} currunt\"]", "canis et feles", "yes"}, {"ask", "Quī currunt?", "[\"{Canis et fēlēs} currunt\"]", "canis felesque currunt", "yes"},
+        {"gaps", "Can_ magn_ est.", "[[\"is\"],[\"us\"]]", "is|us", "yes"}, {"gaps", "Can_ magn_ est.", "[[\"is\"],[\"us\"]]", "us|is", "no"},
+        {"gaps", "Hīc sunt _ _.", "[[\"canis\"],[\"fēlēs\",\"fēlis\"]]", "felis|canis", "yes"}, {"gaps", "Hīc sunt _ _.", "[[\"canis\"],[\"fēlēs\"]]", "canis|canis", "no"}, {"own", "", "[\"x\"]", "y", "self"}};
+    for (String[] x : c) {
+      Map<String, Object> it = new LinkedHashMap<>();
+      it.put("t", x[1]); it.put("a", Json.parse(x[2]));
+      LatinMark.Result r = LatinMark.of(x[0], it, Arrays.asList(x[3].split("\\|")));
+      check("Latin " + x[0] + ": " + x[3] + " for " + x[2], (r.right == null ? "self" : r.right ? "yes" : "no").equals(x[4]), r.right);
+    }
+  }
+
   /** Errors as they reach the screen. */
   static void why() {
       Object[][] c = {
@@ -670,7 +689,7 @@ public class CoreTest {
     }
     readHelp();
     library();
-    why();
+    why(); latin();
     practise();
     ankiCard();
         cardSource();

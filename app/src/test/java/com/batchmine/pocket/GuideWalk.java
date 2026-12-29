@@ -29,8 +29,8 @@ import java.util.Set;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h740dp-port-xhdpi")
 abstract class GuideWalk {
-    /** Their page needs what a test has not: an audiobook that plays, the internet, a line being said on the PC. They are read instead. */
-    private static final Set<String> READ = new HashSet<>(Arrays.asList("listenbook", "listenmenu", "note", "englishbook", "podfeed", "warmup", "cardsheet", "mineline"));
+    /** Their page needs what a test has not: an audiobook that plays, the internet, a line being said on the PC, a chapter with nothing but new words. They are read instead. */
+    private static final Set<String> READ = new HashSet<>(Arrays.asList("listenbook", "listenmenu", "note", "englishbook", "podfeed", "warmup", "cardsheet", "mineline", "latinnew", "latinlisten"));
 
     GuideDemo demo;
     private final List<String> groups;

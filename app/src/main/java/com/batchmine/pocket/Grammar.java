@@ -306,7 +306,7 @@ final class Grammar {
         Ui.add(l, day, 8);
         if (lang.equals("la") && a instanceof MainActivity) {
             int ch = LatinPath.at();
-            Ui.add(l, Ui.item(a, "Latin by chapter", (ch == 0 ? "" : "You are at chapter " + com.batchmine.pocket.core.LatinForms.roman(ch) + ". ") + "Familia Romana from the start: each chapter's grammar and endings", v -> LatinPath.open((MainActivity) a)), 8);
+            Ui.add(l, Ui.item(a, "Latin plan", (ch == 0 ? "" : "You are at chapter " + com.batchmine.pocket.core.LatinForms.roman(ch) + ". ") + "Familia Romana from the start, a quarter of an hour a day", v -> LatinPage.open((MainActivity) a)), 8);
         }
         ts.add(Kit.tool(a, R.drawable.ic_mn_mic, "Say it yourself", "an English sentence that needs one of your weak points", null, v -> GramDay.make(a, lang, "say", "", "")));
         ts.add(Kit.tool(a, R.drawable.ic_mn_edit, "Rewrite", "another tense, the passive, indirect speech", null, v -> GramDay.make(a, lang, "rewrite", "", "")));
