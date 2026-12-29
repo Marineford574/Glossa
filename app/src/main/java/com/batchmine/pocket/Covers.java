@@ -87,7 +87,7 @@ final class Covers {
     }
 
     static final class Cover extends FrameLayout {
-        final ImageView pic;
+        final Picture pic;
         private final boolean wide;
         private final int own;
         private int tint;
@@ -99,7 +99,8 @@ final class Covers {
             own = colour;
             tint = own;
             addView(new Drawn(c, title, author, own), new LayoutParams(-1, -1));
-            pic = new ImageView(c);
+            pic = new Picture(c);
+            pic.onColour(t -> { tint = t; if (tinted != null) tinted.accept(t); });
             pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
             addView(pic, new LayoutParams(-1, -1));
             setBackground(Ui.round(own, Ui.dp(c, 8)));
@@ -107,11 +108,7 @@ final class Covers {
             setContentDescription(title);
         }
 
-        void show(Bitmap b) {
-            pic.setImageBitmap(b);
-            tint = Covers.tint(b);
-            if (tinted != null) tinted.accept(tint);
-        }
+        void show(Bitmap b) { pic.setImageBitmap(b); }
 
         /** Tells THEN the cover's colour, now and again when its picture came. */
         void onTint(java.util.function.IntConsumer then) { tinted = then; then.accept(tint); }
@@ -122,7 +119,7 @@ final class Covers {
         }
     }
 
-    /** A cover for a book without a picture: its colour, a spine, the title as large as its longest word lets it be, the author at the foot. */
+    /** A cover for a book without a picture: its colour, a spine and a fine frame, the author, the title as large as its longest word lets it be, an ornament. */
     private static final class Drawn extends View {
         private final String title, author;
         private final int color;
@@ -140,6 +137,7 @@ final class Covers {
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             if (w < 2 || h < 2) return;
+            p.setStyle(Paint.Style.FILL);
             p.setShader(new LinearGradient(0, 0, w, h, Ui.mix(color, 0xFFFFFFFF, 0.06f), Ui.mix(color, 0xFF000000, 0.38f), Shader.TileMode.CLAMP));
             c.drawRect(0, 0, w, h, p);
             p.setShader(null);
@@ -149,36 +147,73 @@ final class Covers {
             c.drawRect(w * 0.055f, 0, w * 0.055f + Math.max(1, w * 0.008f), h, p);
             tp.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
             tp.setColor(0xFFF6F0E4);
-            float left = w * 0.13f, room = w * 0.79f;
+            float mid = w * 0.53f, room = w * 0.76f;
             if (w < Ui.dp(getContext(), 60)) {                                   // too small for words: its first letters
                 String in = MainActivity.initialsOf(title);
                 tp.setTextSize(w * 0.42f);
                 tp.setTextAlign(Paint.Align.CENTER);
-                c.drawText(in.length() > 2 ? in.substring(0, 2) : in, w * 0.53f, h * 0.5f + w * 0.15f, tp);
+                c.drawText(in.length() > 2 ? in.substring(0, 2) : in, mid, h * 0.5f + w * 0.15f, tp);
                 return;
             }
-            tp.setTextAlign(Paint.Align.LEFT);
-            float size = w * 0.17f;
-            StaticLayout l;
+            int gold = Ui.mix(color, 0xFFF3DDA8, 0.62f);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1, w * 0.007f));
+            p.setColor(Ui.mix(color, 0xFFF3DDA8, 0.34f));
+            c.drawRect(w * 0.105f, w * 0.05f, w * 0.955f, h - w * 0.05f, p);      // a fine frame, as on a bound edition
+            // From the top: the author, the title, an ornament. The foot stays free, the library puts its marks there.
+            float y = h * 0.075f;
+            if (!author.isEmpty()) {
+                tp.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+                tp.setColor(Ui.mix(color, 0xFFF6EBD2, 0.86f));
+                StaticLayout by = fit(author, w * 0.095f, w * 0.07f, room, 2, h * 0.17f);
+                c.save(); c.translate(mid - room / 2, y); by.draw(c); c.restore();
+                y += by.getHeight() + h * 0.03f;
+            } else y = h * 0.11f;
+            tp.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+            tp.setColor(0xFFF6F0E4);
+            StaticLayout l = fit(title, w * 0.17f, w * 0.075f, room, 6, h * 0.70f - y);
+            c.save(); c.translate(mid - room / 2, y); l.draw(c); c.restore();
+            y += l.getHeight();
+            float s = w * 0.085f, oy = Math.max(y + s * 1.5f, h * 0.56f);
+            if (oy + s < h * 0.84f) ornament(c, mid, oy, s, gold);
+        }
+
+        /** The text in ROOM, as large as its longest word and HIGH let it be. */
+        private StaticLayout fit(String s, float size, float least, float room, int lines, float high) {
             while (true) {
                 tp.setTextSize(size);
                 float word = 0;
-                for (String x : title.split("\\s+")) word = Math.max(word, tp.measureText(x));
-                l = StaticLayout.Builder.obtain(title, 0, title.length(), tp, (int) room).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0, 1.02f)
-                        .setMaxLines(6).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
-                if (word <= room && l.getHeight() <= h * 0.62f || size < w * 0.075f) break;
+                for (String x : s.split("\\s+")) word = Math.max(word, tp.measureText(x));
+                StaticLayout l = StaticLayout.Builder.obtain(s, 0, s.length(), tp, (int) room).setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0, 1.02f)
+                        .setMaxLines(lines).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+                boolean cut = l.getLineCount() > 0 && l.getEllipsisCount(l.getLineCount() - 1) > 0;
+                if (word <= room && l.getHeight() <= high && !cut || size * 0.93f < least) return l;
                 size *= 0.93f;
             }
-            c.save();
-            c.translate(left, h * 0.09f);
-            l.draw(c);
-            c.restore();
-            if (author.isEmpty()) return;
-            tp.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
-            tp.setTextSize(Math.max(w * 0.078f, Ui.dp(getContext(), 8)));
-            tp.setColor(0xCCF6F0E4);
-            int n = tp.breakText(author, true, room, null);
-            c.drawText(n >= author.length() ? author : author.substring(0, Math.max(1, n - 1)).trim() + "…", left, h * 0.93f, tp);
+        }
+
+        /** One of five small ornaments, always the same for an author (or a title without one). */
+        private void ornament(Canvas c, float x, float y, float s, int gold) {
+            p.setColor(gold);
+            p.setStrokeWidth(Math.max(1, s * 0.11f));
+            android.graphics.Path a = new android.graphics.Path();
+            int kind = Math.floorMod((author.isEmpty() ? title : author).hashCode() * 31, 5);
+            if (kind == 0) {                                                      // a diamond
+                a.moveTo(x, y - s * 0.6f); a.lineTo(x + s * 0.42f, y); a.lineTo(x, y + s * 0.6f); a.lineTo(x - s * 0.42f, y); a.close();
+            } else if (kind == 1) {                                               // a flower of six petals
+                for (int i = 0; i < 6; i++) { double t = Math.PI * i / 3; a.addCircle(x + (float) Math.cos(t) * s * 0.36f, y + (float) Math.sin(t) * s * 0.36f, s * 0.3f, android.graphics.Path.Direction.CW); }
+            } else if (kind == 2) {                                               // a star
+                for (int i = 0; i < 16; i++) { double t = Math.PI * i / 8 - Math.PI / 2; float q = i % 2 == 0 ? s * 0.72f : s * 0.3f; if (i == 0) a.moveTo(x, y - q); else a.lineTo(x + (float) Math.cos(t) * q, y + (float) Math.sin(t) * q); }
+                a.close();
+            } else if (kind == 3) {                                               // two leaves
+                for (int d = -1; d <= 1; d += 2) { a.moveTo(x, y + s * 0.5f); a.quadTo(x + d * s * 0.05f, y - s * 0.35f, x + d * s * 0.7f, y - s * 0.5f); a.quadTo(x + d * s * 0.75f, y + s * 0.3f, x, y + s * 0.5f); }
+            } else {                                                              // rings
+                a.addCircle(x, y, s * 0.6f, android.graphics.Path.Direction.CW); a.addCircle(x, y, s * 0.28f, android.graphics.Path.Direction.CW);
+            }
+            c.drawPath(a, p);
+            c.drawLine(x - s * 2.9f, y, x - s * 1.15f, y, p);
+            c.drawLine(x + s * 1.15f, y, x + s * 2.9f, y, p);
+            p.setStyle(Paint.Style.FILL);
         }
     }
 }

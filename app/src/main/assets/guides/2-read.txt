@@ -6,7 +6,7 @@ open: Read
 ## Read on
 at: Continue reading^
 when: Continue reading
-The book you read last, how far you are and about how much time is left. The button opens it at your place, a tap on the card opens its page.
+The book you read last, how far you are and about how much time is left. Read on opens it at your place, About it opens its page.
 
 ## Also reading
 at: Also reading+
@@ -36,6 +36,7 @@ when: Sorted by: *
 at: Your books+
 Books of the phone and of the PC stand together. The number on a cover is how many of the book's words you know.
 Tap a cover for the page of the book. Hold it for its menu. A book that is only on the PC is copied when you open it.
+Books with the same title lie in one stack. Tap it to see them all.
 
 # booksort = Sort and view
 group: Read
@@ -53,6 +54,10 @@ Puts the books under headings, for example by author, level or whether you have 
 ## How many covers
 at: Covers in a row+
 Two big ones, three, or four small ones in a row.
+
+## Books with the same title
+at: Books with the same title+
+In one stack, or each for itself. A book you are reading is never in a stack, and a search shows them all.
 
 ## The numbers and colours
 at: *Easy* ; *omfortable* ; *tretch* ; *ard*

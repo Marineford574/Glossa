@@ -27,8 +27,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
 
-/** Home in three looks (28 Dec 2026): the user could not choose from the drawings, so all three are in the app and a bar over the tabs flips
- *  between them until one is kept. "Layers" is the page as it was, with depth; "Picture" lets what you are in fill the top; "Tiles" shows by size
+/** Home in three looks (28 Dec 2026): the user tried all three in the app and kept "Layers" (29 Dec); the others are a choice in Settings.
+ *  "Layers" is the page as it was, with depth; "Picture" lets what you are in fill the top; "Tiles" shows by size
  *  and colour what matters. Every look holds the same blocks: none is only in one of them. */
 final class HomePage {
     private HomePage() { }
@@ -36,14 +36,9 @@ final class HomePage {
     static final int LAYERS = 0, PICTURE = 1, TILES = 2;
     static final String[] KEYS = {"layers", "picture", "tiles"}, NAMES = {"Layers", "Picture", "Tiles"};
 
-    static int look() { return Math.max(0, Arrays.asList(KEYS).indexOf(App.get().prefs().getString("home_look", KEYS[0]))); }
+    static int look() { return Math.max(0, Arrays.asList(KEYS).indexOf(App.get().prefs().getString("home_page", KEYS[0]))); }
 
-    static void look(int i) { App.get().prefs().edit().putString("home_look", KEYS[i]).apply(); }
-
-    /** The bar to flip between the looks is there until one was kept (here or in Settings). */
-    static boolean trying() { return App.get().prefs().getBoolean("home_try", true); }
-
-    static void keep() { App.get().prefs().edit().putBoolean("home_try", false).apply(); }
+    static void look(int i) { App.get().prefs().edit().putString("home_page", KEYS[i]).apply(); }
 
     /** One thing to go on with: a video, a series of the PC, a podcast episode or a book. */
     static final class On {
@@ -54,40 +49,6 @@ final class HomePage {
         Supplier<FrameLayout> wide;                            // its picture for the top of the page; null: a book, which shows its COVER
         Supplier<Covers.Cover> cover;
         int hue;
-    }
-
-    // ---------------------------------------------------------------- the bar that flips between the looks
-    static void bar(MainActivity a, FrameLayout body, Runnable again) {
-        LinearLayout r = Ui.row(a);
-        r.setPadding(Ui.dp(a, 5), Ui.dp(a, 5), Ui.dp(a, 5), Ui.dp(a, 5));
-        r.setBackground(Ui.round(Ui.mix(Ui.CARD, Ui.TEXT, Ui.LIGHT ? 0f : 0.12f), Ui.dp(a, 99)));
-        Ui.lift(r, 10);
-        int on = look();
-        for (int i = 0; i < NAMES.length; i++) {
-            final int k = i;
-            TextView t = pill(a, NAMES[i], i == on);
-            t.setSelected(i == on);
-            t.setContentDescription("Home page: " + NAMES[i]);
-            t.setOnClickListener(v -> { if (k == look()) return; look(k); Buzz.tick(v); again.run(); });
-            r.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 40)));
-        }
-        TextView ok = pill(a, "✓", false);
-        ok.setTextColor(Ui.good());
-        ok.setContentDescription("Keep this one");
-        ok.setOnClickListener(v -> { keep(); Ui.toast(a, "Kept. Change it in Settings → Look → Home page"); again.run(); });
-        r.addView(ok, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 40)));
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        p.bottomMargin = Ui.dp(a, 10);
-        body.addView(Guide.spot(r, "homelook"), p);
-    }
-
-    private static TextView pill(MainActivity a, String s, boolean on) {
-        TextView t = Ui.oneLine(Ui.text(a, IconSpan.of(a, s), 14, on ? Ui.ON_ACC : Ui.TEXT));
-        t.setTypeface(Ui.medium());
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(Ui.dp(a, 15), 0, Ui.dp(a, 15), 0);
-        t.setBackground(Ui.press(on ? Ui.ACCENT : 0x00000000, 0, Ui.dp(a, 99)));
-        return t;
     }
 
     // ---------------------------------------------------------------- "Picture": what you are in fills the top
@@ -104,9 +65,38 @@ final class HomePage {
         } else {
             View v = new View(a);
             f.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            o.cover.get().onTint(c -> v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TR_BL, new int[]{Ui.mix(c, 0xFFFFFFFF, 0.12f), Ui.mix(c, 0xFF000000, 0.5f)})));
+            o.cover.get().onTint(c -> {
+                o.hue = c;                                                         // (its picture may come later: the top takes that colour too)
+                v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TR_BL, new int[]{Ui.mix(c, 0xFFFFFFFF, 0.12f), Ui.mix(c, 0xFF000000, 0.5f)}));
+                if (f.getChildCount() > 1) f.removeViewAt(1);
+                f.addView(new Shade(a, topOf(o)), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                f.setTag(topOf(o));
+                a.topAgain(f);
+            });
+            return f;
         }
         f.addView(new Shade(a, topOf(o)), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        f.setTag(topOf(o));
+        return f;
+    }
+
+    /** The top of Watch and Listen in a breath of the colour of what you played last; its picture may come later. */
+    static View wash(MainActivity a, On o) {
+        View f = new View(a);
+        java.util.function.IntConsumer paint = c -> {
+            float[] h = new float[3];
+            android.graphics.Color.colorToHSV(c, h);
+            if (h[1] < 0.08f) android.graphics.Color.colorToHSV(o.hue, h);           // a grey picture has no colour to give
+            h[1] = Math.max(0.35f, Math.min(0.75f, h[1]));
+            h[2] = Ui.LIGHT ? 0.80f : 0.52f;
+            int top = Ui.mix(Ui.pageTop(), android.graphics.Color.HSVToColor(h), Ui.LIGHT ? 0.42f : 0.55f);
+            f.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, (top & 0x00FFFFFF) | 0x99000000, top & 0x00FFFFFF}));
+            f.setTag(top);
+            a.topAgain(f);
+        };
+        paint.accept(o.hue);
+        Picture p = Picture.in(o.small.get());
+        if (p != null) p.onColour(paint);
         return f;
     }
 
@@ -153,7 +143,7 @@ final class HomePage {
         LinearLayout t = Ui.col(a);
         t.setPadding(o.cover == null ? Ui.dp(a, 4) : Ui.dp(a, 16), 0, Ui.dp(a, 4), 0);
         t.addView(Ui.text(a, o.kicker, 13, 0xFFDDE2EA));
-        TextView h = Ui.text(a, o.title, 28, 0xFFFFFFFF);
+        TextView h = Ui.text(a, o.title, o.cover == null ? 28 : 24, 0xFFFFFFFF);
         h.setTypeface(Ui.bold());
         h.setMaxLines(2);
         h.setEllipsize(TextUtils.TruncateAt.END);
