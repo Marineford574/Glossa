@@ -11,6 +11,8 @@ import android.widget.TextView;
 
 import com.batchmine.pocket.core.GuideText;
 
+import java.util.List;
+
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -70,7 +72,9 @@ public class HomePageTest {
 
     @Test public void theLineOpensItsWord() throws Exception {
         see("A line from your shows");
-        see("Er wartet auf den Schlüssel.");
+        List<String> marked = new java.util.ArrayList<>();                               // another one each day
+        for (Marks.Line m : Marks.list("Dark S01E01.mkv")) if (with(page(), m.text) != null) marked.add(m.text);
+        assertEquals("one of the lines you marked", 1, marked.size());
         View c = see("Hear the line");
         ((View) c.getParent()).performClick();
         demo.settle(500);
