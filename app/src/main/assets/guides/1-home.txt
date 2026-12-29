@@ -115,12 +115,6 @@ when: What to read next
 Books that suit what you know now.
 - More :: All readers and classics.
 
-## How Home looks
-at: #homelook
-when: #homelook
-The same things in three looks. Tap a name to see it.
-- Keep this one :: Takes this bar away. Later you change the look in Settings → Look → Home page.
-
 ## Continue from the PC
 at: Continue from the PC+
 when: Continue from the PC

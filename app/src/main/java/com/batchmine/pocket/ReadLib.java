@@ -36,6 +36,8 @@ final class ReadLib {
     static final class B extends BookSort.Row {
         MainActivity.BookInfo bk;
         Map<String, Object> doc = new LinkedHashMap<>();
+        List<B> pile;                                           // a stack of books with the same title: these; it takes the place of the first
+        boolean plain;                                          // AUTHOR is another line than who wrote it: not for the cover
         String key() { return OwnBooks.key(id); }
     }
 
@@ -212,13 +214,27 @@ final class ReadLib {
         BookSort.sort(on.subList(0, on.size()), "recent");
         if (on.isEmpty()) return;
         B b = on.get(0);
-        Kit.add(l, continueCard(a, b));
+        a.onTop(l, large(a, b), 385, 46);                     // (a word stands under it, not a card: more room)
         if (on.size() < 2) return;
         Ui.add(l, Kit.sectionHead(a, "Also reading", null, null), 8);
         LinearLayout row = Ui.row(a);
         row.setGravity(Gravity.TOP);
         for (B x : on.subList(1, Math.min(11, on.size()))) row.addView(cell(a, x, 92, true));
         Kit.add(l, side(a, row));
+    }
+
+    /** The book you are in, for the top of the page. */
+    private static HomePage.On large(MainActivity a, B b) {
+        HomePage.On o = new HomePage.On();
+        String left = left(b);
+        o.kicker = "Continue reading"; o.title = b.title;
+        o.sub = (b.author.isEmpty() ? "" : b.author + "\n") + Math.round(b.read * 100) + "%" + (b.bk == null ? "" : " · chapter " + (Reader.position(b.id)[0] + 1) + " of " + b.chapters) + (left.isEmpty() ? "" : "\n" + left);
+        o.part = b.read;
+        o.play = () -> read(a, b);
+        o.more = "About it"; o.open = () -> openPage(a, b);
+        o.cover = () -> Covers.of(a, b.id, b.title, b.author, 120, 180);
+        o.hue = Covers.book(b.id, b.title);
+        return o;
     }
 
     /** A book of the phone as the library sees it. */
@@ -230,7 +246,7 @@ final class ReadLib {
     /** A text to read next: its cover, SUB under its title, how much of it is known at the corner (wDp 0: as wide as its place). */
     static View pick(MainActivity a, String id, String title, String sub, int known, int wDp, View.OnClickListener l) {
         B b = new B();
-        b.id = id; b.title = title; b.author = sub; b.known = known;
+        b.id = id; b.title = title; b.author = sub; b.known = known; b.plain = true;
         View c = cell(a, b, wDp, wDp > 0);
         c.setOnClickListener(l);
         c.setOnLongClickListener(null);
@@ -331,6 +347,7 @@ final class ReadLib {
             return;
         }
         if (view() == 1) { shelves(a, res, got); return; }
+        if (group().equals("none")) got = piles(got);
         List<B> some = got.subList(0, Math.min(shown, got.size()));
         if (group().equals("none")) books(a, res, some);
         else {
@@ -339,11 +356,119 @@ final class ReadLib {
                 if (room <= 0) break;
                 List<B> in = cast(g.getValue());
                 Ui.add(res, groupHead(a, g.getKey(), in.size(), null, null), 8);
-                books(a, res, in.subList(0, Math.min(room, in.size())));
-                room -= in.size();
+                List<B> ps = piles(in);
+                books(a, res, ps.subList(0, Math.min(room, ps.size())));
+                room -= ps.size();
             }
         }
         if (got.size() > some.size()) res.addView(Ui.button(a, "Show " + Math.min(PAGE, got.size() - some.size()) + " more of " + got.size(), v -> { shown += PAGE; fill(a, res, all); }));
+    }
+
+    private static boolean stacked() { return sp().getBoolean("lib_pile", true) && find.trim().isEmpty(); }
+
+    /** Books with the same title as one stack, at the place of the first of them. What you are reading stands for itself; a search shows every book. */
+    private static List<B> piles(List<B> bs) {
+        if (!stacked()) return bs;
+        Map<String, List<B>> of = new LinkedHashMap<>();
+        for (B b : bs) of.computeIfAbsent(b.begun() && b.put == 0 ? "=" + b.id : "t" + b.title.trim().toLowerCase(java.util.Locale.ROOT), k -> new ArrayList<>()).add(b);
+        List<B> out = new ArrayList<>();
+        for (List<B> same : of.values()) {
+            if (same.size() == 1) { out.add(same.get(0)); continue; }
+            B p = new B();
+            p.id = same.get(0).id; p.title = same.get(0).title; p.pile = same;
+            out.add(p);
+        }
+        return out;
+    }
+
+    /** The books of a stack, each with its author on it. */
+    private static void openPile(MainActivity a, B p) {
+        LinearLayout l = Ui.col(a);
+        l.setPadding(Ui.dp(a, 18), 0, Ui.dp(a, 18), Ui.dp(a, 20));
+        android.app.Dialog d = Ui.sheet(a, p.title, Ui.scroll(a, l), false);
+        Ui.add(l, Ui.hint(a, p.pile.size() + " books with this title"), 10);
+        List<View> cells = new ArrayList<>();
+        for (B b : p.pile) {
+            View c = cell(a, b, 0, false);
+            c.setOnClickListener(v -> { d.dismiss(); openPage(a, b); });
+            c.setOnLongClickListener(v -> { d.dismiss(); menu(a, b); return true; });
+            cells.add(c);
+        }
+        l.addView(Kit.grid(a, cells, across(a), across(a) >= 4 ? 10 : 14));
+    }
+
+    /** As high as a cover: the first book in front, the edges of the next two behind it. */
+    private static View pileCover(MainActivity a, B p, int wDp) {
+        FrameLayout f = new FrameLayout(a) {
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) * 3 / 2, MeasureSpec.EXACTLY)); }
+        };
+        int step = Ui.dp(a, wDp > 0 && wDp < 60 ? 3 : 5), behind = Math.min(2, p.pile.size() - 1);
+        for (int i = behind; i > 0; i--) {
+            B b = p.pile.get(i);
+            View e = new View(a);
+            android.graphics.drawable.GradientDrawable g = Ui.round(Ui.mix(Covers.book(b.id, b.title), 0xFFFFFFFF, 0.10f), Ui.dp(a, 7));
+            g.setStroke(Math.max(1, Ui.dp(a, 1)), 0x40000000);
+            e.setBackground(g);
+            FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, step * 6);
+            ep.setMargins(step * i, step * (behind - i), step * i, 0);
+            f.addView(e, ep);
+        }
+        B b = p.pile.get(0);
+        Covers.Cover pic = Covers.of(a, b.id, b.title, "", Math.max(10, wDp), 15);
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        fp.topMargin = step * behind;
+        f.addView(pic, fp);
+        f.setLayoutParams(new LinearLayout.LayoutParams(wDp > 0 ? Ui.dp(a, wDp) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return f;
+    }
+
+    private static View pileCell(MainActivity a, B p, int wDp, boolean inRow) {
+        LinearLayout c = Ui.col(a);
+        FrameLayout f = (FrameLayout) pileCover(a, p, wDp);
+        TextView n = Ui.text(a, String.valueOf(p.pile.size()), 13, 0xFFFFFFFF);
+        n.setTypeface(Ui.bold());
+        n.setGravity(Gravity.CENTER);
+        n.setMinWidth(Ui.dp(a, 26));
+        n.setPadding(Ui.dp(a, 7), Ui.dp(a, 2), Ui.dp(a, 7), Ui.dp(a, 3));
+        n.setBackground(Ui.round(0xD9101216, Ui.dp(a, 99)));
+        f.addView(n, at(a, Gravity.BOTTOM | Gravity.END, p));
+        c.addView(f);
+        TextView t = Ui.text(a, p.title, 13, Ui.TEXT);
+        t.setTypeface(Ui.medium());
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(0, Ui.dp(a, 7), 0, 0);
+        c.addView(t);
+        c.addView(line(a, p.pile.size() + " books", 12));
+        c.setContentDescription(p.title + ", " + p.pile.size() + " books");
+        c.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 8)));
+        c.setOnClickListener(v -> openPile(a, p));
+        if (inRow) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, wDp), ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = Ui.dp(a, 12);
+            c.setLayoutParams(lp);
+        }
+        return c;
+    }
+
+    private static View pileRow(MainActivity a, B p) {
+        LinearLayout r = Ui.row(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 10));
+        r.setBackground(Ui.press(0x00000000, 0, Ui.dp(a, 10)));
+        r.addView(pileCover(a, p, 52));
+        LinearLayout t = Ui.col(a);
+        t.setPadding(Ui.dp(a, 14), 0, 0, 0);
+        TextView h = Ui.text(a, p.title, 15, Ui.TEXT);
+        h.setTypeface(Ui.medium());
+        t.addView(h);
+        Set<String> who = new LinkedHashSet<>();
+        for (B b : p.pile) if (!b.author.isEmpty()) who.add(b.author);
+        t.addView(line(a, p.pile.size() + " books" + (who.isEmpty() ? "" : " · " + TextUtils.join(", ", who)), 13));
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.setContentDescription(p.title + ", " + p.pile.size() + " books");
+        r.setOnClickListener(v -> openPile(a, p));
+        return r;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -380,9 +505,10 @@ final class ReadLib {
         for (Map.Entry<String, List<BookSort.Row>> g : BookSort.group(new ArrayList<>(got), by, shelfNames()).entrySet()) {
             String id = by + ":" + g.getKey();
             boolean all = open.contains(id);
-            List<B> bs = cast(g.getValue());
+            int n = g.getValue().size();
+            List<B> bs = piles(cast(g.getValue()));
             boolean more = bs.size() > 3;
-            Ui.add(res, groupHead(a, g.getKey(), bs.size(), more ? all ? "Less" : "All" : null, v -> { if (!open.remove(id)) open.add(id); a.changed(); }), 8);
+            Ui.add(res, groupHead(a, g.getKey(), n, more ? all ? "Less" : "All" : null, v -> { if (!open.remove(id)) open.add(id); a.changed(); }), 8);
             if (all) {
                 List<View> cells = new ArrayList<>();
                 for (B b : bs) cells.add(cell(a, b, 0, false));
@@ -398,9 +524,10 @@ final class ReadLib {
 
     /** One book as its cover: how far you are at its foot, how many of its words you know at its corner, title and author under it. */
     private static View cell(MainActivity a, B b, int wDp, boolean inRow) {
+        if (b.pile != null) return pileCell(a, b, wDp, inRow);
         LinearLayout c = Ui.col(a);
         FrameLayout f = new FrameLayout(a);
-        Covers.Cover pic = Covers.of(a, b.id, b.title, "", wDp, wDp * 3 / 2);      // (the author is under it)
+        Covers.Cover pic = Covers.of(a, b.id, b.title, b.plain ? "" : b.author, wDp, wDp * 3 / 2);
         f.addView(pic, new FrameLayout.LayoutParams(pic.getLayoutParams().width, pic.getLayoutParams().height));
         if (b.known >= 0) f.addView(Ease.corner(a, b.known), at(a, Gravity.BOTTOM | Gravity.END, b));
         if (b.put == 1 || !b.here) f.addView(badge(a, b.put == 1 ? R.drawable.ic_mn_check : R.drawable.ic_mn_down), at(a, Gravity.BOTTOM | Gravity.START, b));
@@ -462,6 +589,7 @@ final class ReadLib {
     }
 
     private static View row(MainActivity a, B b) {
+        if (b.pile != null) return pileRow(a, b);
         LinearLayout r = Ui.row(a);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 10));
@@ -606,6 +734,8 @@ final class ReadLib {
         chips(a, l, "In groups by", BookSort.GROUPS, group(), k -> { sp().edit().putString("lib_group", k).apply(); again.run(); });
         Ui.add(l, Kit.sectionHead(a, "Covers in a row", null, null), 8);
         Ui.add(l, Menu.segments(a, new String[]{"2", "3", "4"}, sp().getInt("lib_cols", 3) - 2, i -> { sp().edit().putInt("lib_cols", i + 2).apply(); a.changed(); }), 14);
+        Ui.add(l, Kit.sectionHead(a, "Books with the same title", null, null), 8);
+        Ui.add(l, Menu.segments(a, new String[]{"In one stack", "One by one"}, sp().getBoolean("lib_pile", true) ? 0 : 1, i -> { sp().edit().putBoolean("lib_pile", i == 0).apply(); a.changed(); }), 14);
         for (int k : new int[]{99, 96, 92, 80}) { View e = Ease.mark(a, k, false); e.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4)); l.addView(e); }
         l.addView(Ui.hint(a, "The number is how many of the book's words you know: easy from 98%, comfortable from 95%, a stretch from 90%, hard below."));
     }
