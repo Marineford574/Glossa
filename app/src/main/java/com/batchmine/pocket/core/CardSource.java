@@ -49,7 +49,7 @@ public final class CardSource {
 
     /** A field as it is read: without its tags, sounds and pictures. */
     public static String bare(String html) {
-        return AnkiCard.unescape(html.replaceAll("\\{\\{c\\d+::(.*?)(::[^}]*)?}}", "$1").replaceAll("(?i)<br\\s*/?>|</(div|p|li)>", " ").replaceAll("(?is)<(style|script|rt|rp)\\b.*?</\\1>", "").replaceAll("<[^>]+>", "").replaceAll("\\[(sound|anki):[^\\]]*]", "").replace("&nbsp;", " "))
+        return AnkiCard.unescape(html.replaceAll("\\{\\{c\\d+::(.*?)(::[^}]*)?\\}\\}", "$1").replaceAll("(?i)<br\\s*/?>|</(div|p|li)>", " ").replaceAll("(?is)<(style|script|rt|rp)\\b.*?</\\1>", "").replaceAll("<[^>]+>", "").replaceAll("\\[(sound|anki):[^\\]]*]", "").replace("&nbsp;", " "))
                 .replaceAll("\\s+", " ").trim();
     }
 

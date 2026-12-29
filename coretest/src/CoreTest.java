@@ -146,6 +146,7 @@ public class CoreTest {
         check("not from a video", CardSource.of(new String[]{"Buch || p. 7", "um 12:30 Uhr war es"}) == null, "");
         String[] f = {"<b>Dove</b> sei?<br>Sono {{c1::qui::here}}.", "video 0:10"};
         check("a field as it is read", CardSource.bare(f[0]).equals("Dove sei? Sono qui."), "");
+        check("a gap in a card, with and without a hint", CardSource.bare("Ich {{c1::warte}} {{c2::auf::prep}} dich.").equals("Ich warte auf dich."), "");
         java.util.List<Subs.Cue> l = java.util.Arrays.asList(new Subs.Cue(5, 6, "Ciao."), new Subs.Cue(10.4, 11, "Dove sei?"), new Subs.Cue(12, 14, "Sono qui."), new Subs.Cue(15, 16, "Vieni."));
         Subs.Cue q = CardSource.line(l, CardSource.of(f), f);
         check("two lines on one card", q.start == 10.4 && q.end == 14 && q.text.equals("Dove sei? Sono qui."), "");

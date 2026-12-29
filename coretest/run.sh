@@ -7,6 +7,7 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 for f in "$@"; do set -- "$@" "$(realpath "$f")"; shift; done
 cd "$(dirname "$0")/.." || exit 1
+python3 coretest/patterns.py || exit 1          # patterns that only Android refuses
 javac -encoding UTF-8 -d "$OUT/classes" app/src/main/java/com/batchmine/pocket/core/*.java coretest/src/*.java || exit 1
 cp -r coretest "$OUT/coretest"
 cd "$OUT" || exit 1
