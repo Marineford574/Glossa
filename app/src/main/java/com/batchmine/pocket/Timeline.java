@@ -35,6 +35,11 @@ final class Timeline extends View {
     void stretch(int from, int to) { if (from == loopA && to == loopB) return; loopA = from; loopB = to; invalidate(); }
     private int loopA = -1, loopB = -1;
 
+    /** The picked words (Picks): where they are said (ms), and which have their card. */
+    void marks(int[] ms, boolean[] made) { marks = ms; this.made = made; invalidate(); }
+    private int[] marks = {};
+    private boolean[] made = {};
+
     void onSeek(Seek s, Runnable start) { seek = s; onDragStart = start; }
     void onScrub(Seek s) { scrub = s; }
     boolean dragging() { return dragX >= 0; }
@@ -79,6 +84,11 @@ final class Timeline extends View {
                 p.setColor(0xFFF5C211);
                 float a = pad + (w - 2 * pad) * loopA / max, b = pad + (w - 2 * pad) * loopB / max;
                 c.drawRoundRect(a - 2 * d, cy - 7 * d, Math.max(b, a + 2 * d) + 2 * d, cy + 7 * d, 3 * d, 3 * d, p);
+            }
+            for (int k = 0; k < marks.length; k++) {
+                float mx = pad + (w - 2 * pad) * Math.min(max, marks[k]) / max;
+                p.setColor(made[k] ? Ui.GOOD : Picks.AMBER);
+                c.drawRoundRect(mx - 1.5f * d, cy - 8 * d, mx + 1.5f * d, cy + 8 * d, 1.5f * d, 1.5f * d, p);
             }
             p.setColor(Ui.ACCENT);
             float xe = Math.max(pad, Math.min(w - pad, x));

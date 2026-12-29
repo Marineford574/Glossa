@@ -101,6 +101,16 @@ from their folder on the phone, found by size and name. Each goes to the languag
 - **Say when the PC is done** (Settings → The PC): a notification when a transcript or a video is ready (`Ready`).
 - **Your own picture on a card**: from the gallery or the camera (`FramePick`). On cards the PC makes it needs the newest Glossa there.
 
+## Picked words (29 Dec 2026)
+
+A second way to watch, as on the PC (player menu → Picked words…, off at the start). You say how many cards a video should give: one every so many minutes, or a fixed number. The best new words are chosen, each with its clearest line, spread over the video.
+
+- Their lines are marked in the list and in the subtitle, with yellow marks on the time line (green once the card is made).
+- The video stops after each: **Keep**, **Skip** (the next best word takes its place) or **I know it**. It can also play the line once more before it asks, or play on without a stop. Skip and I know it have an Undo.
+- Words from earlier in the video, for example those that came in for a skipped one, are asked at the end, each after its line.
+- With the PC in reach, its frequency lists, the other episodes and your history say what a word is worth; without it the frequency lists in the phone's dictionaries do.
+- Code: `core/Picked` (the rules, the same as the PC's `mine_gui_picks.js`), `Picks` (the question, the list), hooks in `Player`. Checked with a stand-in for the video player, not on a phone.
+
 ## Grammar explained in more depth (25 Dec 2026)
 
 - **The page of a grammar point** (Words → Grammar) shows the PC's long explanation for German, Italian, Ancient Greek and Latin: the idea, how to get it more easily, examples by use with the form in colour (tap one to hear it), how Croatian and English do it, and how to tell it from the points it is mixed up with. Once opened, it stays on the phone.

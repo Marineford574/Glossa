@@ -424,6 +424,7 @@ public class CoreTest {
     whichLang();
     lineTape();
     latinForms();
+    pickedWords();
     check("word by word: what was corrected", com.batchmine.pocket.core.WordDiff.of("Ich habe gestern nach Hause gegangen.", "Ich bin gestern nach Hause gegangen.", true).toString().equals("[Ich, -habe, +bin, gestern nach Hause gegangen.]"),
         com.batchmine.pocket.core.WordDiff.of("Ich habe gestern nach Hause gegangen.", "Ich bin gestern nach Hause gegangen.", true));
     check("letter by letter without spaces", com.batchmine.pocket.core.WordDiff.of("私が学生です", "私は学生です", false).toString().equals("[私, -が, +は, 学生です]"), "");
@@ -937,6 +938,43 @@ public class CoreTest {
     check("latin drills: enough of them in every chapter", thin.isEmpty(), thin);
     check("latin drills: each can be answered", odd.isEmpty(), odd);
     check("latin: chapters in Roman numbers", com.batchmine.pocket.core.LatinForms.roman(34).equals("XXXIV") && com.batchmine.pocket.core.LatinForms.number("xix") == 19 && com.batchmine.pocket.core.LatinForms.number("no") == 0, "");
+  }
+
+  // ---- Picked words: the same cases as the PC's tests/picks_check.js
+  static com.batchmine.pocket.core.Picked.Line pl(double start, double fit) { return new com.batchmine.pocket.core.Picked.Line((int) start, start, start + 3, fit, ""); }
+  static com.batchmine.pocket.core.Picked.Word pw(String w, double score, com.batchmine.pocket.core.Picked.Line... l) { return new com.batchmine.pocket.core.Picked.Word(w, score, "", Arrays.asList(l)); }
+  static List<com.batchmine.pocket.core.Picked.Pick> pf(List<com.batchmine.pocket.core.Picked.Pick> have, List<com.batchmine.pocket.core.Picked.Word> c, int n, String... skip) {
+    return com.batchmine.pocket.core.Picked.fill(have, c, n, new HashSet<>(Arrays.asList(skip)), 0, 1000);
+  }
+  static String pn(List<com.batchmine.pocket.core.Picked.Pick> l) { StringBuilder b = new StringBuilder(); for (com.batchmine.pocket.core.Picked.Pick p : l) b.append(p.w); return b.toString(); }
+
+  static void pickedWords() {
+    int[] n = {com.batchmine.pocket.core.Picked.target("t3", 30, 1440), com.batchmine.pocket.core.Picked.target("t3", 30, 5400), com.batchmine.pocket.core.Picked.target("t3", 20, 5400),
+        com.batchmine.pocket.core.Picked.target("v8", 30, 60), com.batchmine.pocket.core.Picked.target("t3", 30, 40), com.batchmine.pocket.core.Picked.target("nonsense", 0, 1440)};
+    check("picks: how many", Arrays.toString(n).equals("[8, 30, 20, 8, 1, 8]"), Arrays.toString(n));
+    List<com.batchmine.pocket.core.Picked.Pick> none = new ArrayList<>();
+    List<com.batchmine.pocket.core.Picked.Word> c = Arrays.asList(pw("a", .9, pl(100, .5)), pw("b", .8, pl(300, .5)), pw("c", .7, pl(500, .5)), pw("d", .6, pl(700, .5)), pw("e", .5, pl(900, .5)));
+    check("picks: the best, in the order of the video", pn(pf(none, c, 3)).equals("abc") && pf(none, c, 9).size() == 5, pn(pf(none, c, 3)));
+    check("picks: the clearest line", pf(none, Arrays.asList(pw("a", .5, pl(100, .1), pl(600, .9))), 1).get(0).line.start == 600, "");
+    List<com.batchmine.pocket.core.Picked.Pick> two = pf(none, Arrays.asList(pw("a", .9, pl(100, .5)), pw("b", .8, pl(100, .5), pl(400, .1))), 2);
+    check("picks: one card per line", two.get(0).line.start == 100 && two.get(1).line.start == 400 && pf(none, Arrays.asList(pw("a", .9, pl(100, .5)), pw("b", .8, pl(100, .5))), 2).size() == 1, "");
+    check("picks: spread over the video", pn(pf(none, Arrays.asList(pw("a", .9, pl(100, .5)), pw("b", .6, pl(105, .5)), pw("c", .6, pl(800, .5))), 2)).equals("ac"), "");
+    List<com.batchmine.pocket.core.Picked.Pick> rest = pf(none, c, 3);
+    rest.remove(1);
+    List<com.batchmine.pocket.core.Picked.Pick> now = pf(rest, c, 3, "b");
+    check("picks: a skipped word is replaced, the others stay", pn(now).equals("acd") && now.containsAll(rest), pn(now));
+    List<com.batchmine.pocket.core.Picked.Word> late = Arrays.asList(pw("early", .6, pl(50, .5)), pw("late", .5, pl(900, .5))), early = Arrays.asList(pw("early", .9, pl(50, .5)), late.get(1));
+    check("picks: rather ahead than behind", com.batchmine.pocket.core.Picked.next(none, late, 2, new HashSet<>(), 500, 1000).w.equals("late")
+        && com.batchmine.pocket.core.Picked.next(none, early, 2, new HashSet<>(), 500, 1000).w.equals("early"), "");
+    List<com.batchmine.pocket.core.Picked.Pick> five = pf(none, c, 5);
+    five.get(4).kept = true;
+    check("picks: fewer wanted, never one with a card out", pn(pf(five, c, 3)).equals("abe"), pn(pf(five, c, 3)));
+    for (com.batchmine.pocket.core.Picked.Pick p : five) p.kept = true;
+    check("picks: cards stay", pf(five, c, 3).size() == 5, "");
+    double good = com.batchmine.pocket.core.Picked.fit("Andiamo insieme alla vecchia casa.", 3, 0, 5, false, true), bad = com.batchmine.pocket.core.Picked.fit("e poi", 0.5, 3, 2, false, false);
+    check("picks: a clear line and a poor one", Math.abs(good - 11.5 / 12) < 1e-9 && bad == 0, good + " " + bad);
+    check("picks: worth", com.batchmine.pocket.core.Picked.worth(6, 100, true, false, false) == 1 && com.batchmine.pocket.core.Picked.worth(1, 0, true, false, false) < com.batchmine.pocket.core.Picked.LEAST
+        && com.batchmine.pocket.core.Picked.worth(1, 0, false, false, false) >= com.batchmine.pocket.core.Picked.LEAST && com.batchmine.pocket.core.Picked.worth(1, 60000, true, false, false) < com.batchmine.pocket.core.Picked.LEAST, "");
   }
 
   static void lineTape() throws Exception {
