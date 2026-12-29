@@ -25,7 +25,7 @@ public class NewBooksTest {
     private App app;
     private FakePc pc;
     private volatile String books = "{\"key\":\"" + OLD + "\",\"title\":\"Old\"}";
-    private volatile String aside = "";
+    private volatile String aside = "", title = "A book";
     private volatile boolean broken;
 
     @Before public void setUp() throws Exception {
@@ -34,7 +34,7 @@ public class NewBooksTest {
         pc = new FakePc((path, body) -> {
             if (path.startsWith("/api/pocket/books")) return FakePc.text("{\"books\":[" + books + "]" + aside + "}");
             if (path.startsWith("/api/pocket/book?") && !broken)
-                return FakePc.text("{\"title\":\"A book\",\"lang\":\"de\",\"chapters\":[{\"title\":\"1\",\"paras\":[\"Es war einmal.\"]}]}");
+                return FakePc.text("{\"title\":\"" + title + "\",\"lang\":\"de\",\"chapters\":[{\"title\":\"1\",\"paras\":[\"Es war einmal.\"]}]}");
             return null;
         });
         app.prefs().edit().putString("pc_link", pc.link()).putString("lang", "de").commit();
@@ -135,5 +135,24 @@ public class NewBooksTest {
         aside = ",\"aside\":[]";                                              // brought back on the PC
         look();
         assertEquals(3, shown().size());
+    }
+
+    /** A copy that came with its file's name gets the page's title once the PC knows it. */
+    @Test public void savedPagesGetTheirRealName() throws Exception {
+        look();
+        title = "schnee-in-rom-8c3041";
+        books += ",{\"key\":\"" + NEW + "\",\"title\":\"" + title + "\"}";
+        assertEquals(1, look());
+        assertEquals(title, MainActivity.bookList("de").get(0).title);
+        long at = new File(app.dir("books"), "pc" + NEW + ".json").lastModified();
+        books = books.replace(title, "Schnee in Rom");
+        look();
+        MainActivity.BookInfo b = MainActivity.bookList("de").get(0);
+        assertEquals("Schnee in Rom", b.title);
+        assertEquals(1, b.chapters);
+        assertEquals(at, b.file.lastModified());
+        books = books.replace("Schnee in Rom", "Anders");                      // a real title is left as it is
+        look();
+        assertEquals("Schnee in Rom", MainActivity.bookList("de").get(0).title);
     }
 }

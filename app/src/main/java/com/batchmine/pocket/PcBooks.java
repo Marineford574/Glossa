@@ -63,6 +63,31 @@ final class PcBooks {
         return aside.contains("s" + id) || (aside.contains(id) && App.get().prefs().getFloat("rf_" + id, 0) <= 0);
     }
 
+    /** Copies of web pages that came with the name of their file as title ("neve-a-roma-8c3041") get the page's own title from the PC's
+     *  list BOOKS (29 Dec 2026). Not on the screen's thread. True: some did. */
+    static boolean names(List<Object> books) {
+        boolean some = false;
+        for (Object o : books) {
+            Map<String, Object> x = Json.obj(o);
+            String t = Json.str(x.get("title"), "");
+            File f = new File(App.get().dir("books"), "pc" + Json.str(x.get("key"), "") + ".json");
+            if (t.isEmpty() || fileName(t) || !f.isFile()) continue;
+            try {
+                MainActivity.BookInfo known = MainActivity.known(f);
+                if (known != null && !fileName(known.orig == null ? known.title : known.orig)) continue;          // (not read again each time)
+                com.batchmine.pocket.core.Book b = com.batchmine.pocket.core.Book.read(f);
+                if (!fileName(b.title)) continue;
+                b.title = t;
+                b.store(f);
+                MainActivity.forget(f);
+                some = true;
+            } catch (IOException | RuntimeException e) { App.get().report("a page kept its file's name", e); }
+        }
+        return some;
+    }
+
+    private static boolean fileName(String t) { return t.matches("\\S*-[0-9a-f]{6}"); }
+
     /** The PC's shelves after a change. */
     static void shelves(String lang, Map<String, Object> now) {
         Map<String, Object> m = new LinkedHashMap<>(raw(lang));
@@ -85,6 +110,7 @@ final class PcBooks {
             Map<String, Object> m = got;
             String js = m == null ? "" : Json.write(m);
             if (m != null) aside(lang, m);
+            boolean named = m != null && names(Json.arr(m.get("docs")));
             app.post(() -> {
                 busy = false;
                 offline = m == null;
@@ -94,7 +120,7 @@ final class PcBooks {
                     RAW.put(lang, m);
                     app.bg(() -> { try { Files.write(file(lang).toPath(), js.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { app.report("the PC's library was not kept", e); } });
                 }
-                if (other || now) changed.run();
+                if (other || named || now) changed.run();
             });
         });
     }
