@@ -262,7 +262,7 @@ final class GuideDemo {
         forget(Grammar.class, "CACHE"); forget(GramPack.class, "ASKED");
         PcMore.ytForgetForTest();
         NextWords.forgetForTest();                                           // an answer another test did not wait for
-        ReadLib.reset(); WatchLib.reset(); PcPods.forgetForTest(); PcVideos.forgetForTest();
+        ReadLib.reset(); WatchLib.reset(); PcBooks.forgetForTest(); PcPods.forgetForTest(); PcVideos.forgetForTest();
         for (String d : new String[]{"books", "pclists", "ankimedia", "scenes", "readera"}) { File[] fs = app.dir(d).listFiles(); if (fs != null) for (File f : fs) assertTrue(f.delete()); }
         File[] fs = app.videoDir().listFiles();
         if (fs != null) for (File f : fs) assertTrue(f.delete());

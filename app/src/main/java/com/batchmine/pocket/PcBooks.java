@@ -20,6 +20,9 @@ final class PcBooks {
     private static final Map<String, Map<String, Object>> RAW = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Map<String, Long> ASKED = new HashMap<>();
     private static boolean busy;
+
+    /** A test starts with a PC that was not asked yet. */
+    static void forgetForTest() { RAW.clear(); ASKED.clear(); busy = false; }
     /** The PC did not answer the last time it was asked. */
     static boolean offline;
 
