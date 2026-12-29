@@ -64,7 +64,7 @@ final class Langs {
             this.to = to;
             setGravity(Gravity.CENTER_VERTICAL);
             setPadding(Ui.dp(c, 7), 0, Ui.dp(c, 8), 0);
-            setBackground(Ui.press(Ui.mix(Ui.pageTop(), Ui.TEXT, 0.07f), 0, Ui.dp(c, 99)));
+            setBackground(Ui.press(Kit.soft(), 0, Ui.dp(c, 99)));
             android.content.res.Configuration f = c.getResources().getConfiguration();
             narrow = f.screenWidthDp / Math.max(1f, f.fontScale) < 380;
             tiny = f.screenWidthDp / Math.max(1f, f.fontScale) < 300;                                   // very large letters: the flag alone

@@ -159,8 +159,8 @@ final class Menu {
     static void light(TextView[] ts, int on) {
         for (int i = 0; i < ts.length; i++) {
             ts[i].setSelected(i == on);
-            ts[i].setBackground(i == on ? Ui.round(Ui.tonal(), Ui.dp(ts[i].getContext(), 99)) : Ui.press(0x00000000, 0, Ui.dp(ts[i].getContext(), 99)));
-            ts[i].setTextColor(i == on ? Ui.onTonal() : Ui.DIM);
+            ts[i].setBackground(i == on ? Ui.round(Ui.mark(), Ui.dp(ts[i].getContext(), 99)) : Ui.press(0x00000000, 0, Ui.dp(ts[i].getContext(), 99)));
+            ts[i].setTextColor(i == on ? Ui.onMark() : Ui.DIM);
         }
     }
 

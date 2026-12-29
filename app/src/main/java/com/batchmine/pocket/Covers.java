@@ -40,7 +40,7 @@ final class Covers {
     /** The cover of a book, wDp wide (0: as wide as its place, one and a half times as high). ID "pc<key>": from the PC when it is not here. */
     static Cover of(Context c, String id, String title, String author, int wDp, int hDp) {
         String own = OwnCover.colour("book:" + id);
-        Cover v = Motion.grows(new Cover(c, title, author, wDp <= 0, own.isEmpty() ? hue(title) : Color.parseColor(own)), "book:" + id);
+        Cover v = Motion.grows(new Cover(c, title, author, wDp <= 0, own.isEmpty() ? book(id, title) : Color.parseColor(own)), "book:" + id);
         v.setLayoutParams(new LinearLayout.LayoutParams(wDp <= 0 ? ViewGroup.LayoutParams.MATCH_PARENT : Ui.dp(c, wDp), wDp <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, hDp)));
         if (!own.isEmpty()) return v;                                             // a drawn one, in the colour you chose
         File f = OwnCover.has("book:" + id) ? OwnCover.file("book:" + id) : new File(App.get().dir("books"), id + ".jpg");
@@ -78,6 +78,12 @@ final class Covers {
     static int hue(String title) {
         int h = Math.floorMod((title == null ? "" : title).hashCode() * 31, 360);
         return Color.HSVToColor(new float[]{h, 0.42f, 0.42f});
+    }
+
+    /** The colour of a book's drawn cover: its own for each book, because nine poets have a book called "Gedichte"; a little deeper than the videos'. */
+    static int book(String id, String title) {
+        int h = Math.floorMod(((id == null || id.isEmpty() || id.equals("none") ? "" : id) + title).hashCode() * 31, 360);
+        return Color.HSVToColor(new float[]{h, 0.50f, 0.36f});
     }
 
     static final class Cover extends FrameLayout {
@@ -134,7 +140,7 @@ final class Covers {
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             if (w < 2 || h < 2) return;
-            p.setShader(new LinearGradient(0, 0, w, h, Ui.mix(color, 0xFFFFFFFF, 0.10f), Ui.mix(color, 0xFF000000, 0.38f), Shader.TileMode.CLAMP));
+            p.setShader(new LinearGradient(0, 0, w, h, Ui.mix(color, 0xFFFFFFFF, 0.06f), Ui.mix(color, 0xFF000000, 0.38f), Shader.TileMode.CLAMP));
             c.drawRect(0, 0, w, h, p);
             p.setShader(null);
             p.setColor(0x38000000);

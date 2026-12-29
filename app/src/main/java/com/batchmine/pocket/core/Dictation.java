@@ -20,7 +20,7 @@ public final class Dictation {
     /** What is really said in a subtitle: no [door creaks], no notes, no dashes or names in front ("ANNA: "). */
     public static String spoken(String line) {
         String s = line.replaceAll("<[^>]*>", "").replace('\n', ' ').replaceAll("\\[[^\\]]*\\]|\\([^)]*\\)|（[^）]*）|\\{[^}]*\\}", " ").replaceAll("[♪♫#*]+", " ");
-        s = s.replaceAll("(?U)(?:^|(?<=[.!?…] ))\\s*[-–—]\\s*", " ").replaceAll("^\\s*\\p{Lu}[\\p{Lu} .]{1,20}:\\s+", "");
+        s = s.replaceAll("(?:^|(?<=[.!?…] ))\\s*[-–—]\\s*", " ").replaceAll("^\\s*\\p{Lu}[\\p{Lu} .]{1,20}:\\s+", "");
         return s.replaceAll("\\s+", " ").trim();
     }
 
