@@ -69,6 +69,10 @@ public class HomePageTest {
     }
 
     @Test public void theLineOpensItsWord() throws Exception {
+        App.get().prefs().edit().putString(App.get().lk("pc_trouble"), "Schlüssel\t4").commit();      // (another word each day: the test must not depend on the date)
+        HomePage.forgetForTest();
+        look(HomePage.PICTURE);
+        for (int i = 0; i < 10 && with(page(), "A line from your shows") == null; i++) demo.settle(500);
         see("A line from your shows");
         see("Er wartet auf den Schlüssel.");
         View c = see("Hear the line");
@@ -95,6 +99,22 @@ public class HomePageTest {
     @Test public void whiteLettersCanBeReadOnEveryTile() {
         for (String[] t : Ui.THEMES) for (int c : new int[]{android.graphics.Color.parseColor(t[7]), Kit.LINES, Kit.ANKI, Kit.QUEUE, Kit.TRAY})
             assertTrue(t[0], 1.05f / (android.graphics.Color.luminance(HomePage.solid(c)) + 0.05f) >= 4.5f);
+    }
+
+    /** 29 Dec 2026: on the user's phone (Christmas Eve, a red accent) the chosen tab stood out 1.2 to 1. */
+    @Test public void whatIsChosenStandsOutInEveryTheme() {
+        for (String[] t : Ui.THEMES) for (String accent : new String[]{"", "#f43f5e", "#4f8ff7", "#2ee6c5"}) {
+            App.get().prefs().edit().putString("theme", t[0]).putString("accent", accent).commit();
+            Ui.load(App.get());
+            String at = t[1] + " " + accent;
+            assertTrue(at + " tab " + Ui.contrast(Ui.mark(), Ui.CARD), Ui.contrast(Ui.mark(), Ui.CARD) >= 1.9);
+            assertTrue(at + " its words", Ui.contrast(Ui.mark(), Ui.onMark()) >= 4.4);
+            assertTrue(at + " button", Ui.contrast(Ui.tonal(), Ui.onTonal()) >= 4.4);
+        }
+    }
+
+    @Test public void booksOfTheSameNameLookDifferent() {
+        assertTrue(Covers.book("pc1", "Gedichte") != Covers.book("pc2", "Gedichte"));
     }
 
     @Test public void theGuideFitsTheOtherLooksToo() throws Exception {

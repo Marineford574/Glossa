@@ -372,10 +372,10 @@ public final class Ui {
     // ---------------------------------------------------------------- depth (28 Dec 2026: the user found the app "a bit flat")
     /** A card that stands off the page: lighter at the top than at the foot, with a fine edge that catches the light. */
     static GradientDrawable raised(float radius) {
-        int hi = LIGHT ? mix(CARD, 0xFFFFFFFF, 0.7f) : mix(CARD, TEXT, 0.085f), lo = LIGHT ? CARD : mix(CARD, TEXT, 0.03f);
+        int hi = raisedTop(), lo = LIGHT ? CARD : mix(CARD, TEXT, 0.03f);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{hi, lo});
         g.setCornerRadius(radius);
-        g.setStroke(2, LIGHT ? mix(lo, TEXT, 0.05f) : mix(hi, TEXT, 0.07f));
+        g.setStroke(2, LIGHT ? mix(lo, TEXT, 0.10f) : mix(hi, TEXT, 0.12f));
         return g;
     }
 
@@ -390,7 +390,17 @@ public final class Ui {
     static <T extends View> T lift(T v, float dp) { v.setElevation(dp(v.getContext(), dp)); return v; }
 
     /** The colour at the top of every page: a hint of the theme's colour; pure black stays black. */
-    static int pageTop() { return (BG & 0xFFFFFF) == 0 ? BG : mix(BG, ACCENT, LIGHT ? 0.10f : 0.13f); }
+    static int pageTop() {
+        if ((BG & 0xFFFFFF) == 0) return BG;
+        float[] b = new float[3], a = new float[3];
+        Color.colorToHSV(BG, b); Color.colorToHSV(ACCENT, a);
+        float apart = Math.abs(b[0] - a[0]);
+        if (!LIGHT && b[1] > 0.25f && Math.min(apart, 360 - apart) > 70) {           // red over green would be mud: the page's own colour, brighter
+            b[2] = Math.min(1f, b[2] + 0.10f);
+            return Color.HSVToColor(b);
+        }
+        return mix(BG, ACCENT, LIGHT ? 0.10f : 0.13f);
+    }
 
     static android.graphics.drawable.Drawable page() {
         return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{pageTop(), mix(pageTop(), BG, 0.75f), BG, BG});
@@ -411,8 +421,38 @@ public final class Ui {
     /** A step above the page: cards, the navigation bar (surface container). */
     public static int container() { return CARD; }
     /** Tonal fills: tonal buttons, the selected chip, the navigation pill (secondary container) and the colour on them. */
-    public static int tonal() { return mix(BG, ACCENT, LIGHT ? 0.16f : 0.24f); }
+    public static int tonal() { fills(); return tonal; }
     public static int onTonal() { return LIGHT ? mix(TEXT, ACCENT, 0.25f) : mix(TEXT, ACCENT, 0.12f); }
+    /** What is chosen: the tab, a chip, a view. Clearer than a tonal button, quieter than the page's main button. */
+    static int mark() { fills(); return mark; }
+    static int onMark() { fills(); return onMark; }
+
+    private static int tonal, mark, onMark;
+    private static String fillsOf = "";
+
+    /** How well two colours can be told apart (WCAG): 1 = not at all, 21 = black on white. */
+    static double contrast(int a, int b) {
+        double x = Color.luminance(a) + 0.05, y = Color.luminance(b) + 0.05;
+        return Math.max(x, y) / Math.min(x, y);
+    }
+
+    /** The fills are as strong as THIS theme needs (29 Dec 2026): with one fixed share of the accent, the chosen tab could hardly be seen in some
+     *  (Christmas Eve with a red accent: 1.2 to 1). They stand off the cards, the lighter of what is under them in a dark theme. */
+    private static void fills() {
+        String now = signature() + LIGHT;
+        if (now.equals(fillsOf)) return;
+        int under = raisedTop(), on = onTonal();
+        int t = mix(BG, ACCENT, LIGHT ? 0.16f : 0.24f);
+        for (float k = LIGHT ? 0.18f : 0.26f; k <= 0.7f && contrast(t, under) < (LIGHT ? 1.35 : 1.45); k += 0.02f) { int n = mix(BG, ACCENT, k); if (contrast(n, on) < 4.5) break; t = n; }
+        int m = t;
+        for (float k = 0.2f; k <= 1f && contrast(m, under) < 2.1; k += 0.02f) m = mix(BG, ACCENT, k);
+        for (float k = 0.05f; k <= 0.6f && contrast(m, under) < 2.1; k += 0.05f) m = mix(ACCENT, TEXT, k);        // (a pale accent on white)
+        tonal = t; mark = m;
+        onMark = contrast(m, on) >= 4.5 ? on : contrast(m, 0xFFFFFFFF) >= contrast(m, 0xFF101114) ? 0xFFFFFFFF : 0xFF101114;
+        fillsOf = now;
+    }
+
+    private static int raisedTop() { return LIGHT ? mix(CARD, 0xFFFFFFFF, 0.7f) : mix(CARD, TEXT, 0.085f); }
     /** Lines around unselected chips and fields (outline variant / outline). */
     public static int outlineVar() { return mix(BG, TEXT, LIGHT ? 0.16f : 0.20f); }
     public static int outline() { return mix(BG, TEXT, 0.42f); }
