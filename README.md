@@ -44,6 +44,17 @@ Again: the ? at the top of a page or panel, or Settings → Guides, which lists 
 The texts are in `app/src/main/assets/guides/*.txt` (how they are written: `core/GuideText.java`), what opens them is `Guide.java`. **A new page or panel needs a guide, and a
 button that gets another name needs it there too**: `GuideTest` fails otherwise, and `GuideWalk…Test` goes to every page and looks for every button a guide names.
 
+## The Latin plan on the phone (28 Dec 2026)
+
+Words → Latin plan, with Latin chosen: the plan of Glossa on the PC (Words → Latin plan there), a quarter of an hour a day. It needs the newest Glossa on the PC, where the plan is set up once.
+
+- **Today**: words to repeat, one step of the chapter, three questions, with one button. Home says what is left of it.
+- **The steps of a chapter**: its words, the notes before you read, listening, reading (in the Reader, at the place where the chapter begins), grammar, exercises, extra stories, telling it in your own words, and the check with ten questions.
+- **Without the PC**: the chapter you are at and the next one are on the phone, with sound, pictures, answers and (over Wi-Fi) the recordings. Exercises are marked on the phone by the PC's own rules (`core/LatinMark`); what you do changes the plan at once (`core/LatinDay`) and waits until the PC has it, and the PC until Anki is open.
+- Correcting your sentences needs the AI of the PC. Told without it, they are kept and corrected later.
+- `LatinPlan` keeps the plan and the line of answers, `LatinPage` is the page, `LatinRun` the words and questions, `LatinText` notes, stories, recordings and telling. The texts and exercises come from your PC; none are in the app.
+- Checked with tests and with a real Glossa in the cloud. Not tried on a real phone.
+
 ## Your books on both sides (28 Dec 2026)
 - **Books you add on the phone go to the PC's Reader** (`OwnBooks`), over Wi-Fi after a sync and while charging, the last read first, one at a time. A book the PC has already is
   not sent: the two are tied together. From then on place, name, shelf, highlights and bookmarks go both ways. Web pages kept as books stay on the phone. Settings → The PC →
@@ -80,7 +91,7 @@ from their folder on the phone, found by size and name. Each goes to the languag
 - **How hard it is**: one mark with a word, a colour and the share of words you know, the same on books, series, episodes and in the lists (`Ease`).
 - **Editing**: title, author, stars, level, tags and more on one page; the cover from the internet, your pictures, the camera or a scene of the video (`EditInfo`, `CoverPick`). A book or series from the PC takes the changes along with the sync.
 - **Series pages, list rows and menus** drawn anew (`SeriesPage`, `Kit.pictureRow`, `Menu`).
-- **Latin by chapter** (Words, in Latin): Familia Romana from the first chapter: its points, its text when the book is in your library, drills of the endings it brings (`LatinPath`, `core/LatinForms`).
+- **Latin by chapter** (Words → Latin plan, in Latin): Familia Romana from the first chapter: its points, its text when the book is in your library, drills of the endings it brings (`LatinPath`, `core/LatinForms`).
 - **Correct my writing** (Words): a few sentences, corrected by the AI on the PC, each change with its reason (`Writing`).
 - **In another language…** (player menu): the other dub of the episode, at the same line (`DubSwitch`).
 - **Your grammar books** (Words → Grammar, and on the page of a point): the page of your PDF on the PC that treats it, with zoom, contents and search. The last 150 pages stay on the phone (`GramBooks`, `Zoom`).

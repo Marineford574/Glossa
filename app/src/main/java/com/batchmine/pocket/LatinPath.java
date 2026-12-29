@@ -11,6 +11,7 @@ import android.widget.TextView;
 
 import com.batchmine.pocket.core.Book;
 import com.batchmine.pocket.core.Json;
+import com.batchmine.pocket.core.LatinDay;
 import com.batchmine.pocket.core.LatinForms;
 
 import java.io.File;
@@ -40,9 +41,14 @@ final class LatinPath {
     private static SharedPreferences sp() { return App.get().prefs(); }
 
     /** The chapter you are at: the one after the last you finished. 0: not begun. */
-    static int at() { return sp().getInt("la_chapter", 0); }
+    static int at() { return LatinPlan.has() ? LatinPlan.at() : sp().getInt("la_chapter", 0); }
 
-    static Set<String> done() { return new HashSet<>(sp().getStringSet("la_done", new HashSet<>())); }
+    static Set<String> done() {
+        if (!LatinPlan.has()) return new HashSet<>(sp().getStringSet("la_done", new HashSet<>()));
+        Set<String> d = new HashSet<>();                                                // the plan of the PC knows it
+        for (Object c : Json.arr(LatinPlan.pack().get("chapters"))) if (LatinDay.done(Json.obj(c))) d.add(String.valueOf((int) Json.num(Json.obj(c).get("n"), 0)));
+        return d;
+    }
 
     static void done(int ch, boolean yes) {
         Set<String> d = done();
@@ -50,9 +56,19 @@ final class LatinPath {
         sp().edit().putStringSet("la_done", d).putInt("la_chapter", yes ? Math.max(at(), Math.min(last(), ch + 1)) : ch).apply();
     }
 
+    private static long drawn;                              // when Home was drawn
+
     static void register() {
         Extras.homeCard("latin", 250, (a, l) -> {
-            if (!App.get().lang().equals(LANG) || at() == 0) return;
+            if (!App.get().lang().equals(LANG)) return;
+            drawn = System.currentTimeMillis();                                          // (before asking: with nothing to ask the answer is there at once)
+            LatinPlan.sync(LatinPlan.FRESH, () -> { if (!a.isFinishing() && LatinPlan.has() && LatinPlan.came() > drawn) a.changed(); });
+            if (LatinPlan.has()) {
+                String says = LatinPage.says();
+                if (!says.isEmpty()) Kit.add(l, Kit.actionCard(a, "Today's Latin", says, "Go on", v -> LatinPage.open(a)), 14);
+                return;
+            }
+            if (at() == 0) return;
             int ch = at();
             Kit.add(l, Kit.actionCard(a, "Chapter " + LatinForms.roman(ch) + (title(ch).isEmpty() ? "" : " · " + title(ch)), "Familia Romana by chapter: its grammar and its endings.", "Go on", v -> chapter(a, ch, () -> a.changed())), 14);
         });
@@ -118,7 +134,7 @@ final class LatinPath {
     }
 
     // ---------------------------------------------------------------- all chapters
-    static void open(MainActivity a) {
+    static Dialog open(MainActivity a) {
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), Ui.dp(a, 20));
         Dialog[] d = new Dialog[1];
@@ -156,6 +172,7 @@ final class LatinPath {
         draw[0].run();
         d[0] = Ui.sheet(a, "Latin by chapter", Ui.scroll(a, l), true);
         PcMore.refresh(LIST, "/api/grammar?lang=la", 6 * 3600000L, () -> { if (d[0].isShowing()) draw[0].run(); });
+        return d[0];
     }
 
     private static View row(MainActivity a, int n, List<Grammar.Point> ps, boolean done, boolean now, View.OnClickListener l) {
@@ -172,7 +189,7 @@ final class LatinPath {
 
     // ---------------------------------------------------------------- one chapter
     static void chapter(MainActivity a, int ch, Runnable changed) {
-        if (at() == 0) sp().edit().putInt("la_chapter", ch).apply();
+        if (at() == 0 && !LatinPlan.has()) sp().edit().putInt("la_chapter", ch).apply();
         List<Grammar.Point> ps = chapters().getOrDefault(ch, new ArrayList<>());
         LinearLayout l = Ui.col(a);
         l.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 20));
@@ -215,6 +232,15 @@ final class LatinPath {
             draw[0].run();
             l.addView(list);
         } else if (Grammar.points(LANG).isEmpty()) l.addView(Ui.hint(a, "The grammar points come from Glossa on the PC: sync with it once while Latin is chosen."));
+        if (!LatinPlan.has()) end(a, l, d, ch, changed);
+        d[0] = Ui.sheet(a, name, Ui.scroll(a, l), true);
+        Guide.on(d[0], "latinchapter");
+        d[0].setOnDismissListener(x -> { if (changed != null) changed.run(); });
+        if (PcMore.raw(LIST).isEmpty()) PcMore.refresh(LIST, "/api/grammar?lang=la", 0, () -> { });
+    }
+
+    /** The buttons under a chapter, when there is no plan of the PC, which has steps of its own. */
+    private static void end(MainActivity a, LinearLayout l, Dialog[] d, int ch, Runnable changed) {
         boolean was = done().contains(String.valueOf(ch));
         l.addView(new View(a), new LinearLayout.LayoutParams(1, Ui.dp(a, 18)));
         int next = ch + 1;
@@ -222,9 +248,5 @@ final class LatinPath {
         if (was) Ui.add(l, Kit.textButton(a, "Not done yet", "Take the tick off this chapter", false, v -> { done(ch, false); Ui.dismiss(d[0]); if (changed != null) changed.run(); }), 8);
         l.addView(was && more ? Ui.primary(a, "On to chapter " + LatinForms.roman(next), v -> { Ui.dismiss(d[0]); chapter(a, next, changed); })
                 : Ui.primary(a, more ? "Done: on to chapter " + LatinForms.roman(next) : "Done", v -> { done(ch, true); Ui.dismiss(d[0]); if (changed != null) changed.run(); if (more) chapter(a, next, changed); }));
-        d[0] = Ui.sheet(a, name, Ui.scroll(a, l), true);
-        Guide.on(d[0], "latinchapter");
-        d[0].setOnDismissListener(x -> { if (changed != null) changed.run(); });
-        if (PcMore.raw(LIST).isEmpty()) PcMore.refresh(LIST, "/api/grammar?lang=la", 0, () -> { });
     }
 }

@@ -72,9 +72,8 @@ public class HomePageTest {
 
     @Test public void theLineOpensItsWord() throws Exception {
         see("A line from your shows");
-        List<String> marked = new java.util.ArrayList<>();                               // another one each day
-        for (Marks.Line m : Marks.list("Dark S01E01.mkv")) if (with(page(), m.text) != null) marked.add(m.text);
-        assertEquals("one of the lines you marked", 1, marked.size());
+        // Another word each day: the demo has two, Brücke first, so the line depends on the date the test runs.
+        see(System.currentTimeMillis() / 86400000L % 2 == 0 ? "Ich sehe den Mann auf der Brücke." : "Er wartet auf den Schlüssel.");
         View c = see("Hear the line");
         ((View) c.getParent()).performClick();
         demo.settle(500);

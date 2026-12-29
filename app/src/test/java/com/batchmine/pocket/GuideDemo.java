@@ -95,7 +95,7 @@ final class GuideDemo {
                 {"/api/refbooks", "{\"books\":[{\"key\":\"hb\",\"title\":\"Deutsche Grammatik\",\"short\":\"Helbig/Buscha\",\"pages\":656}]}"},
                 {"/api/leech/mnemonic", "{\"text\":\"A bridge is a Rücken over water.\",\"who\":\"Claude\"}"},
                 {"/api/lemma", "{\"base\":\"Brücke\"}"},
-                {"/api/scenes/of", "{}"},
+                {"/api/scenes/of", "{}"}, {"/api/pocket/latinpack", LatinDemo.pack()}, {"/api/pocket/latin", "{\"ok\":true,\"done\":[],\"bad\":{}}"},
         };
         if (path.startsWith("/api/pocket/versions/chapter?"))
             return FakePc.text("{\"paras\":{\"0\":0,\"1\":0,\"2\":1},\"passages\":[{\"a\":0,\"label\":\"Mark 1:1\",\"v\":{\"x\":[[\"1:1\",\"Der Mann steht dort.\"]]}},{\"a\":1,\"label\":\"Mark 1:2\",\"v\":{\"x\":[[\"1:2\",\"Er schläft.\"]]}}],\"errors\":{}}");
