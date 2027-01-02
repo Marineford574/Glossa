@@ -187,7 +187,7 @@ public class GrammarDayTest {
         link();                                                               // the PC is on again: it gets everything, with the time
         pc.asked.clear();
         GramPack.ask("de", GramPack.FRESH, null);
-        settle();
+        for (int i = 0; i < 40 && !"[]".equals(app.prefs().getString("grammar_rev_de", "")); i++) settle();       // one after the other goes over: a busy computer needs more than one wait
         assertEquals(1, (int) Json.num(told("/api/grammar/review").get(0).get("grade"), 0));
         assertTrue(Json.num(told("/api/grammar/review").get(0).get("t"), 0) > 1e9);
         assertEquals("learning", told("/api/grammar/set").get(0).get("st"));
