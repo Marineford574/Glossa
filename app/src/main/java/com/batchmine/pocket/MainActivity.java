@@ -699,7 +699,7 @@ public final class MainActivity extends Activity {
     /** The colours of the bar at the top: light ones while it stands on the picture of Home. */
     private void paintTop(boolean picture) {
         onPicture = picture;
-        int dim = picture ? 0xFFDDE2EA : Ui.DIM;
+        int dim = picture ? 0xFFDDE2EA : Ui.mix(Ui.DIM, Ui.TEXT, 0.25f);
         boolean set = "settings".equals(tab);
         pageTitle.setTextColor(picture ? 0xFFFFFFFF : Ui.TEXT);
         status.setTextColor(dim);
@@ -1169,7 +1169,7 @@ public final class MainActivity extends Activity {
     private View ring(int val, int goal, String label) {
         LinearLayout box = Ui.col(this);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.addView(new Motion.Ring(this, val, goal, label, Ui.ACCENT, Ui.mix(Ui.CARD, Ui.TEXT, 0.14f), Ui.TEXT, Ui.DIM), new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88)));
+        box.addView(new Motion.Ring(this, val, goal, label, Ui.ACCENT, Ui.mix(Ui.CARD, Ui.TEXT, 0.24f), Ui.TEXT, Ui.DIM), new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88)));
         TextView t = Ui.text(this, label, 12, Ui.DIM);
         t.setPadding(0, Ui.dp(this, 4), 0, 0);
         t.setGravity(Gravity.CENTER);

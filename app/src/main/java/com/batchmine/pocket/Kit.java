@@ -22,7 +22,10 @@ final class Kit {
 
     static int dp(Context c, float v) { return Ui.dp(c, v); }
 
-    static int soft() { return Ui.mix(Ui.pageTop(), Ui.TEXT, Ui.LIGHT ? 0.09f : 0.12f); }            // the fill of quiet buttons and unselected chips
+    static int soft() { return (Ui.TEXT & 0xFFFFFF) | (Ui.LIGHT ? 0x1E000000 : 0x2E000000); }            // the fill of quiet buttons and unselected chips: a veil, so it stands off whatever colour is behind it
+
+    /** About what soft() looks like at the top of a page, to choose letters for it. */
+    private static int softly() { return Ui.mix(Ui.pageTop(), Ui.TEXT, Ui.LIGHT ? 0.12f : 0.24f); }
 
     /** A small action: softly filled, the page's main one (PRIMARY) in the theme's colour. The rows of actions of a page are made of these
      *  (27 Dec 2026: filled and 40 dp high; the thin outlines looked like the choices beside them). */
@@ -94,7 +97,7 @@ final class Kit {
         t.setTypeface(Ui.bold());
         r.addView(Columns.head(t), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (action != null && l != null) {
-            TextView a = Ui.springy(Ui.text(c, action, 13, Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.3f)));
+            TextView a = Ui.springy(Ui.text(c, action, 13, Ui.legible(Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.3f), softly())));
             a.setTypeface(Ui.medium());
             a.setGravity(Gravity.CENTER);
             a.setBackground(new android.graphics.drawable.InsetDrawable(Ui.press(soft(), 0, dp(c, 99)), 0, dp(c, 5), 0, dp(c, 5)));
@@ -265,10 +268,10 @@ final class Kit {
 
     /** An icon on a soft square of its colour. */
     static View tint(Context c, int icon, int color, int boxDp) {
-        android.widget.ImageView v = Ui.icon(c, icon, 20, Ui.mix(color, Ui.TEXT, Ui.LIGHT ? 0.38f : 0.12f));
+        android.widget.ImageView v = Ui.icon(c, icon, 20, Ui.legible(Ui.mix(color, Ui.TEXT, Ui.LIGHT ? 0.38f : 0.12f), Ui.tintBox(color)));
         int p = dp(c, (boxDp - 20) / 2f);
         v.setPadding(p, p, p, p);
-        v.setBackground(Ui.round(Ui.mix(Ui.CARD, color, Ui.LIGHT ? 0.2f : 0.26f), dp(c, 12)));
+        v.setBackground(Ui.round(Ui.tintBox(color), dp(c, 12)));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, boxDp), dp(c, boxDp)));
         return v;
@@ -465,8 +468,8 @@ final class Kit {
         for (int i = 0; i < names.length; i++) {
             final int k = i;
             FrameLayout f = new FrameLayout(c);
-            TextView t = Ui.text(c, names[i], 14, i == on ? Ui.mix(Ui.ACCENT, Ui.TEXT, Ui.LIGHT ? 0f : 0.25f) : Ui.DIM);
-            t.setTypeface(Ui.medium());
+            TextView t = Ui.text(c, names[i], 14, i == on ? Ui.TEXT : Ui.mix(Ui.DIM, Ui.TEXT, 0.3f));       // (the accent's letters got lost on a tinted page; its line is enough)
+            t.setTypeface(i == on ? Ui.bold() : Ui.medium());
             t.setGravity(Gravity.CENTER);
             Ui.oneLine(t);
             f.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));

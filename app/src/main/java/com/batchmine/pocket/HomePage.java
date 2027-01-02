@@ -89,7 +89,7 @@ final class HomePage {
             if (h[1] < 0.08f) android.graphics.Color.colorToHSV(o.hue, h);           // a grey picture has no colour to give
             h[1] = Math.max(0.35f, Math.min(0.75f, h[1]));
             h[2] = Ui.LIGHT ? 0.80f : 0.52f;
-            int top = Ui.mix(Ui.pageTop(), android.graphics.Color.HSVToColor(h), Ui.LIGHT ? 0.42f : 0.55f);
+            int top = Ui.mix(Ui.pageTop(), android.graphics.Color.HSVToColor(h), Ui.LIGHT ? 0.34f : 0.40f);
             f.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, (top & 0x00FFFFFF) | 0x99000000, top & 0x00FFFFFF}));
             f.setTag(top);
             a.topAgain(f);

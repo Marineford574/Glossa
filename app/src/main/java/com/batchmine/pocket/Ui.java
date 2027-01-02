@@ -372,10 +372,10 @@ public final class Ui {
     // ---------------------------------------------------------------- depth (28 Dec 2026: the user found the app "a bit flat")
     /** A card that stands off the page: lighter at the top than at the foot, with a fine edge that catches the light. */
     static GradientDrawable raised(float radius) {
-        int hi = raisedTop(), lo = LIGHT ? CARD : mix(CARD, TEXT, 0.03f);
+        int hi = raisedTop(), lo = raisedFoot();
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{hi, lo});
         g.setCornerRadius(radius);
-        g.setStroke(2, LIGHT ? mix(lo, TEXT, 0.10f) : mix(hi, TEXT, 0.12f));
+        g.setStroke(2, LIGHT ? mix(lo, TEXT, 0.17f) : mix(hi, TEXT, 0.18f));
         return g;
     }
 
@@ -452,9 +452,32 @@ public final class Ui {
         fillsOf = now;
     }
 
-    private static int raisedTop() { return LIGHT ? mix(CARD, 0xFFFFFFFF, 0.7f) : mix(CARD, TEXT, 0.085f); }
+    /** A card as light as this theme needs to stand off its page (2 Jan 2027: Christmas Eve's cards were 1.3 to 1 on it, and less at the top). */
+    private static int raisedTop() { return LIGHT ? mix(CARD, 0xFFFFFFFF, 0.7f) : off(0.085f, 0.20f, 1.55); }
+
+    private static int raisedFoot() { return LIGHT ? CARD : off(0.03f, 0.15f, 1.38); }
+
+    private static int off(float from, float most, double want) {
+        int c = mix(CARD, TEXT, from);
+        for (float k = from + 0.01f; k <= most && contrast(c, BG) < want; k += 0.01f) c = mix(CARD, TEXT, k);
+        return c;
+    }
+
+    /** COLOR for letters on UNDER: with as much of the text's colour in it as it takes to be read. */
+    static int legible(int color, int under) {
+        int c = color;
+        for (float k = 0.1f; k <= 1f && contrast(c, under) < 4.5; k += 0.1f) c = mix(color, TEXT, k);
+        return c;
+    }
+
+    /** The box behind a small picture on a card: as much of COLOR as it takes to be seen there. */
+    static int tintBox(int color) {
+        int under = raisedTop(), c = mix(CARD, color, LIGHT ? 0.2f : 0.26f);
+        for (float k = LIGHT ? 0.22f : 0.28f; k <= 0.6f && contrast(c, under) < (LIGHT ? 1.35 : 1.5); k += 0.02f) c = mix(CARD, color, k);
+        return c;
+    }
     /** Lines around unselected chips and fields (outline variant / outline). */
-    public static int outlineVar() { return mix(BG, TEXT, LIGHT ? 0.16f : 0.20f); }
+    public static int outlineVar() { return mix(BG, TEXT, LIGHT ? 0.22f : 0.28f); }
     public static int outline() { return mix(BG, TEXT, 0.42f); }
 
     /** A button like the PC's .btn: a soft fill of the text colour, 8 dp corners, medium weight. */
@@ -636,7 +659,7 @@ public final class Ui {
     /** A thin bar showing how far along something is (0..1). */
     public static View progress(Context c, float f) {
         android.widget.FrameLayout fr = new android.widget.FrameLayout(c);
-        fr.setBackground(round(mix(CARD, TEXT, 0.12f), dp(c, 2)));
+        fr.setBackground(round(mix(CARD, TEXT, LIGHT ? 0.16f : 0.26f), dp(c, 2)));
         fr.setClipToOutline(true);
         View in = new View(c);
         in.setBackground(round(ACCENT, dp(c, 2)));
