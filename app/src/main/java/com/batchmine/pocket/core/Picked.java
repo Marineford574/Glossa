@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
 /**
  * Picked words (29 Dec 2026): so many cards for a video, the words that are worth it most, each with its clearest line, spread over the video; a
  * skipped word is replaced by the next best one. The rules and their numbers are those of the PC (mine_gui_picks.js, word_worth, stuLineScore):
- * change them in both apps.
+ * change them in both apps. Since 2 Jan 2027: names are left out, songs and scraps of a line count less, a sentence over several lines is taken
+ * whole (span), and the PC's AI reads the best candidates in their lines (judged).
  */
 public final class Picked {
     private Picked() { }
@@ -22,20 +23,80 @@ public final class Picked {
     /** A line of the video that a word is in; SAID: the word as it is written there. FIT: how good a sentence for a card it is, 0 to 1. */
     public static final class Line {
         public final int i; public final double start, end, fit; public final String said;
-        public Line(int i, double start, double end, double fit, String said) { this.i = i; this.start = start; this.end = end; this.fit = fit; this.said = said; }
+        /** The lines its sentence goes over, and when they begin and end. */
+        public int a, z; public double from, to;
+        public Line(int i, double start, double end, double fit, String said) { this.i = a = z = i; this.start = from = start; this.end = to = end; this.fit = fit; this.said = said; }
+        Line fit(double f) { Line l = new Line(i, start, end, f, said); l.a = a; l.z = z; l.from = from; l.to = to; return l; }
     }
 
     public static final class Word {
         public final String w; public final double score; public final String why; public final List<Line> lines;
-        public Word(String w, double score, String why, List<Line> lines) { this.w = w; this.score = score; this.why = why; this.lines = lines; }
+        public String show;                                  // as the dictionary writes it
+        public String here = ""; public int hereLine = -1;   // what it means in that line, says the AI
+        public Word(String w, double score, String why, List<Line> lines) { this.w = show = w; this.score = score; this.why = why; this.lines = lines; }
     }
 
     public static final class Pick {
         public final String w, why; public final Line line;
         public boolean kept;                                 // it has its card
         public String instead = "";                          // the word it came in for
-        public Pick(String w, String why, Line line) { this.w = w; this.why = why; this.line = line; }
+        public String show, here = "";                       // as the dictionary writes it; what it means in this line
+        public Pick(String w, String why, Line line) { this.w = show = w; this.why = why; this.line = line; }
+        public void take(Word x) { show = x.show; here = x.hereLine == line.i ? x.here : ""; }
     }
+
+    // ---------------------------------------------------------------- (2 Jan 2027) what the AI on the PC says about a word in its lines
+    private static final double[] USE = {-0.3, -0.12, 0.04, 0.14};
+
+    /** C with the PC's answer J {drop, show, use, i, here}; null: it is no word to learn. */
+    public static Word judged(Word c, Map<String, Object> j) {
+        if (j == null || j.isEmpty()) return c;
+        if (!Json.str(j.get("drop"), "").isEmpty()) return null;
+        int use = (int) Json.num(j.get("use"), -1), at = (int) Json.num(j.get("i"), -1);
+        List<Line> ls = new ArrayList<>();
+        for (Line l : c.lines) ls.add(l.i == at ? l.fit(Math.min(1.5, l.fit + 0.5)) : l);
+        Word w = new Word(c.w, Math.max(0, c.score + (use >= 0 && use < USE.length ? USE[use] : 0)), c.why, ls);
+        String s = Json.str(j.get("show"), "");
+        w.show = s.isEmpty() ? c.show : s;
+        w.here = Json.str(j.get("here"), "");
+        w.hereLine = at;
+        return w;
+    }
+
+    private static final Pattern NO_SPEECH = Pattern.compile("[♪♫]|^[\\[(*].*[\\])*]$"), SHOUT = Pattern.compile("\\p{L}{3}");
+
+    /** FIT, less for a line that is no sentence to learn from: sung, a sound, shouted, or a word or two. */
+    public static double lineFit(String text, double fit) {
+        String t = text.replace('\n', ' ').trim();
+        if (t.isEmpty() || NO_SPEECH.matcher(t).find()) return 0;
+        return Math.max(0, Math.min(1, fit - (t.split("\\s+").length < 4 ? 0.25 : 0) - (Character.isLowerCase(t.codePointAt(0)) ? 0.08 : 0) - (SHOUT.matcher(t).find() && t.equals(t.toUpperCase(java.util.Locale.ROOT)) ? 0.15 : 0)));
+    }
+
+    private static boolean ends(String t) { t = t.trim().replaceAll("[\"“”»«’')\\]]+$", ""); return t.isEmpty() || ".!?…:。！？♪".indexOf(t.charAt(t.length() - 1)) >= 0; }
+    private static boolean begins(String t) { t = t.trim(); return t.isEmpty() || !Character.isLowerCase(t.codePointAt(0)); }
+
+    /** The sentence of L may begin in the line before or go on in the next ("The healer mixed herbs / against the fever."): at most four lines and 14 seconds. */
+    public static void span(Line l, List<Subs.Cue> cues) {
+        int a = l.i, z = l.i;
+        while (a > 0 && !begins(cues.get(a).text) && !ends(cues.get(a - 1).text) && cues.get(a).start - cues.get(a - 1).end < 2) a--;
+        while (z < cues.size() - 1 && !ends(cues.get(z).text) && !begins(cues.get(z + 1).text) && cues.get(z + 1).start - cues.get(z).end < 2) z++;
+        if (z - a > 3 || cues.get(z).end - cues.get(a).start > 14) return;
+        l.a = a; l.z = z; l.from = cues.get(a).start; l.to = cues.get(z).end;
+    }
+
+    // ---------------------------------------------------------------- names
+    private static final Pattern NAME = Pattern.compile("\\b(?:Nachname|Familienname|Vorname|surname|given name)\\b"),
+            TITLE = Pattern.compile("(?:^|[^\\p{L}])(?:Herrn?|Frau|Fräulein|Familie|Dr\\.|Doktor|Prof\\.|Professor|Kommissar(?:in)?|Inspektor(?:in)?|Onkel|Tante)\\s+$");
+
+    /** Is this entry (its meanings) only that of a name: "deutschsprachiger Nachname, Familienname"? */
+    public static boolean name(List<String> glosses) { return glosses.size() == 1 && NAME.matcher(glosses.get(0)).find(); }
+
+    /** "Herr", "Frau", "Dr." right before AT: what follows is a name when it can be one. */
+    public static boolean titled(String text, int at) { return TITLE.matcher(text.substring(Math.max(0, at - 16), at)).find(); }
+
+    /** Does the word at AT begin a sentence, so that its capital says nothing? */
+    public static boolean first(String text, int at) { return !FOLLOWS.matcher(text.substring(0, at)).find(); }
+    private static final Pattern FOLLOWS = Pattern.compile("[\\p{L}\\d,;][\"”“»«)]*\\s*$");
 
     private static final Pattern USUAL = Pattern.compile("([tv])(\\d+(?:\\.\\d+)?)");
 
@@ -62,7 +123,7 @@ public final class Picked {
                 double near = Double.POSITIVE_INFINITY;
                 for (Pick p : have) near = Math.min(near, Math.abs(p.line.start - l.start));
                 double v = w.score + 0.2 * l.fit - 0.25 * Math.max(0, 1 - near / gap) - (l.end < now ? 0.15 : 0);
-                if (v > top) { top = v; best = new Pick(w.w, w.why, l); }
+                if (v > top) { top = v; best = new Pick(w.w, w.why, l); best.take(w); }
             }
         }
         return best;

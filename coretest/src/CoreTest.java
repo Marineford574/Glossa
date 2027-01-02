@@ -861,7 +861,7 @@ public class CoreTest {
     ByteArrayOutputStream b = new ByteArrayOutputStream();
     try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(b)) {
       String[][] files = {{"index.json", "{\"title\":\"wty-de-en\",\"format\":3,\"revision\":\"t\",\"sourceLanguage\":\"de\",\"targetLanguage\":\"en\"}"},
-          {"term_bank_1.json", "[[\"Tür\",\"\",\"n\",\"\",0,[\"door\"],1,\"\"],[\"dass\",\"\",\"conj\",\"\",0,[\"that\"],2,\"\"],[\"daß\",\"\",\"conj\",\"\",0,[\"Obsolete spelling of dass which was deprecated in 1996\"],3,\"\"],[\"Theater\",\"\",\"n\",\"\",0,[\"theatre\"],4,\"\"]]"}};
+          {"term_bank_1.json", "[[\"Tür\",\"\",\"n\",\"\",0,[\"door\"],1,\"\"],[\"dass\",\"\",\"conj\",\"\",0,[\"that\"],2,\"\"],[\"daß\",\"\",\"conj\",\"\",0,[\"Obsolete spelling of dass which was deprecated in 1996\"],3,\"\"],[\"Theater\",\"\",\"n\",\"\",0,[\"theatre\"],4,\"\"],[\"Schmidt\",\"\",\"n\",\"\",0,[\"deutschsprachiger Nachname, Familienname\"],5,\"\"],[\"Müller\",\"\",\"n\",\"\",0,[\"miller\"],6,\"\"],[\"Müller\",\"\",\"n\",\"\",0,[\"a common surname\"],7,\"\"]]"}};
       for (String[] f : files) { z.putNextEntry(new java.util.zip.ZipEntry(f[0])); z.write(f[1].getBytes("UTF-8")); z.closeEntry(); }
     }
     Dict.importZip(new ByteArrayInputStream(b.toByteArray()), root, null);
@@ -871,6 +871,7 @@ public class CoreTest {
     check("old spelling: Theater is none", th.today.isEmpty() && th.lemma().equals("Theater"), th.today);
     check("old spelling: one the dictionary has as such", da.today.equals("dass") && da.lemma().equals("dass"), da.today + " " + da.lemma());
     check("old spelling: coloured like today's word", dd.candidates("Thür", "de").contains("tür") && !dd.candidates("Theater", "de").contains("tür"), dd.candidates("Thür", "de"));
+    check("names: only a surname, a surname too, none", dd.name("Schmidt", "de") == 2 && dd.name("Müller", "de") == 1 && dd.name("Theater", "de") == 0 && dd.name("schmidt", "de") == 0, dd.name("Schmidt", "de") + " " + dd.name("Müller", "de"));
     Dict.deleteTree(root);
   }
 
@@ -975,6 +976,21 @@ public class CoreTest {
     check("picks: a clear line and a poor one", Math.abs(good - 11.5 / 12) < 1e-9 && bad == 0, good + " " + bad);
     check("picks: worth", com.batchmine.pocket.core.Picked.worth(6, 100, true, false, false) == 1 && com.batchmine.pocket.core.Picked.worth(1, 0, true, false, false) < com.batchmine.pocket.core.Picked.LEAST
         && com.batchmine.pocket.core.Picked.worth(1, 0, false, false, false) >= com.batchmine.pocket.core.Picked.LEAST && com.batchmine.pocket.core.Picked.worth(1, 60000, true, false, false) < com.batchmine.pocket.core.Picked.LEAST, "");
+    double[] lf = new double[5]; String[] lt = {"Warum erklärst du alles so umständlich?", "Nein, zu umständlich.", "♪ La la la ♪", "[Musik]", "HÖR AUF DAMIT, DU NARR!"};
+    for (int i = 0; i < 5; i++) lf[i] = com.batchmine.pocket.core.Picked.lineFit(lt[i], 0.6);
+    check("picks: songs, sounds and scraps are no sentences", lf[0] == 0.6 && lf[1] < 0.6 && lf[2] == 0 && lf[3] == 0 && lf[4] < 0.6, Arrays.toString(lf));
+    com.batchmine.pocket.core.Picked.Word x = pw("vergiftet", .5, pl(100, .5), pl(200, .3));
+    Map<String, Object> say = Json.obj(Json.parse("{\"drop\":\"\",\"show\":\"vergiften\",\"use\":3,\"i\":200,\"here\":\"poisoned\"}"));
+    com.batchmine.pocket.core.Picked.Pick jp = pf(none, Arrays.asList(com.batchmine.pocket.core.Picked.judged(x, say)), 1).get(0);
+    check("picks: what the AI says", jp.line.start == 200 && jp.show.equals("vergiften") && jp.here.equals("poisoned") && jp.w.equals("vergiftet")
+        && com.batchmine.pocket.core.Picked.judged(x, Json.obj(Json.parse("{\"drop\":\"name\"}"))) == null && com.batchmine.pocket.core.Picked.judged(x, null) == x, jp.line.start + " " + jp.show);
+    List<Subs.Cue> cs = Arrays.asList(new Subs.Cue(0, 2, "Hallo!"), new Subs.Cue(3, 5, "Der Heiler mischte Kräuter"), new Subs.Cue(5.1, 7, "gegen das Fieber."), new Subs.Cue(8, 9, "Danke."));
+    com.batchmine.pocket.core.Picked.Line sp = new com.batchmine.pocket.core.Picked.Line(2, 5.1, 7, .5, "Fieber"), alone = new com.batchmine.pocket.core.Picked.Line(3, 8, 9, .5, "Danke");
+    com.batchmine.pocket.core.Picked.span(sp, cs); com.batchmine.pocket.core.Picked.span(alone, cs);
+    check("picks: a sentence over two lines", sp.a == 1 && sp.z == 2 && sp.from == 3 && sp.to == 7 && alone.a == 3 && alone.z == 3, sp.a + " " + sp.z);
+    check("picks: names", com.batchmine.pocket.core.Picked.name(Arrays.asList("deutschsprachiger Nachname, Familienname")) && !com.batchmine.pocket.core.Picked.name(Arrays.asList("wer Korn mahlt"))
+        && com.batchmine.pocket.core.Picked.titled("Guten Tag, Herr Müller", 16) && !com.batchmine.pocket.core.Picked.titled("Der Müller", 4)
+        && com.batchmine.pocket.core.Picked.first("Geh!", 0) && com.batchmine.pocket.core.Picked.first("Nein. Geh!", 6) && !com.batchmine.pocket.core.Picked.first("Der Hund", 4), "");
   }
 
   static void lineTape() throws Exception {

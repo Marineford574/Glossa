@@ -651,6 +651,15 @@ public final class Dictionaries {
     }
 
     /** Is the word (or one of its dictionary forms) a headword in any dictionary of LANG? */
+    /** 0: SURFACE is no name, 1: a name too (Müller), 2: the dictionaries have it only as a name ("deutschsprachiger Nachname, Familienname"). */
+    public int name(String surface, String lang) {
+        if (surface.isEmpty() || !Character.isUpperCase(surface.charAt(0))) return 0;
+        Result r = lookup(surface, lang);
+        int names = 0, words = 0;
+        for (Hit h : r.hits) if (Picked.name(h.glosses)) names++; else if (!h.glosses.isEmpty()) words++;
+        return names == 0 ? 0 : words == 0 ? 2 : 1;
+    }
+
     public boolean listed(Set<String> cands, String lang) {
         try {
             for (Dict d : forLang(lang)) {

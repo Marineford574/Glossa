@@ -24,7 +24,7 @@ public final class Colourer {
 
     private final App app = App.get();
     private final String lang;
-    private final Map<String, Boolean> listed = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Boolean> listed = new java.util.concurrent.ConcurrentHashMap<>(), names = new java.util.concurrent.ConcurrentHashMap<>();
     public boolean colours = true;
     /** The ink of the page, and its quieter one (a book has its own page colours). */
     int ink = Ui.TEXT, dim = Ui.DIM;
@@ -116,7 +116,8 @@ public final class Colourer {
             l = !app.dicts.hasTerms(lang) || app.dicts.listed(cands, lang);
             listed.put(surface, l);
         }
-        return ws.state(cands, surface, l);
+        String st = ws.state(cands, surface, l);
+        return st.equals("u") && Character.isUpperCase(surface.charAt(0)) && names.computeIfAbsent(surface, x -> app.dicts.name(x, lang) == 2) ? "" : st;      // only a surname: no word to learn (2 Jan 2027)
     }
 
     /** TEXT as tappable coloured words. */
