@@ -87,7 +87,7 @@ public class DayCalTest {
 
     @Test public void theDayYouTap() {
         app.prefs().edit().putInt("sw_" + today + "_watch", 1800).putInt("swd_" + today + "_v:Dark.S01E02.mkv", 1500).commit();
-        PcMore.keep("actcal_de", Json.obj(Json.parse("{\"days\":{\"" + today.substring(0, 5) + "01-02\":{\"read\":900}}}")));
+        PcMore.keep("actcal_de", Json.obj(Json.parse("{\"days\":{\"" + today.substring(0, 5) + (today.endsWith("01-02") ? "01-01" : "01-02") + "\":{\"read\":900}}}")));
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         DayCal.open(a, null);
         ShadowLooper.idleMainLooper();
