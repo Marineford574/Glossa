@@ -251,6 +251,65 @@ public class PicksTest {
         }
     }
 
+    @Test public void theAiOnThePcReadsTheLines() throws Exception {
+        int reach = PcBar.reach;
+        Files.write(new File(app.videoDir(), "Film.it.srt").toPath(), ("1\n00:00:02,000 --> 00:00:05,000\nAndiamo insieme alla scogliera vecchia.\n\n"
+                + "2\n00:00:12,000 --> 00:00:15,000\nAndiamo insieme con la\n\n3\n00:00:15,200 --> 00:00:18,000\nvecchia lanterna.\n\n4\n00:00:32,000 --> 00:00:35,000\nAndiamo insieme alla tempesta vecchia.\n\n").getBytes(StandardCharsets.UTF_8));
+        app.store("it").markKnown(new java.util.HashSet<>(java.util.Arrays.asList("con")));
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FakePc pc = new FakePc((path, body) -> {
+            if (path.startsWith("/api/recommend/words")) return FakePc.text("{\"words\":[{\"w\":\"lanterna\",\"show\":\"lanterna\",\"score\":0.5,\"why\":[]},{\"w\":\"scogliera\",\"score\":0.9,\"why\":[]},{\"w\":\"tempesta\",\"score\":0.3,\"why\":[]}],\"freq\":\"ranking\"}");
+            if (!path.startsWith("/api/picks/judge")) return null;
+            asked.add(body);
+            return FakePc.text("{\"words\":{\"scogliera\":{\"drop\":\"name\"},\"lanterna\":{\"drop\":\"\",\"show\":\"lanternina\",\"use\":3,\"i\":2,\"here\":\"lantern\"}},\"left\":0}");
+        });
+        try {
+            PcBar.reach = PcBar.HERE;
+            app.prefs().edit().putString("pc_link", pc.link()).putString(Player.lk("picks_usual"), "v1").commit();
+            c = Robolectric.buildActivity(Player.class, new Intent(app, Player.class).putExtra("path", new File(app.videoDir(), "Film.mp4").getPath())).setup();
+            run(100);
+            FakeFilm.last.pause();
+            until("the name is out, the other word in", () -> { try { Thread.sleep(5); } catch (InterruptedException ignored) { } return kept().contains("lanternina") && !String.valueOf(picks("open")).contains("scogliera"); });
+            assertTrue(asked.get(0), asked.get(0).contains("Andiamo insieme con la") && asked.get(0).contains("\"said\":\"lanterna\""));
+            FakeFilm.last.play();
+            until("it asks", () -> screen("The word card of lanternina") != null);
+            assertTrue("after the whole sentence", FakeFilm.last.getCurrentPosition() > 17500);
+            assertNotNull(screen("✦ lantern"));
+            assertNotNull("both lines", screen("Andiamo insieme con la vecchia lanterna."));
+            run(200);
+            shot(c.get().getWindow().getDecorView(), "ai");
+            tap("Keep: makes the card from this line");
+            until("the card is in the tray", () -> Tray.count() == 1);
+            Cards.Request r = Tray.all().get(0);
+            assertEquals("lanternina", r.word);
+            assertEquals("Andiamo insieme con la vecchia lanterna.", r.sentence);
+            assertEquals(12, r.start, 0.6);
+            assertEquals(18, r.end, 0.6);
+        } finally {
+            PcBar.reach = reach;
+            app.store("it").markUnknown(new java.util.HashSet<>(java.util.Arrays.asList("con")));
+            app.prefs().edit().remove("pc_link").commit();
+            pc.close();
+        }
+    }
+
+    @Test public void aWordInTheListOpensItsWordCard() throws Exception {
+        open();
+        FakeFilm.last.pause();
+        run(100);
+        tap("picks 0/3");
+        Dialog d = ShadowDialog.getLatestDialog();
+        String w = NEW[0];
+        for (String x : NEW) if (find(d.getWindow().getDecorView(), "The word card of " + x) != null) w = x;
+        find(d.getWindow().getDecorView(), "The word card of " + w).performClick();
+        run(600);
+        assertFalse(d.isShowing());
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertTrue("its word card", card != d && card.isShowing());
+        assertFalse(FakeFilm.last.getPlayWhenReady());
+        card.dismiss();
+    }
+
     @Test public void withoutStopsTheListComesAtTheEnd() throws Exception {
         app.prefs().edit().putString(Player.lk("picks_after"), "on").commit();
         open();

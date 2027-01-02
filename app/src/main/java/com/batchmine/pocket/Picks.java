@@ -37,7 +37,8 @@ import java.util.TreeSet;
 /**
  * Picked words (29 Dec 2026), the player's second way of learning, as on the PC: you say how many cards a video should give, the best words are
  * chosen (core/Picked), their lines are marked, and the video stops after each for Keep, Skip or I know it. A skipped word is replaced by the next
- * best one; when that was said earlier, its line is played at the end. What you chose is kept for each video.
+ * best one; when that was said earlier, its line is played at the end. What you chose is kept for each video. When the PC can be reached, its AI
+ * reads the best candidates in their lines (judge, 2 Jan 2027).
  */
 final class Picks {
     /** What it needs from the player. The times are those of the subtitles. */
@@ -50,12 +51,13 @@ final class Picks {
         void play();
         /** Plays FROM to TO once, goes back to where it was, then THEN. */
         void hear(double from, double to, Runnable then);
-        /** What a card of the word SAID in line I needs. */
-        void request(String said, int i, java.util.function.Consumer<Cards.Request> then);
+        /** What a card of P needs. */
+        void request(Picked.Pick p, java.util.function.Consumer<Cards.Request> then);
         String translation(int i);
         /** A name of this show, not a word to learn. */
         boolean isName(String word);
-        void look(String said, int i);
+        /** Its word card. */
+        void look(Picked.Pick p);
         /** The marks of these lines are other ones now. */
         void changed(Set<Integer> lines);
         /** The words' colours are other ones now. */
@@ -79,7 +81,7 @@ final class Picks {
     private final FrameLayout root;
     private final String lang, name, pcName;
 
-    private String key = "", note = "";
+    private String key = "", note = "", ai = "";
     private boolean ready, busy;
     private long failed, checked;
     private int n;                                            // cards wanted from this video (0: the usual number)
@@ -113,7 +115,7 @@ final class Picks {
 
     private Set<String> out() { Set<String> s = new HashSet<>(skipped); s.addAll(gone); return s; }
     private double now() { return review ? Double.POSITIVE_INFINITY : host.now(); }
-    private boolean past(Picked.Pick p) { return !p.kept && p.line.end < now() - 0.7; }
+    private boolean past(Picked.Pick p) { return !p.kept && p.line.to < now() - 0.7; }
     private boolean isMaking(Picked.Pick p) { Long t = making.get(p); return t != null && System.currentTimeMillis() - t < 20000; }
 
     private List<Picked.Pick> open() {
@@ -133,7 +135,7 @@ final class Picks {
     private void load() {
         String k = keyNow();
         if (k.isEmpty() || busy || k.equals(key) && ready) return;
-        busy = true; ready = false; key = k; note = "Choosing the words…";
+        busy = true; ready = false; key = k; ai = ""; note = "Choosing the words…";
         hide();
         review = reviewed = false;
         words = new ArrayList<>(); picks = new ArrayList<>(); skipped.clear(); gone.clear(); asked.clear(); making.clear();
@@ -155,11 +157,84 @@ final class Picks {
                 refill();
                 ready = true;
                 changed(true);
+                judge();
             });
         });
     }
 
-    private static final class Seen { int n; long rank; boolean looked, saved; final Map<Integer, String> in = new LinkedHashMap<>(); }
+    private boolean aiOn() { return app.prefs().getBoolean(Player.lk("picks_ai"), true); }
+
+    /** The AI on the PC reads the best candidates, a few at a time; when it is through, the words still open are chosen again. */
+    private void judge() {
+        PcLink pc = app.pc();
+        if (!aiOn() || !ready || pc == null || PcBar.reach == PcBar.GONE || words.isEmpty() || !ai.isEmpty()) return;
+        List<Picked.Word> top = new ArrayList<>(words);
+        top.sort((x, y) -> Double.compare(y.score, x.score));
+        top = new ArrayList<>(top.subList(0, Math.min(top.size(), Math.min(48, Math.max(12, want() * 2)))));
+        for (Picked.Pick p : picks) for (Picked.Word w : words) if (w.w.equals(p.w) && !top.contains(w)) top.add(w);
+        List<Subs.Cue> cues = new ArrayList<>(host.lines());
+        List<Object> ask = new ArrayList<>();
+        for (Picked.Word w : top) {
+            List<Picked.Line> ls = new ArrayList<>(w.lines);
+            ls.sort((x, y) -> Double.compare(y.fit, x.fit));
+            List<Object> in = new ArrayList<>();
+            for (Picked.Line l : ls.subList(0, Math.min(3, ls.size()))) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("i", l.i); m.put("said", l.said); m.put("text", text(cues, l.i)); m.put("before", text(cues, l.i - 1)); m.put("after", text(cues, l.i + 1));
+                in.add(m);
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("w", w.w); m.put("lines", in);
+            ask.add(m);
+        }
+        Map<String, Object> body = new LinkedHashMap<>(), all = new HashMap<>();
+        body.put("lang", lang); body.put("words", ask);
+        String k = key;
+        ai = "The AI on your PC reads the lines…";
+        fillList();
+        app.bg(() -> {
+            try {
+                for (int go = 0; go < 12 && k.equals(key) && !Ui.gone(a); go++) {
+                    Map<String, Object> r = pc.post("/api/picks/judge", body, 130000);
+                    int had = all.size();
+                    all.putAll(Json.obj(r.get("words")));
+                    if (r.containsKey("off") || Json.num(r.get("left"), 0) <= 0 || go > 0 && all.size() <= had) break;
+                }
+            } catch (IOException | RuntimeException ignored) { }          // not reachable, or an older Glossa there: the words stay as they were chosen
+            app.post(() -> {
+                if (Ui.gone(a) || !k.equals(key) || !ready) return;
+                ai = "";
+                if (!all.isEmpty()) judged(all);
+                changed(true);
+            });
+        });
+    }
+
+    private static String text(List<Subs.Cue> l, int i) { return i < 0 || i >= l.size() ? "" : l.get(i).text.replace('\n', ' '); }
+
+    private void judged(Map<String, Object> all) {
+        Map<String, Picked.Word> ok = new HashMap<>();
+        List<Picked.Word> ws = new ArrayList<>();
+        for (Picked.Word w : words) { Picked.Word x = Picked.judged(w, Json.obj(all.get(w.w))); if (x != null) { ws.add(x); ok.put(x.w, x); } }
+        words = ws;
+        List<Picked.Pick> stay = new ArrayList<>();                    // what you decided, what is being asked, and what lies behind stays (unless it is no word)
+        for (Picked.Pick p : picks) {
+            Picked.Word x = ok.get(p.w);
+            if (!(p.kept || isMaking(p) || p == on || !p.instead.isEmpty() || x != null && p.line.start < now() + 5)) continue;
+            if (x != null && !p.kept) p.take(x);
+            stay.add(p);
+        }
+        picks = Picked.fill(stay, words, want(), out(), now(), host.length());
+    }
+
+    /** The whole sentence of a pick, which may go over several lines. */
+    static String sentence(List<Subs.Cue> l, Picked.Pick p) {
+        StringBuilder s = new StringBuilder();
+        for (int i = p.line.a; i <= p.line.z && i < l.size(); i++) { if (s.length() > 0) s.append(' '); s.append(text(l, i)); }
+        return s.toString();
+    }
+
+    private static final class Seen { int n; long rank; boolean looked, saved; String say = ""; Boolean cap; final Map<Integer, String> in = new LinkedHashMap<>(); }
 
     /** The words of the video that you do not know, with what each is worth (off the screen's thread). */
     private List<Picked.Word> read(List<Subs.Cue> cues, Set<Integer> marked) {
@@ -178,6 +253,7 @@ final class Picks {
                 String st = state.get(said);
                 if (st == null) { st = host.isName(said) ? "" : col.state(said); state.put(said, st); }
                 if (!isNew(st)) continue;
+                if (st.equals("u") && Picked.titled(text, w[0]) && app.dicts.name(said, lang) > 0) continue;      // Herr Müller
                 String b = base.get(said);
                 if (b == null) {
                     Dictionaries.Result r = app.dicts.lookup(said, lang);
@@ -191,6 +267,8 @@ final class Picks {
                 s.n++;
                 s.looked |= st.equals("e"); s.saved |= st.equals("s");
                 s.in.putIfAbsent(i, said);
+                if (s.say.isEmpty()) s.say = said;
+                if (s.cap == null && !Picked.first(text, w[0])) { s.say = said; s.cap = Character.isUpperCase(said.charAt(0)); }
                 here.add(b);
             }
             fresh.add(here);
@@ -199,11 +277,12 @@ final class Picks {
         List<Picked.Word> out = new ArrayList<>();
         for (Map.Entry<String, Seen> e : all.entrySet()) {
             Seen s = e.getValue();
-            double score; String why;
+            double score; String why, show = e.getKey();
             if (pc != null) {
                 Map<String, Object> m = Json.obj(pc.get(e.getKey()));
                 if (m.isEmpty()) continue;                                                      // not worth a card, says the PC
                 score = Json.num(m.get("score"), 0);
+                show = Json.str(m.get("show"), show);
                 List<String> y = new ArrayList<>();
                 for (Object o : Json.arr(m.get("why"))) y.add(String.valueOf(o));
                 why = TextUtils.join(" · ", y);
@@ -216,10 +295,14 @@ final class Picks {
             for (Map.Entry<Integer, String> l : s.in.entrySet()) {
                 int i = l.getKey();
                 Subs.Cue c = cues.get(i);
-                double fit = Picked.fit(c.text, c.end - c.start, fresh.get(i).size() - 1, many[i], marked.contains(i), !host.translation(i).isEmpty());
-                in.add(new Picked.Line(i, c.start, c.end, fit, l.getValue()));
+                double fit = Picked.lineFit(c.text, Picked.fit(c.text, c.end - c.start, fresh.get(i).size() - 1, many[i], marked.contains(i), !host.translation(i).isEmpty()));
+                Picked.Line x = new Picked.Line(i, c.start, c.end, fit, l.getValue());
+                Picked.span(x, cues);
+                in.add(x);
             }
-            out.add(new Picked.Word(e.getKey(), score, why, in));
+            Picked.Word x = new Picked.Word(e.getKey(), score, why, in);
+            x.show = show;
+            out.add(x);
         }
         return out;
     }
@@ -231,7 +314,8 @@ final class Picks {
         Map<String, Object> ws = new LinkedHashMap<>(), body = new LinkedHashMap<>();
         for (Map.Entry<String, Seen> e : all.entrySet()) {
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("n", e.getValue().n); m.put("st", e.getValue().saved ? "s" : "u");
+            m.put("n", e.getValue().n); m.put("st", e.getValue().saved ? "s" : "u"); m.put("said", e.getValue().say);
+            if (e.getValue().cap != null) m.put("cap", e.getValue().cap);
             ws.put(e.getKey(), m);
         }
         body.put("lang", lang); body.put("words", ws); body.put("video", pcName);
@@ -260,6 +344,7 @@ final class Picks {
             int i = Math.max(0, Subs.around(cues, t + 0.01));
             Subs.Cue c = cues.get(i);
             Picked.Pick p = new Picked.Pick(Json.str(x.get("w"), ""), "", new Picked.Line(i, c.start, c.end, 0, Json.str(x.get("said"), "")));
+            p.show = Json.str(x.get("show"), p.w);
             p.kept = true;
             picks.add(p);
         }
@@ -270,7 +355,7 @@ final class Picks {
             for (Picked.Word c : words) if (c.w.equals(w)) for (Picked.Line l : c.lines) if (Math.abs(l.start - Json.num(x.get("start"), -9)) < 0.05) {
                 boolean has = false;
                 for (Picked.Pick p : picks) has |= p.w.equals(w) || p.line.i == l.i;
-                if (!has) picks.add(new Picked.Pick(w, c.why, l));
+                if (!has) { Picked.Pick p = new Picked.Pick(w, c.why, l); p.take(c); picks.add(p); }
             }
         }
     }
@@ -281,6 +366,7 @@ final class Picks {
         for (Picked.Pick p : picks) {
             Map<String, Object> x = new LinkedHashMap<>();
             x.put("w", p.w); x.put("start", p.line.start); x.put("said", p.line.said);
+            if (!p.show.equals(p.w)) x.put("show", p.show);
             (p.kept ? k : o).add(x);
         }
         m.put("lang", lang); m.put("n", n); m.put("skip", new ArrayList<Object>(skipped)); m.put("kept", k); m.put("open", o);
@@ -312,18 +398,18 @@ final class Picks {
         List<Picked.Pick> rest = new ArrayList<>(picks);              // (a new list: the lines are coloured on another thread)
         rest.remove(p);
         picks = Picked.fill(rest, words, want(), out(), now(), host.length());
-        for (Picked.Pick x : picks) if (!had.contains(x.w)) { x.instead = p.w; return x; }
+        for (Picked.Pick x : picks) if (!had.contains(x.w)) { x.instead = p.show; return x; }
         return null;
     }
 
-    private String where(Picked.Pick p) { return review ? "played next" : p.line.end < now() ? "said earlier, asked at the end" : "at " + Ui.time(p.line.start); }
+    private String where(Picked.Pick p) { return review ? "played next" : p.line.to < now() ? "said earlier, asked at the end" : "at " + Ui.time(p.line.start); }
 
     private void skip(Picked.Pick p) {
         List<Picked.Pick> before = picks;
         skipped.add(p.w);
         Picked.Pick nw = replace(p);
         changed(true);
-        Snack.show(a, nw == null ? "“" + p.w + "” skipped. No other word here is worth a card" : "“" + p.w + "” skipped: “" + nw.w + "” instead (" + where(nw) + ")",
+        Snack.show(a, nw == null ? "“" + p.show + "” skipped. No other word here is worth a card" : "“" + p.show + "” skipped: “" + nw.show + "” instead (" + where(nw) + ")",
                 "Undo", () -> { skipped.remove(p.w); back(before); }, null, null);
         done(p);
     }
@@ -340,7 +426,7 @@ final class Picks {
         Picked.Pick nw = replace(p);
         host.recolour();
         changed(true);
-        Snack.show(a, "You know “" + p.w + "”" + (nw == null ? "" : ": “" + nw.w + "” instead (" + where(nw) + ")"),
+        Snack.show(a, "You know “" + p.show + "”" + (nw == null ? "" : ": “" + nw.show + "” instead (" + where(nw) + ")"),
                 "Undo", () -> { ws.markUnknown(k); gone.remove(p.w); host.recolour(); back(before); }, null, null);
         done(p);
     }
@@ -358,7 +444,7 @@ final class Picks {
         if (p.kept || isMaking(p)) return;
         making.put(p, System.currentTimeMillis());
         String k = key;
-        host.request(p.line.said, p.line.i, r -> {
+        host.request(p, r -> {
             if (Ui.gone(a)) return;
             if (!Tray.on() && !Cards.ready(a, r, () -> keep(p, then))) { making.remove(p); return; }          // AnkiDroid is asked for or set up first: the word waits
             Cards.make(a, r, () -> {
@@ -402,7 +488,7 @@ final class Picks {
     /** The next time at which the player has to look (Infinity: none). */
     double nextStop(double t) {
         double best = Double.POSITIVE_INFINITY;
-        if (on() && ready && stops()) for (Picked.Pick p : picks) if (!p.kept && p.line.end - 0.1 > t) best = Math.min(best, p.line.end - 0.1);
+        if (on() && ready && stops()) for (Picked.Pick p : picks) if (!p.kept && p.line.to - 0.1 > t) best = Math.min(best, p.line.to - 0.1);
         return best;
     }
 
@@ -419,8 +505,8 @@ final class Picks {
         if (playing && card != null) hide();                                                              // you play on without a word: it is asked at the end
         if (!playing || !free || !stops()) return -1;
         for (Picked.Pick p : open()) {
-            if (t < p.line.end - 0.4) { asked.remove(p.w); continue; }                                     // before it, or you went back
-            if (t < p.line.end - 0.12 || t > p.line.end + 0.6 || !asked.add(p.w)) continue;
+            if (t < p.line.to - 0.4) { asked.remove(p.w); continue; }                                     // before it, or you went back
+            if (t < p.line.to - 0.12 || t > p.line.to + 0.6 || !asked.add(p.w)) continue;
             host.pause();
             ask(p, "twice".equals(then()));
             return p.line.i;
@@ -431,7 +517,7 @@ final class Picks {
     private void ask(Picked.Pick p, boolean hearFirst) {
         if (!hearFirst) { show(p); return; }
         clip = true;
-        host.hear(p.line.start - 0.1, p.line.end + 0.15, () -> { clip = false; if (!Ui.gone(a) && on() && !p.kept && picks.contains(p)) show(p); else if (review) nextFromEarlier(); });
+        host.hear(p.line.from - 0.1, p.line.to + 0.15, () -> { clip = false; if (!Ui.gone(a) && on() && !p.kept && picks.contains(p)) show(p); else if (review) nextFromEarlier(); });
     }
 
     /** You moved in the video while a line was being played. */
@@ -496,11 +582,11 @@ final class Picks {
         top.setMaxLines(2);
         top.setEllipsize(TextUtils.TruncateAt.END);
         box.addView(top);
-        TextView w = Ui.text(a, p.w, 25, Ui.TEXT), mean = Ui.text(a, "…", 15.5f, Ui.TEXT);
+        TextView w = Ui.text(a, p.show, 25, Ui.TEXT), mean = Ui.text(a, "…", 15.5f, Ui.TEXT);
         w.setTypeface(Ui.bold());
         w.setPadding(0, Ui.dp(a, 4), 0, 0);
-        w.setContentDescription("The word card of " + p.w);
-        w.setOnClickListener(v -> host.look(p.line.said, p.line.i));
+        w.setContentDescription("The word card of " + p.show);
+        w.setOnClickListener(v -> host.look(p));
         box.addView(w);
         mean.setMaxLines(3);
         mean.setEllipsize(TextUtils.TruncateAt.END);
@@ -523,7 +609,7 @@ final class Picks {
         foot.setGravity(Gravity.CENTER_VERTICAL);
         foot.setPadding(0, Ui.dp(a, 8), 0, 0);
         Picked.Pick nx = Picked.next(picks, words, want(), out(), now(), host.length());
-        TextView hint = Ui.text(a, nx == null ? "No other word here is worth a card" : "If you skip it: " + nx.w + ", " + where(nx), 12.5f, Ui.DIM);
+        TextView hint = Ui.text(a, nx == null ? "No other word here is worth a card" : "If you skip it: " + nx.show + ", " + where(nx), 12.5f, Ui.DIM);
         foot.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         foot.addView(Kit.textButton(a, "Hear it", "The line again", false, v -> ask(p, true)));
         if (review) {
@@ -541,6 +627,7 @@ final class Picks {
         lp.setMargins(0, side, 0, side);
         root.addView(sc, lp);
         card = sc;
+        if (!p.here.isEmpty()) { mean.setText("✦ " + p.here); mean.setContentDescription("It means here: " + p.here); return; }
         app.bg(() -> {
             String g = WordList.here(p.line.said, lang);
             app.post(() -> mean.setText(g.isEmpty() ? "No meaning in your dictionaries: tap the word for its card" : g));
@@ -549,8 +636,7 @@ final class Picks {
 
     /** Its line, with the word marked. */
     private CharSequence marked(Picked.Pick p) {
-        List<Subs.Cue> l = host.lines();
-        SpannableString s = new SpannableString(p.line.i < l.size() ? l.get(p.line.i).text.replace('\n', ' ') : "");
+        SpannableString s = new SpannableString(sentence(host.lines(), p));
         mark(s, p);
         return s;
     }
@@ -647,8 +733,10 @@ final class Picks {
             Ui.pickRow(g, "At most", most[m], v -> Ui.choose(a, "At most", most, mm, k -> { set("picks_max", MOST[k]); recount(); }));
             int af = Math.max(0, java.util.Arrays.asList(AFTER).indexOf(then()));
             Ui.pickRow(g, "After a picked line", AFTER_SAY[af], v -> Ui.choose(a, "After a picked line", AFTER_SAY, af, k -> { set("picks_after", AFTER[k]); fillList(); }));
+            if (app.pc() != null) Ui.switchRow(g, "The AI helps to choose", "The AI on your PC leaves out names and mistakes, and finds the line that shows best what a word means.", aiOn(), (b, yes) -> { set("picks_ai", yes); if (yes) judge(); });
         }
         l.addView(g);
+        if (on() && !ai.isEmpty()) l.addView(Ui.hint(a, "✦ " + ai));
         if (!on()) return;
         String none = host.lines().isEmpty() ? "This video has no subtitles yet: the words are picked from them." : !note.isEmpty() ? note : !ready ? "Choosing the words…" : picks.isEmpty() ? "No word here is worth a card." : "";
         if (!none.isEmpty()) { l.addView(Ui.hint(a, none)); return; }
@@ -678,13 +766,15 @@ final class Picks {
         r.setPadding(Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
         LinearLayout say = Ui.col(a);
         say.setBackground(Ui.press(0, 0, Ui.dp(a, 10)));
-        TextView w = Ui.text(a, (p.kept ? "✓ " : "") + p.w, 18, p.kept ? Ui.good() : Ui.TEXT), y = Ui.text(a, Ui.time(p.line.start) + (p.instead.isEmpty() || p.kept ? "" : " · instead of " + p.instead) + (p.why.isEmpty() ? "" : " · " + p.why), 12.5f, Ui.DIM);
+        TextView w = Ui.text(a, (p.kept ? "✓ " : "") + p.show + (p.here.isEmpty() ? "" : "  ·  " + p.here), 18, p.kept ? Ui.good() : Ui.TEXT), y = Ui.text(a, Ui.time(p.line.start) + (p.instead.isEmpty() || p.kept ? "" : " · instead of " + p.instead) + (p.why.isEmpty() ? "" : " · " + p.why), 12.5f, Ui.DIM);
         w.setTypeface(Ui.bold());
         TextView t = Ui.text(a, marked(p), 14.5f, Ui.mix(Ui.BG, Ui.TEXT, 0.8f));
         t.setMaxLines(2);
         t.setEllipsize(TextUtils.TruncateAt.END);
         say.addView(w); say.addView(t); say.addView(y);
-        say.setContentDescription(p.w + ". Go to its line");
+        say.setContentDescription(p.show + ". Go to its line");
+        w.setContentDescription("The word card of " + p.show);
+        w.setOnClickListener(v -> { after = () -> { hide(); host.look(p); }; Ui.dismiss(list); });
         say.setOnClickListener(v -> { after = () -> { hide(); host.go(p.line.start); }; Ui.dismiss(list); });
         r.addView(say);
         if (p.kept || isMaking(p)) return r;

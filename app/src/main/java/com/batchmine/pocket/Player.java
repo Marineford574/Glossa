@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.batchmine.pocket.core.SubLang;
+import com.batchmine.pocket.core.Picked;
 import com.batchmine.pocket.core.Subs;
 
 import java.io.File;
@@ -2528,7 +2529,9 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         t.animate().alpha(0f).setStartDelay(500).setDuration(400).withEndAction(() -> root.removeView(t)).start();
     }
 
-    private void tapped(String word, int at, String text, Subs.Cue c) {
+    private void tapped(String word, int at, String text, Subs.Cue c) { tapped(word, at, text, c, r -> { }); }
+
+    private void tapped(String word, int at, String text, Subs.Cue c, java.util.function.Consumer<Cards.Request> more) {
         video.pause();
         sheetUp = true;
         primePhase = "";                                     // primed listening must not play on after its reading time
@@ -2538,6 +2541,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         if (nm != null) { Ui.dialog(this).setTitle(word).setMessage(nm).setPositiveButton("OK", null).setOnDismissListener(d -> sheetUp = false).show(); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
         Cards.Request r = requestFor(c, text);
+        more.accept(r);
         WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; if (picks != null) picks.check(); }, () -> { heard(); sheetUp = false; immersive(); });
     }
 
@@ -2596,6 +2600,18 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
 
     private void openPicks() { if (main.isEmpty()) Ui.toast(this, "No subtitles to pick words from"); else picks.show(false); }
 
+    /** A picked word's sentence may go over several lines: R takes all of it. */
+    private void whole(Cards.Request r, Picked.Pick p) {
+        if (p.line.a == p.line.z || p.line.z >= main.size()) return;
+        Subs.Cue c = new Subs.Cue(p.line.from, p.line.to, "");
+        r.sentence = Picks.sentence(main, p);
+        r.start = c.start + delay;
+        r.end = c.end + delay;
+        StringBuilder tr = new StringBuilder();
+        for (Subs.Cue x : second) if (x.start < c.end && x.end > c.start) { if (tr.length() > 0) tr.append(' '); tr.append(x.text.replace('\n', ' ')); }
+        r.translation = tr.toString();
+    }
+
     private Picks.Host forPicks() {
         return new Picks.Host() {
             private boolean played;
@@ -2611,10 +2627,13 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
                 hearThen = then;
                 if (d > 1000) hearBack = Math.min(hearBack, d - 600);              // not onto the very end: that would end the video once more
             }
-            @Override public void request(String said, int i, java.util.function.Consumer<Cards.Request> then) { requestOf(said, i, then); }
+            @Override public void request(Picked.Pick p, java.util.function.Consumer<Cards.Request> then) { requestOf(p.line.said, p.show.equals(p.w) ? "" : p.show, p.line.i, r -> { whole(r, p); then.accept(r); }); }
             @Override public String translation(int i) { return i < main.size() ? trFor(main.get(i)) : ""; }
             @Override public boolean isName(String w) { return nameOf(w) != null; }
-            @Override public void look(String said, int i) { if (i < main.size()) tapped(said, main.get(i).text.indexOf(said), main.get(i).text, main.get(i)); }
+            @Override public void look(Picked.Pick p) {
+                int i = p.line.i;
+                if (i < main.size()) tapped(p.line.said, main.get(i).text.indexOf(p.line.said), main.get(i).text, main.get(i), r -> whole(r, p));
+            }
             @Override public void changed(java.util.Set<Integer> lines) {
                 for (int i : lines) spanCache.remove(i);
                 for (Timeline x : new Timeline[]{tl, tl2}) picks.marks(x, delay);
@@ -2871,16 +2890,19 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
     }
 
     /** What a card of the word SAID in line I needs, with the dictionaries' meanings. */
-    private void requestOf(String said, int i, java.util.function.Consumer<Cards.Request> then) {
+    private void requestOf(String said, int i, java.util.function.Consumer<Cards.Request> then) { requestOf(said, "", i, then); }
+
+    /** BASE: its dictionary form when the PC knows it better ("" = look it up). */
+    private void requestOf(String said, String base, int i, java.util.function.Consumer<Cards.Request> then) {
         Subs.Cue cue = main.get(i);
         app.bg(() -> {
             com.batchmine.pocket.core.Dictionaries.Result res = null;
-            try { res = app.dicts.lookup(said, lang, cue.text.replace('\n', ' ')); } catch (RuntimeException ignored) { }
+            try { if (!base.isEmpty()) res = app.dicts.lookup(base, lang); if (res == null || !res.found()) res = app.dicts.lookup(said, lang, cue.text.replace('\n', ' ')); } catch (RuntimeException ignored) { }
             final com.batchmine.pocket.core.Dictionaries.Result rr = res;
             app.post(() -> {
                 Cards.Request r = requestFor(cue, cue.text);
                 r.surface = said;
-                r.word = rr == null ? said : rr.lemma();
+                r.word = !base.isEmpty() ? base : rr == null ? said : rr.lemma();
                 if (rr != null && rr.found()) {
                     r.glosses = rr.hits.get(0).glosses;
                     r.defHtml = com.batchmine.pocket.core.Dictionaries.allMeanings(rr, null);
