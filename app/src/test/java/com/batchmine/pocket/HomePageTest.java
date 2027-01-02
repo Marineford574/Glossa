@@ -108,6 +108,8 @@ public class HomePageTest {
             Ui.load(App.get());
             String at = t[1] + " " + accent;
             assertTrue(at + " tab " + Ui.contrast(Ui.mark(), Ui.CARD), Ui.contrast(Ui.mark(), Ui.CARD) >= 1.9);
+            assertTrue(at + " letters on a tint", Ui.contrast(Ui.legible(Ui.ACCENT, Ui.tintBox(Ui.ACCENT)), Ui.tintBox(Ui.ACCENT)) >= 4.0);
+            if (!Ui.LIGHT) assertTrue(at + " veil " + Ui.contrast(Ui.mix(Ui.BG, Ui.TEXT, 0.18f), Ui.BG), Ui.contrast(Ui.mix(Ui.BG, Ui.TEXT, 0.18f), Ui.BG) >= 1.4);
             assertTrue(at + " its words", Ui.contrast(Ui.mark(), Ui.onMark()) >= 4.4);
             assertTrue(at + " button", Ui.contrast(Ui.tonal(), Ui.onTonal()) >= 4.4);
         }
