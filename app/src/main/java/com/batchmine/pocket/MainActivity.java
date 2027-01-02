@@ -158,9 +158,10 @@ public final class MainActivity extends Activity {
         whole = new FrameLayout(this);
         whole.setBackground(Ui.page());                                         // a hint of the theme's colour at the top of every page
         Ui.statusBar(this, Ui.pageTop(), Ui.LIGHT);
+        XmasFx snow = XmasFx.snow(this), lights = XmasFx.lights(this);         // the Christmas themes: snow behind what is on the page, lights over it
+        if (snow != null) whole.addView(snow);
         whole.addView(root);
-        XmasFx fx = XmasFx.of(this);                                            // the Christmas themes: lights and snow over the page, as on the PC
-        if (fx != null) whole.addView(fx);
+        if (lights != null) whole.addView(lights);
         setContentView(whole);
         if (b != null) { tab = b.getString("tab", "home"); before = b.getString("before", "home"); }
         sharedText(getIntent());

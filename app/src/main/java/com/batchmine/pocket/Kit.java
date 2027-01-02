@@ -76,14 +76,14 @@ final class Kit {
     /** A 44 dp button with a short text ("+", "Aa") where there is no drawing for it. */
     static TextView textButton(Context c, String s, String label, boolean primary, View.OnClickListener l) {
         boolean sym = s.length() <= 2;                     // "+", "▶", "✕": a round Material 3 icon button; words: a 40 dp pill button
-        TextView t = Ui.text(c, IconSpan.of(c, s), sym ? 18 : 14, primary ? Ui.ON_ACC : sym ? Ui.mix(Ui.TEXT, Ui.DIM, 0.3f) : Ui.onTonal());
+        TextView t = Ui.text(c, IconSpan.of(c, s), sym ? 18 : 14, primary ? Ui.ON_ACC : sym ? Ui.mix(Ui.TEXT, Ui.DIM, 0.3f) : Ui.TEXT);
         t.setTypeface(Ui.medium());
         t.setGravity(Gravity.CENTER);
         Ui.oneLine(t);
         t.setMinWidth(dp(c, 40));
         t.setMinHeight(dp(c, 40));
         t.setPadding(dp(c, sym ? 0 : 20), 0, dp(c, sym ? 0 : 20), 0);
-        t.setBackground(Ui.press(primary ? Ui.ACCENT : sym ? 0x00000000 : Ui.tonal(), 0, dp(c, sym ? 99 : Ui.RB)));
+        t.setBackground(Ui.press(primary ? Ui.ACCENT : sym ? 0x00000000 : soft(), 0, dp(c, sym ? 99 : Ui.RB)));
         Ui.springy(t);
         t.setContentDescription(label);
         t.setOnClickListener(l);
