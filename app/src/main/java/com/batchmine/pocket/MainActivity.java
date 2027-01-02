@@ -2062,6 +2062,7 @@ public final class MainActivity extends Activity {
     private void pcMenu(PcVideos.Series s, PcVideos.Item i) {
         List<String> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
         names.add("▶  Play from the start"); acts.add(() -> Stream.play(this, i.raw, 0, null, null));
+        if (app.pc() != null) { names.add("Play on the PC\nWith the phone as its remote"); acts.add(() -> Remote.play(this, i.id)); }
         names.add(i.copy ? "Take the copy off the phone" : "↓  Copy to the phone"); acts.add(() -> { if (i.copy) removeCopy(i); else copyPc(java.util.Collections.singletonList(i)); });
         if (i.subs() > 0) { names.add("Condensed audio to the phone (only what is said)"); acts.add(() -> PcPods.condensed(this, java.util.Collections.singletonList(i))); }
         String ql = app.lang();

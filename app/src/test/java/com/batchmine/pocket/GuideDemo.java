@@ -49,6 +49,8 @@ final class GuideDemo {
     private static byte[] says(String path) throws IOException {
         long now = System.currentTimeMillis() / 1000;
         String[][] all = {
+                {"/api/pocket/now?fast=1", "{\"connected\":true,\"v\":1,\"src\":\"player\",\"path\":\"/v/Dark.mkv\",\"file\":true,\"lang\":\"de\",\"live\":2,\"title\":\"Dark\",\"paused\":true,\"pos\":6,\"dur\":900,\"speed\":1,\"volume\":80,\"delay\":0,\"full_ok\":true,\"next\":true,"
+                        + "\"lines\":[{\"id\":1,\"p\":{\"text\":\"Ich sehe den Mann.\",\"start\":1}},{\"id\":2,\"p\":{\"text\":\"Er wartet auf den Schlüssel.\",\"start\":5}}]}"},
                 {"/api/pocket/now", "{\"connected\":false,\"v\":1}"}, {"/api/remote/state", "{\"connected\":false,\"v\":1}"},
                 {"/api/pocket/videos", "{\"videos\":[" + video(1, true, 0) + "," + video(2, false, 400) + "," + video(3, false, 0) + ",{\"id\":\"f1\",\"sid\":\"sf\",\"show\":\"Der Film\",\"name\":\"Der Film.mkv\",\"size\":900000000,\"subs\":[]}" + more
                         + ",{\"id\":\"c1\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E01.mkv\",\"size\":900,\"subs\":[]},{\"id\":\"c2\",\"sid\":\"sc\",\"show\":\"Babylon\",\"name\":\"Babylon S02E02.mkv\",\"size\":900,\"subs\":[]}]}"},

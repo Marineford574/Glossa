@@ -196,14 +196,44 @@ group: Home
 on: remote
 open: Watch/Discover > Remote
 
-## The player on the PC
-This page controls what plays on the PC: play and pause, the line before and after, louder and quieter. The line being said stands on it, and you can mine it.
-- ↻ :: Loads the page again when it got stuck.
-- ✕ :: Closes it. The video goes on.
+## What plays on the PC
+This page controls Glossa's Player or mpv on the PC. At the top stands what plays there.
+
+## The lines
+when: Line before
+The line being said is big, with its translation. Tap a word for its card: the PC waits meanwhile.
+- The time beside a line :: Plays the video from that line. :: -
+
+## The buttons
+at: Line before
+when: Line before
+- Line before :: To the line before, or to the start of this one.
+- 5 seconds back :: Five seconds back.
+- 5 seconds on :: Five seconds on.
+- Line after :: To the next line.
+- ?Star :: Marks the line, so that you make its card later on the PC. :: Star this line, for a card later
+- The phone's volume keys :: Louder and quieter on the PC, while this page is open. :: -
+
+## More
+at: More
+when: More
+Episodes, the timing of the subtitles, auto-pause, repeating a line.
+
+## When nothing plays
+Your next episodes stand here. A tap starts one on the PC, where Glossa has to be open.
 
 ## The small bar
 While something plays on the PC, a bar with the line stands over the four tabs, on every page.
 - Mine :: The words of the line, to make a card. :: -
+
+# remotemore = More on the PC
+group: Home
+on: sheet:More on the PC
+open: Watch/Discover > Remote > More
+
+## What the PC can do as well
+auto: yes
+These rows change the video on the PC, not your phone. mpv has fewer of them than Glossa's Player.
 
 # trip = Going away
 group: Home
