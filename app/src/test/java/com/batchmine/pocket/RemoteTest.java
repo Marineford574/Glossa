@@ -150,7 +150,7 @@ public class RemoteTest {
         Thread.sleep(100);
         int n = pc.asked.size();
         for (int k = 0; k < 20; k++) { ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS); nudge(); }
-        long more = pc.asked.subList(n, pc.asked.size()).stream().filter(s -> s.contains("fast=1")).count();
+        long more = java.util.Arrays.stream(pc.asked.toArray(new String[0])).skip(n).filter(s -> s.contains("fast=1")).count();
         assertEquals("closed, it asks nothing", 0, more);
     }
 
