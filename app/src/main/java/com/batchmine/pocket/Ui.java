@@ -489,8 +489,7 @@ public final class Ui {
         b.setTextSize(14);
         b.setTypeface(Ui.medium());
         b.setLetterSpacing(0.01f);
-        b.setBackground(press(tonal(), 0, dp(c, RB)));
-        b.setTextColor(onTonal());
+        b.setBackground(press(Kit.soft(), 0, dp(c, RB)));             // neutral: the theme's colour is for the main button and for what is chosen
         springy(b);
         b.setPadding(dp(c, 18), 0, dp(c, 18), 0);
         b.setMinHeight(dp(c, 44));

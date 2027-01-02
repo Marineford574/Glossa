@@ -115,6 +115,18 @@ public class HomePageTest {
         }
     }
 
+    /** 2 Jan 2027: the flakes lay on the words. */
+    @Test public void snowFallsBehindThePage() throws Exception {
+        App.get().prefs().edit().putString("theme", "christmas-dark").commit();
+        Ui.load(App.get());
+        ViewGroup all = (ViewGroup) ((ViewGroup) demo.start().findViewById(android.R.id.content)).getChildAt(0);
+        List<Integer> at = new java.util.ArrayList<>();
+        for (int i = 0; i < all.getChildCount(); i++) if (all.getChildAt(i) instanceof XmasFx) at.add(i);
+        int page = 0;
+        while (!(with(all.getChildAt(page), "Settings") != null)) page++;
+        assertEquals(java.util.Arrays.asList(page - 1, page + 1), at);
+    }
+
     @Test public void booksOfTheSameNameLookDifferent() {
         assertTrue(Covers.book("pc1", "Gedichte") != Covers.book("pc2", "Gedichte"));
     }
