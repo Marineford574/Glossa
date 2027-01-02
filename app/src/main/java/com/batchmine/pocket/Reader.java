@@ -1558,6 +1558,7 @@ public final class Reader extends Activity implements UnderCard.Page {
         r.lang = lang();
         r.kind = "text";
         r.sentence = Colourer.sentenceAt(text.replace('\n', '\u2028'), at).replace("\u2028", ByHeart.verse(text) ? " / " : " ");
+        r.at = at - Colourer.sentenceFrom(text, at);
         voiceOf(r, text, at);
         String[] sents = text.split("(?<=[.!?…])\\s+");
         int si = -1, pos = 0;
