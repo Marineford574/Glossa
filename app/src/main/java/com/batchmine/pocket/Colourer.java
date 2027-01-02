@@ -145,6 +145,14 @@ public final class Colourer {
 
     public void forget() { listed.clear(); }
 
+    /** Where that sentence begins. */
+    static int sentenceFrom(String text, int at) {
+        int a = at;
+        while (a > 0 && ".!?…\n".indexOf(text.charAt(a - 1)) < 0) a--;
+        while (a < at && Character.isWhitespace(text.charAt(a))) a++;
+        return a;
+    }
+
     /** The sentence of TEXT that holds position AT (for the card). */
     public static String sentenceAt(String text, int at) {
         int a = at, b = at;

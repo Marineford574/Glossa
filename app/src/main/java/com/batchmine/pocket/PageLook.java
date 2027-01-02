@@ -57,11 +57,12 @@ final class PageLook {
     /** The words of the text can be tapped. Android lines up the edges only of a text without a movement method (with one it cuts the lines off
      *  at the right), so with straight edges the tap is looked up here. */
     void words(TextView t) {
-        if (!straight) { t.setOnTouchListener(null); t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance()); return; }
+        Runnable held = () -> t.performLongClick();                 // one word held: the page's own long press (a highlight)
+        if (!straight) { Slide.on(t, null, held, null); t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance()); return; }
         t.setMovementMethod(null);
         t.setClickable(true);
         t.setLongClickable(true);
-        t.setOnTouchListener(new android.view.View.OnTouchListener() {
+        Slide.on(t, new android.view.View.OnTouchListener() {
             private float x0, y0;
             @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
                 if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getX(); y0 = e.getY(); }
@@ -72,7 +73,7 @@ final class PageLook {
                 if (c != null) c.onClick(t);
                 return false;
             }
-        });
+        }, held, null);
     }
 
     /** The controller marks a word in the text itself, which a text with straight edges does not let it: these paragraphs are plain ones until

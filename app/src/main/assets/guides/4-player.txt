@@ -13,6 +13,7 @@ at: Play / pause ; Previous line ; Next line ; Say this line again
 ## Tap a word
 Tap any word in the subtitles for its meanings and a card. The video waits until you close the word card.
 Hold a word to put a card for it in the Card tray without stopping. The colours show which words are new to you.
+For a phrase, hold its first word and slide to the last one.
 
 ## Fingers on the picture
 - Double tap at the side :: Some seconds back or on. How many you choose in Player settings. :: -

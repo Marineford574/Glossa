@@ -258,6 +258,9 @@ In Reader options you can also turn pages by tapping at the side.
 ## Hold a paragraph
 Hold your finger on a paragraph for its own menu: highlight a sentence, add a note, show the English, learn it by heart, listen from there, correct a misread word, or copy it.
 
+## Several words
+For a phrase such as “zur Rede stellen”, hold its first word, slide to the last one and let go: the word card opens for all of them. Holding without sliding opens the menu of the paragraph.
+
 ## Where you are
 at: * / *
 Chapter, page and how far you are in the book. Under it is how many new words this chapter has.

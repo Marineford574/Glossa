@@ -284,14 +284,14 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         subText.setGravity(Gravity.CENTER);
         subText.box(app.prefs().getBoolean("fs_bg", true));   // the black box (Player settings)
         if (!app.prefs().getBoolean("fs_bg", true)) subText.setShadowLayer(6, 0, 0, 0xFF000000);
-        subText.setOnTouchListener((v, e) -> {                      // a blurred line: the first tap shows it
+        float[] down = {0, 0};
+        Slide.on(subText, (v, e) -> {                               // a blurred line: the first tap shows it
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && app.prefs().getBoolean(lk("sub_blur"), false) && shown >= 0 && unblurred != shown) {
                 unblurred = shown; blurNow(shown); return true;
             }
-            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) held = false;
-            if (holdDetector != null) holdDetector.onTouchEvent(e);    // hold a word: a card for it (gestures, 13 Dec 2026)
-            return held && e.getActionMasked() == android.view.MotionEvent.ACTION_UP;   // after a hold, the lift does not open the word card too
-        });
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { down[0] = e.getX(); down[1] = e.getY(); }
+            return false;
+        }, () -> { if (gesturesOn()) holdWord(down[0], down[1]); }, null);      // hold a word: a card for it (gestures, 13 Dec 2026); hold and slide: a phrase
         subText.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
         subText.setMovementMethod(LinkMovementMethod.getInstance());
         subText.setHighlightColor(0x553584E4);
@@ -872,6 +872,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
                 time = Ui.text(Player.this, "", 11, Ui.DIM);
                 tx = Ui.text(Player.this, "", listSp, Ui.TEXT);
                 tx.setMovementMethod(LinkMovementMethod.getInstance());
+                Slide.on(tx, null, null, null);
                 tx.setHighlightColor(0x553584E4);
                 tr = Ui.text(Player.this, "", Math.max(12, listSp - 3), Ui.DIM);
                 body.addView(time, wide()); body.addView(tx, wide()); body.addView(tr, wide());
@@ -2396,15 +2397,8 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
             return did;
         });
         // hold a word of the subtitle: a card for it waits in the Card tray (the tap still opens the word card)
-        android.view.GestureDetector hold = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
-            @Override public void onLongPress(android.view.MotionEvent e) { if (gesturesOn()) { held = true; holdWord(e.getX(), e.getY()); } }
-        });
-        hold.setIsLongpressEnabled(true);
-        holdDetector = hold;
+        // (Slide, on the text itself: lifting the finger on the same word comes here as holdWord)
     }
-
-    private android.view.GestureDetector holdDetector;
-    private boolean held;
 
     private void holdWord(float x, float y) {
         android.text.Layout lay = subText.getLayout();
@@ -2541,6 +2535,7 @@ public final class Player extends Activity implements Guide.Host, UnderCard.Page
         if (nm != null) { Ui.dialog(this).setTitle(word).setMessage(nm).setPositiveButton("OK", null).setOnDismissListener(d -> sheetUp = false).show(); return; }
         Marks.add(file.getName(), c.start, c.text, false);                  // a line you looked a word up in
         Cards.Request r = requestFor(c, text);
+        r.at = at;
         more.accept(r);
         WordSheet.show(this, lang, word, r, () -> { col.forget(); spanCache.clear(); shown = -2; if (picks != null) picks.check(); }, () -> { heard(); sheetUp = false; immersive(); });
     }

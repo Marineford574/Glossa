@@ -260,6 +260,11 @@ public final class WordSheet {
         Flow meta = new Flow(a, 6);                                                    // small: one row; whole: as many as it takes, nothing to push aside
         meta.setPadding(0, Ui.dp(a, 6), 0, 0);
         box.addView(meta);
+        final Flow phrase = new Flow(a, 6);                                            // the word before / after taken in: "‹ + zur", "stellen + ›" (2 Jan 2027)
+        phrase.setPadding(0, Ui.dp(a, 6), 0, 0);
+        phrase.setVisibility(android.view.View.GONE);
+        box.addView(phrase);
+        final int[] spot = {base == null ? -1 : base.at};                               // where the word stands, counted from the start of its own line
         final LinearLayout hintBox = Ui.col(a);
         box.addView(hintBox);
         // ---- small: the main meaning, and the line to be heard again
@@ -336,22 +341,61 @@ public final class WordSheet {
             for (int k = 0; k < Math.min(ca[0], base.after.size()); k++) sb.append(' ').append(base.after.get(k).text);
             return sb.toString();
         };
+        java.util.function.IntSupplier lead = () -> {                                    // the letters of the lines before, which stand in front of it
+            int n = 0;
+            if (edited[0] == null) for (int k = 0; k < Math.min(cb[0], base.before.size()); k++) n += base.before.get(k).text.length() + 1;
+            return n;
+        };
+        java.util.function.Consumer<int[]> take = at -> {                               // these letters of the sentence are the word now
+            String t = sentence.get();
+            if (com.batchmine.pocket.core.Subs.words(wIn.getText().toString()).size() < 2) trail.push(me[0].now.get());        // ‹ goes back to the one word
+            spot[0] = at[0] - lead.getAsInt();
+            wIn.setText(com.batchmine.pocket.core.Phrase.said(t, at));
+            lookup[0].run();
+        };
+        if (hasSentence && com.batchmine.pocket.core.Phrase.find(base.sentence, word0, spot[0]) == null) {             // a phrase over the end of the sentence
+            while (ca[0] < Math.min(3, base.after.size()) && com.batchmine.pocket.core.Phrase.find(sentence.get(), word0, spot[0]) == null) ca[0]++;
+            if (com.batchmine.pocket.core.Phrase.find(sentence.get(), word0, spot[0]) == null) ca[0] = 0;
+        }
         drawSen[0] = () -> {
             if (!hasSentence) return;
             String t = sentence.get();
+            int[] here = com.batchmine.pocket.core.Phrase.find(t, wIn.getText().toString(), spot[0] < 0 ? -1 : spot[0] + lead.getAsInt());
+            phrase.removeAllViews();
+            phrase.setVisibility(here == null ? android.view.View.GONE : android.view.View.VISIBLE);
+            for (int dir = -1; here != null && dir < 2; dir += 2) {
+                int[] n = com.batchmine.pocket.core.Phrase.step(t, here, dir);
+                boolean line = false;
+                int shift = 0;
+                String tx = t;
+                if (n == null && edited[0] == null) {                                     // into the next line, while the sentence goes on
+                    if (dir > 0 && ca[0] < base.after.size() && !com.batchmine.pocket.core.Phrase.ends(t)) { tx = t + " " + base.after.get(ca[0]).text; line = true; }
+                    else if (dir < 0 && cb[0] < base.before.size() && !com.batchmine.pocket.core.Phrase.ends(base.before.get(cb[0]).text)) { tx = base.before.get(cb[0]).text + " " + t; shift = tx.length() - t.length(); line = true; }
+                    if (line) n = com.batchmine.pocket.core.Phrase.step(tx, new int[]{here[0] + shift, here[1] + shift}, dir);
+                }
+                if (n == null) continue;
+                final int[] to = n;
+                final boolean more = line, before = dir < 0;
+                int[] one = before ? new int[]{n[0], here[0] + shift} : new int[]{here[1] + shift, n[1]};
+                String w = com.batchmine.pocket.core.Phrase.said(tx, one).replaceAll("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{M}\\p{N}]+$", "");
+                phrase.addView(tool(a, before ? "‹ + " + w : w + " + ›", "Take “" + w + "” in, too", v -> {
+                    if (more) { if (before) cb[0]++; else ca[0]++; }
+                    take.accept(to);
+                }));
+            }
             String en = base.showEnglish ? english(base, edited[0] == null ? cb[0] : 0, edited[0] == null ? ca[0] : 0) : "";
             senEn.setText(en);
             senEn.setVisibility(en.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
             android.text.SpannableString sp = new android.text.SpannableString(t);
             String now = wIn.getText().toString().trim();
-            int k = t.toLowerCase().indexOf(now.toLowerCase());
+            int k = here == null ? -1 : here[0];
             java.util.regex.Matcher wm = java.util.regex.Pattern.compile("[\\p{L}\\p{M}\\p{N}]+(?:['’-][\\p{L}\\p{M}\\p{N}]+)*['’]?").matcher(t);
             boolean spaced = !lang.equals("ja") && !lang.equals("zh");
             while (spaced && wm.find()) {
                 final String one = wm.group();
-                if (one.equalsIgnoreCase(now)) k = wm.start();                       // the whole word, not a part of a longer one
+                final int from = wm.start();
                 sp.setSpan(new android.text.style.ClickableSpan() {
-                    @Override public void onClick(android.view.View v) { if (one.equalsIgnoreCase(word[0])) return; trail.push(me[0].now.get()); wIn.setText(one); lookup[0].run(); }
+                    @Override public void onClick(android.view.View v) { if (one.equalsIgnoreCase(word[0])) return; trail.push(me[0].now.get()); spot[0] = from - lead.getAsInt(); wIn.setText(one); lookup[0].run(); }
                     @Override public void updateDrawState(android.text.TextPaint tp) { }        // no link look
                 }, wm.start(), wm.end(), 0);
             }
@@ -361,6 +405,7 @@ public final class WordSheet {
             }
             senT.setText(sp);
             senT.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            Slide.on(senT, null, null, (s0, e0) -> take.accept(new int[]{s0, e0}));
             senT.setHighlightColor(0);
             senGram.removeAllViews();
             android.view.View gv = edited[0] == null ? Grammar.chips(a, lang, t) : null;

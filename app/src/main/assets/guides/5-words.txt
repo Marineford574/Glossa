@@ -10,6 +10,7 @@ Here is the word in the form of the dictionary. Tap it to type another one.
 - 🔊 :: Says it. :: Hear the word
 - New ▾ :: How well you know it: New, Seen, Suggested, Learning, Known or Ignored. It colours the word everywhere. :: The state of the word
 When you tap a word the card is small: the word, its main meaning and the buttons. Drag it up for all of this, down to close it.
+The buttons “‹ + word” and “word + ›” take the word before or after in, for a phrase; ‹ at the top goes back to the one word.
 - ?✨ :: With the PC on, its AI says in a few words what the word means in this sentence. Tap it for a longer answer. When no dictionary has the word, it says what the word probably is.
 A tap on another word of the page shows that one. ‹ goes back to the word before.
 
